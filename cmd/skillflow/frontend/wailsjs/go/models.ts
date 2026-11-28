@@ -1,15 +1,15 @@
 export namespace agentskills {
-
+	
 	export class AllEntry {
 	    name: string;
 	    groupName?: string;
 	    agents: string[];
 	    instanceCount: number;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new AllEntry(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.name = source["name"];
@@ -22,7 +22,33 @@ export namespace agentskills {
 }
 
 export namespace app {
-
+	
+	export class BuiltinRepoStatus {
+	    repoUrl: string;
+	    repoName: string;
+	    lang: string;
+	    localDir: string;
+	    cloned: boolean;
+	    gitInstalled: boolean;
+	    libraryCount: number;
+	    lastSyncAt?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BuiltinRepoStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.repoUrl = source["repoUrl"];
+	        this.repoName = source["repoName"];
+	        this.lang = source["lang"];
+	        this.localDir = source["localDir"];
+	        this.cloned = source["cloned"];
+	        this.gitInstalled = source["gitInstalled"];
+	        this.libraryCount = source["libraryCount"];
+	        this.lastSyncAt = source["lastSyncAt"];
+	    }
+	}
 	export class CloudConfig {
 	    provider: string;
 	    enabled: boolean;
@@ -30,11 +56,11 @@ export namespace app {
 	    remotePath: string;
 	    credentials: Record<string, string>;
 	    syncIntervalMinutes: number;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new CloudConfig(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.provider = source["provider"];
@@ -49,11 +75,11 @@ export namespace app {
 	    bucketName: string;
 	    remotePath: string;
 	    credentials: Record<string, string>;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new CloudProviderConfig(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.bucketName = source["bucketName"];
@@ -68,11 +94,11 @@ export namespace app {
 	    content: string;
 	    imageURLs?: string[];
 	    webLinks?: domain.PromptLink[];
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ImportPrompt(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.name = source["name"];
@@ -82,7 +108,7 @@ export namespace app {
 	        this.imageURLs = source["imageURLs"];
 	        this.webLinks = this.convertValues(source["webLinks"], domain.PromptLink);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -101,11 +127,41 @@ export namespace app {
 		    return a;
 		}
 	}
+	export class SyncResult {
+	    repoUrl: string;
+	    repoName: string;
+	    lang: string;
+	    localDir: string;
+	    added: number;
+	    updated: number;
+	    unchanged: number;
+	    total: number;
+	    syncError?: string;
+	    lastSyncAt?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SyncResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.repoUrl = source["repoUrl"];
+	        this.repoName = source["repoName"];
+	        this.lang = source["lang"];
+	        this.localDir = source["localDir"];
+	        this.added = source["added"];
+	        this.updated = source["updated"];
+	        this.unchanged = source["unchanged"];
+	        this.total = source["total"];
+	        this.syncError = source["syncError"];
+	        this.lastSyncAt = source["lastSyncAt"];
+	    }
+	}
 
 }
 
 export namespace config {
-
+	
 	export class AppConfig {
 	    repoCacheDir: string;
 	    autoUpdateSkills: boolean;
@@ -120,11 +176,12 @@ export namespace config {
 	    proxy: shellsettings.ProxyConfig;
 	    agentSkillManagement?: domain.SkillManagementConfig;
 	    skippedUpdateVersion?: string;
-
+	    subagentSourceLang?: string;
+	
 	    static createFrom(source: any = {}) {
 	        return new AppConfig(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.repoCacheDir = source["repoCacheDir"];
@@ -140,8 +197,9 @@ export namespace config {
 	        this.proxy = this.convertValues(source["proxy"], shellsettings.ProxyConfig);
 	        this.agentSkillManagement = this.convertValues(source["agentSkillManagement"], domain.SkillManagementConfig);
 	        this.skippedUpdateVersion = source["skippedUpdateVersion"];
+	        this.subagentSourceLang = source["subagentSourceLang"];
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -164,20 +222,21 @@ export namespace config {
 }
 
 export namespace domain {
-
+	
 	export class AgentProfile {
 	    name: string;
 	    scanDirs: string[];
 	    pushDir: string;
 	    memoryPath: string;
 	    rulesDir: string;
+	    agentsDir: string;
 	    enabled: boolean;
 	    custom: boolean;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new AgentProfile(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.name = source["name"];
@@ -185,6 +244,7 @@ export namespace domain {
 	        this.pushDir = source["pushDir"];
 	        this.memoryPath = source["memoryPath"];
 	        this.rulesDir = source["rulesDir"];
+	        this.agentsDir = source["agentsDir"];
 	        this.enabled = source["enabled"];
 	        this.custom = source["custom"];
 	    }
@@ -201,11 +261,11 @@ export namespace domain {
 	    updatable: boolean;
 	    pushed: boolean;
 	    pushedAgents: string[];
-
+	
 	    static createFrom(source: any = {}) {
 	        return new AgentSkillCandidate(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.name = source["name"];
@@ -234,11 +294,11 @@ export namespace domain {
 	    pushed: boolean;
 	    pushedAgents: string[];
 	    seenInAgentScan: boolean;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new AgentSkillEntry(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.name = source["name"];
@@ -259,11 +319,11 @@ export namespace domain {
 	    AgentName: string;
 	    DisabledSkillNames: string[];
 	    DisabledGroupNames: string[];
-
+	
 	    static createFrom(source: any = {}) {
 	        return new AgentSkillState(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.AgentName = source["AgentName"];
@@ -287,11 +347,11 @@ export namespace domain {
 	    UpdatedAt: any;
 	    // Go type: time
 	    LastCheckedAt: any;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new InstalledSkill(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.ID = source["ID"];
@@ -307,7 +367,7 @@ export namespace domain {
 	        this.UpdatedAt = this.convertValues(source["UpdatedAt"], null);
 	        this.LastCheckedAt = this.convertValues(source["LastCheckedAt"], null);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -332,11 +392,11 @@ export namespace domain {
 	    paths: string[];
 	    agents?: string[];
 	    enabled: boolean;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ManagedAgentSkill(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.name = source["name"];
@@ -349,11 +409,11 @@ export namespace domain {
 	export class MissingPushDir {
 	    name: string;
 	    dir: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new MissingPushDir(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.name = source["name"];
@@ -363,11 +423,11 @@ export namespace domain {
 	export class PromptLink {
 	    label: string;
 	    url: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new PromptLink(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.label = source["label"];
@@ -387,11 +447,11 @@ export namespace domain {
 	    createdAt: any;
 	    // Go type: time
 	    updatedAt: any;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new Prompt(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.name = source["name"];
@@ -405,7 +465,7 @@ export namespace domain {
 	        this.createdAt = this.convertValues(source["createdAt"], null);
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -424,18 +484,18 @@ export namespace domain {
 		    return a;
 		}
 	}
-
+	
 	export class PushConflict {
 	    skillId?: string;
 	    skillName: string;
 	    skillPath?: string;
 	    agentName: string;
 	    targetPath: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new PushConflict(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.skillId = source["skillId"];
@@ -450,11 +510,11 @@ export namespace domain {
 	    size: number;
 	    isDir: boolean;
 	    action?: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new RemoteFile(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.path = source["path"];
@@ -466,11 +526,11 @@ export namespace domain {
 	export class SkillGroupAssignment {
 	    SkillName: string;
 	    GroupName: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new SkillGroupAssignment(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.SkillName = source["SkillName"];
@@ -481,18 +541,18 @@ export namespace domain {
 	    Groups: string[];
 	    Assignments: SkillGroupAssignment[];
 	    AgentStates: AgentSkillState[];
-
+	
 	    static createFrom(source: any = {}) {
 	        return new SkillManagementConfig(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.Groups = source["Groups"];
 	        this.Assignments = this.convertValues(source["Assignments"], SkillGroupAssignment);
 	        this.AgentStates = this.convertValues(source["AgentStates"], AgentSkillState);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -518,11 +578,11 @@ export namespace domain {
 	    AllowedTools: string;
 	    Context: string;
 	    DisableModelInvocation: boolean;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new SkillMeta(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.Name = source["Name"];
@@ -541,11 +601,11 @@ export namespace domain {
 	    // Go type: time
 	    lastSync: any;
 	    syncError?: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new StarRepo(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.url = source["url"];
@@ -555,7 +615,63 @@ export namespace domain {
 	        this.lastSync = this.convertValues(source["lastSync"], null);
 	        this.syncError = source["syncError"];
 	    }
-
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Subagent {
+	    name: string;
+	    displayName?: string;
+	    description?: string;
+	    category: string;
+	    color?: string;
+	    emoji?: string;
+	    vibe?: string;
+	    path: string;
+	    filePath: string;
+	    source?: string;
+	    sourceURL?: string;
+	    // Go type: time
+	    createdAt: any;
+	    // Go type: time
+	    updatedAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new Subagent(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.displayName = source["displayName"];
+	        this.description = source["description"];
+	        this.category = source["category"];
+	        this.color = source["color"];
+	        this.emoji = source["emoji"];
+	        this.vibe = source["vibe"];
+	        this.path = source["path"];
+	        this.filePath = source["filePath"];
+	        this.source = source["source"];
+	        this.sourceURL = source["sourceURL"];
+	        this.createdAt = this.convertValues(source["createdAt"], null);
+	        this.updatedAt = this.convertValues(source["updatedAt"], null);
+	    }
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -578,17 +694,17 @@ export namespace domain {
 }
 
 export namespace main {
-
+	
 	export class AgentMemoryRuleDTO {
 	    name: string;
 	    path: string;
 	    content: string;
 	    managed: boolean;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new AgentMemoryRuleDTO(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.name = source["name"];
@@ -605,11 +721,11 @@ export namespace main {
 	    mainContent: string;
 	    rulesDirExists: boolean;
 	    rules: AgentMemoryRuleDTO[];
-
+	
 	    static createFrom(source: any = {}) {
 	        return new AgentMemoryPreviewDTO(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.agentName = source["agentName"];
@@ -620,7 +736,7 @@ export namespace main {
 	        this.rulesDirExists = source["rulesDirExists"];
 	        this.rules = this.convertValues(source["rules"], AgentMemoryRuleDTO);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -639,7 +755,7 @@ export namespace main {
 		    return a;
 		}
 	}
-
+	
 	export class AppUpdateInfo {
 	    hasUpdate: boolean;
 	    currentVersion: string;
@@ -648,11 +764,11 @@ export namespace main {
 	    downloadUrl: string;
 	    releaseNotes: string;
 	    canAutoUpdate: boolean;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new AppUpdateInfo(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.hasUpdate = source["hasUpdate"];
@@ -667,11 +783,11 @@ export namespace main {
 	export class BackendClientConfig {
 	    baseUrl: string;
 	    token: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new BackendClientConfig(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.baseUrl = source["baseUrl"];
@@ -681,11 +797,11 @@ export namespace main {
 	export class MainMemoryDTO {
 	    content: string;
 	    updatedAt: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new MainMemoryDTO(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.content = source["content"];
@@ -696,11 +812,11 @@ export namespace main {
 	    agentType: string;
 	    mode: string;
 	    autoPush: boolean;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new MemoryPushConfigDTO(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.agentType = source["agentType"];
@@ -713,11 +829,11 @@ export namespace main {
 	    content: string;
 	    enabled: boolean;
 	    updatedAt: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ModuleMemoryDTO(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.name = source["name"];
@@ -729,11 +845,11 @@ export namespace main {
 	export class ModulePushTargetsDTO {
 	    moduleName: string;
 	    pushTargets: string[];
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ModulePushTargetsDTO(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.moduleName = source["moduleName"];
@@ -744,18 +860,18 @@ export namespace main {
 	    sessionId: string;
 	    creates: app.ImportPrompt[];
 	    conflicts: app.ImportPrompt[];
-
+	
 	    static createFrom(source: any = {}) {
 	        return new PromptImportPrepareResult(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.sessionId = source["sessionId"];
 	        this.creates = this.convertValues(source["creates"], app.ImportPrompt);
 	        this.conflicts = this.convertValues(source["conflicts"], app.ImportPrompt);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -780,11 +896,11 @@ export namespace main {
 	    statusCode: number;
 	    elapsedMs: number;
 	    message: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ProxyConnectionTestResult(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.targetURL = source["targetURL"];
@@ -798,11 +914,11 @@ export namespace main {
 	    agentType: string;
 	    success: boolean;
 	    error?: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new PushResultDTO(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.agentType = source["agentType"];
@@ -813,30 +929,64 @@ export namespace main {
 	export class PushStatusDTO {
 	    agentType: string;
 	    status: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new PushStatusDTO(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.agentType = source["agentType"];
 	        this.status = source["status"];
 	    }
 	}
+	export class SubagentInstallTarget {
+	    agentName: string;
+	    dir: string;
+	    dirExists: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SubagentInstallTarget(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.agentName = source["agentName"];
+	        this.dir = source["dir"];
+	        this.dirExists = source["dirExists"];
+	    }
+	}
+	export class SubagentSourceInfo {
+	    configLang: string;
+	    effectiveLang: string;
+	    repoUrl: string;
+	    repoName: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SubagentSourceInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.configLang = source["configLang"];
+	        this.effectiveLang = source["effectiveLang"];
+	        this.repoUrl = source["repoUrl"];
+	        this.repoName = source["repoName"];
+	    }
+	}
 
 }
 
 export namespace shellsettings {
-
+	
 	export class ProxyConfig {
 	    mode: string;
 	    url: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ProxyConfig(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.mode = source["mode"];
@@ -847,7 +997,7 @@ export namespace shellsettings {
 }
 
 export namespace skills {
-
+	
 	export class InstalledSkillEntry {
 	    id: string;
 	    name: string;
@@ -859,11 +1009,11 @@ export namespace skills {
 	    updatable: boolean;
 	    pushed: boolean;
 	    pushedAgents: string[];
-
+	
 	    static createFrom(source: any = {}) {
 	        return new InstalledSkillEntry(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -891,11 +1041,11 @@ export namespace skills {
 	    updatable: boolean;
 	    pushed: boolean;
 	    pushedAgents: string[];
-
+	
 	    static createFrom(source: any = {}) {
 	        return new StarSkillEntry(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.name = source["name"];
@@ -914,3 +1064,4 @@ export namespace skills {
 	}
 
 }
+

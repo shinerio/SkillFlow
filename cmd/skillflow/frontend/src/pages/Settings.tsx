@@ -888,6 +888,25 @@ export default function SettingsPage() {
                       </button>
                     </div>
                   </div>
+
+                  <div className="mt-3">
+                    <p className="text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>{t('settings.agentAgentsDir')}</p>
+                    <div className="flex gap-2">
+                      <input
+                        value={agent.agentsDir ?? ''}
+                        onChange={e => updateAgent(agent.name, 'agentsDir', e.target.value)}
+                        placeholder={t('settings.agentAgentsDirPlaceholder')}
+                        className="input-base flex-1 font-mono"
+                      />
+                      <button
+                        onClick={() => pickDir(dir => updateAgent(agent.name, 'agentsDir', dir), agent.agentsDir ?? '')}
+                        className="btn-secondary px-2.5 rounded-lg"
+                        title={t('settings.selectDir')}
+                      >
+                        <FolderOpen size={14} />
+                      </button>
+                    </div>
+                  </div>
                 </section>
               </div>
 
@@ -1077,6 +1096,28 @@ export default function SettingsPage() {
                     />
                     <button
                       onClick={() => pickDir(dir => setCustomAgentDraft(prev => ({ ...prev, rulesDir: dir })), customAgentDraft.rulesDir)}
+                      className="btn-secondary px-2.5 rounded-lg"
+                      title={t('settings.selectDir')}
+                    >
+                      <FolderOpen size={14} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-3">
+                  <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.agentAgentsDir')}</p>
+                  <div className="flex gap-2">
+                    <input
+                      value={customAgentDraft.agentsDir}
+                      onChange={e => {
+                        setCustomAgentError('')
+                        setCustomAgentDraft(prev => ({ ...prev, agentsDir: e.target.value }))
+                      }}
+                      placeholder={t('settings.agentAgentsDirPlaceholder')}
+                      className="input-base font-mono"
+                    />
+                    <button
+                      onClick={() => pickDir(dir => setCustomAgentDraft(prev => ({ ...prev, agentsDir: dir })), customAgentDraft.agentsDir)}
                       className="btn-secondary px-2.5 rounded-lg"
                       title={t('settings.selectDir')}
                     >

@@ -6,6 +6,7 @@
 |------|------|-----------|
 | `skillcatalog` | 核心域 | 已安装技能 |
 | `promptcatalog` | 核心域 | Prompt 库 |
+| `subagentcatalog` | 核心域 | 子代理角色库，及其向各智能体 persona 目录的安装/卸载 |
 | `agentintegration` | 核心域 | Agent 定义、推送/拉取语义，以及 agent 侧 skill 启停行为 |
 | `skillsource` | 支撑域 | 被跟踪的仓库、逻辑 SkillSource 与来源发现状态 |
 | `backup` | 支撑域 | 备份与恢复规划 |
@@ -82,6 +83,43 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 
 - `PromptSummary`
 - `PromptCategorySummary`
+
+## `subagentcatalog`
+
+### 职责
+
+- 拥有子代理角色库（agent markdown 卡片）的真相
+- 拥有子代理分类、frontmatter 元数据与来源信息
+- 拥有 agent markdown 合集（如 agency-agents）的导入扫描行为
+- 拥有内置 agent 合集仓库的 clone/fetch 与同步覆盖语义
+- 拥有内置源语言选择（英文 `msitarzewski/agency-agents`、中文 `jnMetaCode/agency-agents-zh`），包括自动跟随界面语言解析、显式固定、切换时移除另一语言卡片
+- 拥有向支持 Markdown 智能体文件的智能体（Claude Code、Gemini CLI、OpenCode、Copilot）persona 目录的安装/卸载行为
+
+### 聚合根
+
+- `Subagent`
+- `SubagentCategory`
+
+### 关键值对象
+
+- `SubagentName`（slug，库内全局唯一）
+- `AgentFileCandidate`
+- `InstallTarget`
+- `AgentFrontmatter`
+
+### 领域规则
+
+- 有效的 agent markdown 文件要求 YAML frontmatter 同时包含 `name` 和 `description`
+- slug 取自导入文件基名，作为库内身份
+- 安装/卸载只操作 `<agentsDir>/<slug>.md` 文件，绝不触碰 `agentintegration` 拥有的技能目录
+- Codex 与 OpenClaw 的智能体格式需要从 Markdown 转换，不在安装目标范围内
+- 子代理文件位于备份根目录之下，与 Prompt 一样是 backup-safe 的
+
+### 对外发布语言
+
+- `SubagentSummary`
+- `SubagentInstallStatus`
+- `InstallTargetSummary`
 
 ## `agentintegration`
 
@@ -269,4 +307,4 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 - Settings
 - 带安装状态和推送状态的来源候选技能列表
 
-*最后更新：2026-04-12*
+*最后更新：2026-11-29*

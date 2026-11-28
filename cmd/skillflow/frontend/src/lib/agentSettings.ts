@@ -4,6 +4,7 @@ export type CustomAgentDraft = {
   scanDirs: string[]
   memoryPath: string
   rulesDir: string
+  agentsDir: string
 }
 
 type AgentNameLike = {
@@ -21,6 +22,7 @@ export function createEmptyCustomAgentDraft(): CustomAgentDraft {
     scanDirs: [],
     memoryPath: '',
     rulesDir: '',
+    agentsDir: '',
   }
 }
 
@@ -57,6 +59,7 @@ export function buildCustomAgentProfile(draft: CustomAgentDraft) {
     scanDirs: normalizedScanDirs,
     memoryPath: draft.memoryPath.trim(),
     rulesDir: draft.rulesDir.trim(),
+    agentsDir: draft.agentsDir.trim(),
     enabled: true,
     custom: true,
   }

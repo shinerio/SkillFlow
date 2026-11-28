@@ -68,6 +68,30 @@
 - 当前 Prompt 导入冲突行为是基于名称已存在的覆盖检测
 - 导出格式属于应用层或基础设施层，不属于 Prompt 领域模型
 
+## `subagentcatalog`
+
+### Commands
+
+- `ImportSubagentsFromDir`
+- `DeleteSubagent`
+- `InstallSubagentsToAgents`
+- `UninstallSubagentsFromAgents`
+
+### Queries
+
+- `GetSubagent`
+- `ListSubagents`
+- `ListSubagentCategories`
+- `ReadSubagentFile`
+- `ListSubagentInstallTargets`
+- `GetSubagentInstallStatus`
+
+### 说明
+
+- 安装目标是内置的 Markdown 智能体 persona 目录（`~/.claude/agents`、`~/.gemini/agents`、`~/.config/opencode/agents`、`~/.copilot/agents`）
+- 导入扫描属于基础设施层（`infra/discovery`）；应用层只负责把候选编排成卡片
+- Codex 与 OpenClaw 需要格式转换，不在安装目标范围内
+
 ## `agentintegration`
 
 ### Commands
@@ -293,4 +317,4 @@ Prompt 持久化目前直接位于 `prompts/` 目录树，且不通过 Settings 
 - 跨上下文写流程必须显式存在
 - UI 文案如 `imported` 可以与内部语义 `installed` 不同，但这种映射不属于领域层
 
-*最后更新：2026-03-21*
+*最后更新：2026-11-29*

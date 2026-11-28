@@ -100,7 +100,8 @@ Before config is loaded, SkillFlow runs the one-time terminology cutover in `cor
       }
     }
   },
-  "skippedUpdateVersion": "v1.2.3"
+  "skippedUpdateVersion": "v1.2.3",
+  "subagentSourceLang": ""
 }
 ```
 
@@ -123,6 +124,7 @@ Before config is loaded, SkillFlow runs the one-time terminology cutover in `cor
 | `cloudProfiles.<provider>.remotePath` | string | Remote prefix under the provider root. It is normalized to always end in `skillflow/`. |
 | `cloudProfiles.<provider>.credentials` | object | Provider settings that are safe to sync, such as endpoints or repo URLs. Secrets are split into `config_local.json`. |
 | `skippedUpdateVersion` | string | App version tag the user chose to skip in the startup update prompt. |
+| `subagentSourceLang` | string | Built-in subagent source language for **My Subagents**. `""` (default) means auto-follow the UI language, `"en"` pins the English repo (`msitarzewski/agency-agents`), `"zh"` pins the Chinese repo (`jnMetaCode/agency-agents-zh`). Persisted and covered by cloud backup. |
 
 For built-in agents, `pushDir` and `scanDirs` may differ. Copilot pushes user-installed skills to `~/.copilot/skills`, while its default scan list also includes shared personal-skill directories and the versioned Copilot CLI `builtin-skills` directory when one is detected locally.
 
@@ -179,6 +181,7 @@ The same startup cutover also rewrites legacy local keys such as `autoPushTools`
       "pushDir": "/Users/demo/.claude/skills",
       "memoryPath": "/Users/demo/.claude/CLAUDE.md",
       "rulesDir": "/Users/demo/.claude/rules",
+      "agentsDir": "/Users/demo/.claude/agents",
       "custom": false,
       "enabled": true
     },
@@ -201,6 +204,7 @@ The same startup cutover also rewrites legacy local keys such as `autoPushTools`
       "pushDir": "/Users/demo/work/my-agent/skills",
       "memoryPath": "/Users/demo/work/my-agent/AGENTS.md",
       "rulesDir": "/Users/demo/work/my-agent/rules",
+      "agentsDir": "/Users/demo/work/my-agent/agents",
       "custom": true,
       "enabled": true
     }
@@ -251,6 +255,7 @@ The same startup cutover also rewrites legacy local keys such as `autoPushTools`
 | `agents[].pushDir` | string | Local target directory used when pushing skills to this agent. |
 | `agents[].memoryPath` | string | Local path to the agent's main memory file used by **My Memory** push and **My Agents** memory preview. |
 | `agents[].rulesDir` | string | Local path to the agent's rules directory used by memory module push and preview. This may be empty for built-in agents that do not expose a first-party rules directory, such as Copilot. |
+| `agents[].agentsDir` | string | Local path to the agent's subagent/persona directory used by **My Subagents** install. Empty falls back to the built-in default (`~/.claude/agents`, `~/.gemini/agents`, `~/.config/opencode/agents`, `~/.copilot/agents`); custom agents with an empty value are not offered as subagent install targets. |
 | `agents[].custom` | boolean | `true` for user-created custom agents, `false` for built-in agents. |
 | `agents[].enabled` | boolean | Stored for every agent, but only meaningful for custom agents in `config_local.json`; built-in enable state comes from `config.json`. |
 | `cloudCredentialsByProvider` | object | Sensitive provider credentials keyed by provider name. |

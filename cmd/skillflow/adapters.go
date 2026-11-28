@@ -18,6 +18,7 @@ import (
 	platformgit "github.com/shinerio/skillflow/core/platform/git"
 	skillsourceapp "github.com/shinerio/skillflow/core/skillsource/app"
 	sourcediscovery "github.com/shinerio/skillflow/core/skillsource/infra/discovery"
+	subagentdiscovery "github.com/shinerio/skillflow/core/subagentcatalog/infra/discovery"
 )
 
 var registeredAgentGateways = map[string]agentgateway.AgentGateway{}
@@ -89,6 +90,27 @@ func (appSkillsourceGitClient) IsSSHAuthError(err error) bool {
 
 func (a *App) newSkillsourceService() *skillsourceapp.Service {
 	return skillsourceapp.NewService(a.starStorage, sourcediscovery.NewRepoScanner(), appSkillsourceGitClient{})
+}
+
+func newSubagentDirScanner() subagentdiscovery.DirScanner {
+	return subagentdiscovery.NewDirScanner()
+}
+
+// subagentGitSource implements the subagentcatalog app.GitSource port by
+// delegating to the shared platform git helpers. CloneOrUpdate goes through
+// the replaceable cloneOrUpdateRepo variable so tests can stub it.
+type subagentGitSource struct{}
+
+func (subagentGitSource) CheckGitInstalled() error {
+	return platformgit.CheckGitInstalled()
+}
+
+func (subagentGitSource) CacheDir(cacheRoot, repoURL string) (string, error) {
+	return platformgit.CacheDir(cacheRoot, repoURL)
+}
+
+func (subagentGitSource) CloneOrUpdate(ctx context.Context, repoURL, dir, proxyURL string) error {
+	return cloneOrUpdateRepo(ctx, repoURL, dir, proxyURL)
 }
 
 func resolveCloudProvider(name string) (backupdomain.CloudProvider, bool) {

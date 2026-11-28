@@ -21,7 +21,23 @@ func DefaultProfile(agentName string) AgentProfile {
 	profile.ScanDirs = defaultScanDirs(agentName)
 	profile.PushDir = defaultPushDir(agentName, profile.ScanDirs)
 	profile.MemoryPath, profile.RulesDir = defaultMemoryPaths(agentName)
+	profile.AgentsDir = defaultAgentsDir(agentName)
 	return profile
+}
+
+// defaultAgentsDir returns the default directory an agent reads markdown
+// persona/subagent files from. Codex and OpenClaw default to empty because
+// their native agent formats require conversion from markdown; users can
+// still configure a directory manually if they accept raw markdown install.
+func defaultAgentsDir(agentName string) string {
+	home, _ := os.UserHomeDir()
+	dirs := map[string]string{
+		"claude-code": filepath.Join(home, ".claude", "agents"),
+		"gemini-cli":  filepath.Join(home, ".gemini", "agents"),
+		"opencode":    filepath.Join(home, ".config", "opencode", "agents"),
+		"copilot":     filepath.Join(home, ".copilot", "agents"),
+	}
+	return dirs[agentName]
 }
 
 func defaultPushDir(agentName string, scanDirs []string) string {

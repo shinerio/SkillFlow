@@ -106,6 +106,10 @@ export function DeleteSkills(arg1) {
   return window['go']['main']['App']['DeleteSkills'](arg1);
 }
 
+export function DeleteSubagent(arg1) {
+  return window['go']['main']['App']['DeleteSubagent'](arg1);
+}
+
 export function DownloadAppUpdate(arg1) {
   return window['go']['main']['App']['DownloadAppUpdate'](arg1);
 }
@@ -144,6 +148,10 @@ export function GetAppVersion() {
 
 export function GetBackendClientConfig() {
   return window['go']['main']['App']['GetBackendClientConfig']();
+}
+
+export function GetBuiltinSubagentRepoStatus(arg1) {
+  return window['go']['main']['App']['GetBuiltinSubagentRepoStatus'](arg1);
 }
 
 export function GetConfig() {
@@ -202,6 +210,18 @@ export function GetSkippedUpdateVersion() {
   return window['go']['main']['App']['GetSkippedUpdateVersion']();
 }
 
+export function GetSubagent(arg1) {
+  return window['go']['main']['App']['GetSubagent'](arg1);
+}
+
+export function GetSubagentInstallStatus() {
+  return window['go']['main']['App']['GetSubagentInstallStatus']();
+}
+
+export function GetSubagentSourceInfo(arg1) {
+  return window['go']['main']['App']['GetSubagentSourceInfo'](arg1);
+}
+
 export function Greet(arg1) {
   return window['go']['main']['App']['Greet'](arg1);
 }
@@ -216,6 +236,14 @@ export function ImportPrompts() {
 
 export function ImportStarSkills(arg1, arg2, arg3) {
   return window['go']['main']['App']['ImportStarSkills'](arg1, arg2, arg3);
+}
+
+export function ImportSubagentsFromDir(arg1, arg2) {
+  return window['go']['main']['App']['ImportSubagentsFromDir'](arg1, arg2);
+}
+
+export function InstallSubagentsToAgents(arg1, arg2) {
+  return window['go']['main']['App']['InstallSubagentsToAgents'](arg1, arg2);
 }
 
 export function ListAgentSkills(arg1) {
@@ -268,6 +296,18 @@ export function ListSkills() {
 
 export function ListStarredRepos() {
   return window['go']['main']['App']['ListStarredRepos']();
+}
+
+export function ListSubagentCategories() {
+  return window['go']['main']['App']['ListSubagentCategories']();
+}
+
+export function ListSubagentInstallTargets() {
+  return window['go']['main']['App']['ListSubagentInstallTargets']();
+}
+
+export function ListSubagents() {
+  return window['go']['main']['App']['ListSubagents']();
 }
 
 export function MovePromptCategory(arg1, arg2) {
@@ -354,6 +394,10 @@ export function ReadSkillFileContent(arg1) {
   return window['go']['main']['App']['ReadSkillFileContent'](arg1);
 }
 
+export function ReadSubagentFile(arg1) {
+  return window['go']['main']['App']['ReadSubagentFile'](arg1);
+}
+
 export function RemoveCustomAgent(arg1) {
   return window['go']['main']['App']['RemoveCustomAgent'](arg1);
 }
@@ -422,8 +466,24 @@ export function SetSkippedUpdateVersion(arg1) {
   return window['go']['main']['App']['SetSkippedUpdateVersion'](arg1);
 }
 
+export function SubagentRootDir() {
+  return window['go']['main']['App']['SubagentRootDir']();
+}
+
+export function SwitchBuiltinSubagentSource(arg1, arg2) {
+  return window['go']['main']['App']['SwitchBuiltinSubagentSource'](arg1, arg2);
+}
+
+export function SyncBuiltinSubagentRepo(arg1) {
+  return window['go']['main']['App']['SyncBuiltinSubagentRepo'](arg1);
+}
+
 export function TestProxyConnection(arg1, arg2) {
   return window['go']['main']['App']['TestProxyConnection'](arg1, arg2);
+}
+
+export function UninstallSubagentsFromAgents(arg1, arg2) {
+  return window['go']['main']['App']['UninstallSubagentsFromAgents'](arg1, arg2);
 }
 
 export function UpdateAllStarredRepos() {

@@ -37,6 +37,7 @@ Get the latest release from **[GitHub Releases](https://github.com/shinerio/Skil
 | **Skill Library** | Local library with categories, search, sorting, drag-and-drop organization, batch delete, update checks, and auto-push targets. |
 | **My Prompts** | Synced prompt cards with category management, scoped export, conflict-aware import, copy, image previews, and web links. |
 | **My Memory** | Unified memory workspace for main memory and module memories, with editing, preview, batch push, delete, and per-agent auto-sync modes. |
+| **My Subagents** | Card library for agent personas (e.g. the agency-agents collection) with category browsing and keyword search, plus one-click install/remove in agent persona directories (Claude Code, Gemini CLI, OpenCode, Copilot). |
 | **Cross-agent Sync** | Push skills and automatically sync memories across built-in and custom agents. |
 | **Starred Repos** | Track Git repos, browse discovered skills, and import or push them without installing everything first. |
 | **Cloud Backup** | Back up sync-safe skills, prompts, memories, and metadata to object storage providers or Git. |

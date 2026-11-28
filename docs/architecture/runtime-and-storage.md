@@ -102,6 +102,10 @@ Current persisted layout is split between the fixed app-data root and the option
   meta_local/
   prompts/
     <category>/<name>/
+  subagents/
+    <category>/<slug>/
+      agent.md          # agent persona markdown (frontmatter + body)
+      subagent.json     # card metadata sidecar
   cache/
     viewstate/
   runtime/
@@ -186,4 +190,4 @@ Existing constraints remain in force:
 - local-only machine-specific paths stay in local settings namespaces
 - secrets must never be written to logs
 
-*Last updated: 2026-04-06*
+*Last updated: 2026-11-29*
