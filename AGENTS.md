@@ -148,6 +148,23 @@ All other documentation lives under `docs/`:
 - If a frontend or backend feature change also changes architecture, module boundaries, cross-module contracts, core data flow, persistence model, or extension points, update the relevant files under `docs/architecture/` in the same commit. Keep `docs/architecture/README.md` and `docs/architecture/README_zh.md` aligned as the architecture index and reading entry.
 - If a change needs detailed module-level design or implementation documentation, create or update files under a coarse-grained module folder in `docs/` such as `docs/<module>/...` instead of adding more root-level markdown files.
 
+## Platform Parity Rule - MANDATORY
+
+SkillFlow ships on three platforms: **Windows desktop**, **macOS desktop**, and **Linux headless Web** (`go build -tags server`, served over HTTP to a remote browser). Every feature, bug fix, and behavior change must be designed, implemented, and verified for **all three** platforms in the same change.
+
+**Rules:**
+- Never ship a desktop-only implementation and defer "web parity" to a later commit. If a capability cannot be identical (e.g. opening the server host's file manager from a browser), implement the closest working web equivalent, make the limitation visible in the UI, and document it in `docs/features.md` / `docs/features_zh.md`.
+- Any frontend call to a Wails shell API (`window.go.main.App.*`, `window.runtime.*`, generated Wails bindings) is a **platform boundary**. Adding or changing one requires a matching web-shell implementation in the server build (currently `cmd/skillflow/main_server_dev_shim.go`, later `lib/shell.ts`) and a test that fails when coverage drifts. `TestDevShimCoversEveryFrontendShellMethod` is the guarding test; extend it rather than hardcoding a parallel list.
+- Any new backend method intended for the frontend must be checked against `daemonAppMethodAllowlist` in `cmd/skillflow/app_daemon_service.go`. Business methods belong in the allowlist; desktop-only UI methods must have an explicit web bridge method when the web flow needs them.
+- Any new or changed event type must be delivered on Web through the daemon event stream (`GET /events`, ndjson) with the same callback payload shape as `runtime.EventsEmit`. Silent event loss in the browser is a regression.
+- File-system features (directory pickers, file import/export, path opening) need explicit web semantics: server-side path entry or upload, never a silent no-op or a rejected promise.
+- Auto-update is desktop-Windows-only by design; on macOS and Linux Web the UI must show a clear, non-blocking explanation instead of failing silently.
+- Verification before completion must include both build variants and their tests:
+  - `go test ./core/...` and `go test ./cmd/skillflow/...` (desktop)
+  - `go test -tags server ./core/...` and `go test -tags server ./cmd/skillflow/...` (Linux Web)
+  - `go vet -tags server ./cmd/skillflow/...`
+- When a change affects user-visible behavior on any platform, apply the Documentation Sync Rule for all platforms; a desktop-only doc update is incomplete.
+
 ## Configuration Documentation Sync Rule - MANDATORY
 
 **Any time a repo-tracked persisted config or metadata file is added, removed, renamed, or its on-disk schema or semantics change, you MUST update the following files in the same commit:**

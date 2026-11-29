@@ -993,4 +993,22 @@ Browse, search, and distribute reusable agent persona definitions (subagents) ac
 
 ---
 
+## 17. Headless Linux Web (Server Build)
+
+- The `server` build (`go build -tags server`) runs the same backend as a headless HTTP daemon on port `7390` by default and serves the same React UI to a remote browser. A non-loopback listener requires an access token (`--token-file` or `SKILLFLOW_SERVER_TOKEN`); without one the server refuses to start.
+- `SKILLFLOW_WEB_DEV_SHIM=1` enables the temporary browser compatibility layer used for PR1 testing. It mirrors the Wails shell APIs: business calls go to the same `/invoke` gateway, backend events stream through `/events` (ndjson) into the same UI handlers, clipboard operations work in the browser, and file-related flows ask for a path on the server. Desktop builds never include this shim.
+- Access token: pass `?token=<token>` once or enter it in the first prompt. It is kept in `sessionStorage` for the browser session.
+- Directory and file pickers ask for a path **on the server**, because a native desktop picker cannot read the server host's filesystem. Opening a server path in the local file manager is not possible from a remote browser; the shim copies the path to the clipboard and shows an explicit notice instead of failing silently.
+- Prompt import and export reuse the same catalog validation, conflict resolution, and session flow as desktop; the file is selected by server path instead of a native dialog.
+- Backend events (backup/sync progress, git conflicts, skill and memory changes, app update notifications) arrive through the HTTP event stream with the same payload shape as desktop events.
+- Auto-update remains Windows-desktop-only. In the browser the update dialog opens the download link and explains that the server binary must be replaced manually; macOS desktop behaves the same way.
+
+### Known limitations of the test shim
+
+- Direct browser upload (folder / zip drag-and-drop) and a server directory browser are not part of the shim; they arrive with the full Web shell adaptation.
+- Changing the access token inside the page is not available in the shim shell yet.
+- `AGENTS.md` requires every future feature and fix to cover Windows desktop, macOS desktop, and Linux Web in the same change.
+
+---
+
 *Last updated: 2026-11-29*

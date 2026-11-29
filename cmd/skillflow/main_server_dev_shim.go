@@ -30,15 +30,21 @@ const (
 	devShimVersionPlaceholder = `__SKILLFLOW_VERSION__`
 )
 
-// devShimScript supplies the minimum browser-side surface the current Wails
-// frontend needs to boot. Business calls still go through backendClient to the
-// same-origin /invoke gateway; the access token is supplied once via ?token=
-// or an input prompt and kept in sessionStorage.
+// devShimScript supplies the browser-side surface the current Wails frontend
+// needs to boot and to keep every user-visible flow working. Business calls
+// still go through backendClient to the same-origin /invoke gateway; this
+// script adds the missing shell layer:
 //
-// Shell-only methods are given a browser equivalent where one exists. The
-// server-side paths and version are injected by devShimFrontendFS. Methods
-// that genuinely require a local OS integration reject with a visible hint.
+//   - real event delivery from GET /events (ndjson) into runtime.EventsOn
+//   - clipboard read/write with a non-secure-context fallback
+//   - server-side path selection for folder/dialog based flows
+//   - prompt import/export through the server-only bridge methods
+//
+// Only operations that inherently require the user's local desktop (opening
+// the server's file manager, replacing the running binary) degrade to a
+// visible path notice instead of silently rejecting.
 var devShimScript = []byte(`(function () {
+  'use strict';
   var TOKEN_KEY = 'skillflow.web.token';
   var supplied = new URLSearchParams(window.location.search).get('token');
   if (supplied) {
@@ -52,63 +58,237 @@ var devShimScript = []byte(`(function () {
     sessionStorage.setItem(TOKEN_KEY, entered);
     return entered;
   }
+  function silentToken() {
+    return sessionStorage.getItem(TOKEN_KEY) || '';
+  }
   var noop = function () {};
   var serverPaths = {
     dataDir: __SKILLFLOW_DATA_DIR__,
     logDir: __SKILLFLOW_LOG_DIR__,
     version: __SKILLFLOW_VERSION__
   };
+  var eventHandlers = {};
+
+  function registerHandler(name, callback, maxCalls) {
+    var key = String(name);
+    var entry = { callback: callback, calls: 0, max: Number(maxCalls) || -1 };
+    if (!eventHandlers[key]) eventHandlers[key] = [];
+    eventHandlers[key].push(entry);
+    var removed = false;
+    return function () {
+      if (removed) return;
+      removed = true;
+      var list = eventHandlers[key] || [];
+      var pos = list.indexOf(entry);
+      if (pos >= 0) list.splice(pos, 1);
+    };
+  }
+  function removeHandler(name, entry) {
+    var list = eventHandlers[String(name)] || [];
+    var pos = list.indexOf(entry);
+    if (pos >= 0) list.splice(pos, 1);
+  }
+  function dispatchEvent(evt) {
+    var name = String(evt && evt.type ? evt.type : '');
+    var list = eventHandlers[name];
+    if (!list || !list.length) return;
+    // emitRuntimeEvent in the desktop build passes JSON-marshalled payloads
+    // as a single string argument; keep that exact callback shape.
+    var payload = JSON.stringify(evt.payload === undefined ? null : evt.payload);
+    list.slice().forEach(function (entry) {
+      entry.calls += 1;
+      try { entry.callback(payload); }
+      catch (error) { console.error('SkillFlow event handler failed', error); }
+      if (entry.max > 0 && entry.calls >= entry.max) removeHandler(name, entry);
+    });
+  }
+  function startEventStream() {
+    var token = silentToken();
+    if (!token) {
+      setTimeout(startEventStream, 1000);
+      return;
+    }
+    var controller = new AbortController();
+    window.addEventListener('beforeunload', function () { controller.abort(); });
+    function connect() {
+      fetch('/events', {
+        headers: { 'X-SkillFlow-Token': token },
+        signal: controller.signal
+      }).then(function (response) {
+        if (!response.ok || !response.body) throw new Error('event stream status ' + response.status);
+        return response.body;
+      }).then(function (body) {
+        var reader = body.getReader();
+        var decoder = new TextDecoder();
+        var buffer = '';
+        function pump() {
+          return reader.read().then(function (result) {
+            if (result.done) throw new Error('event stream closed');
+            buffer += decoder.decode(result.value, { stream: true });
+            var lines = buffer.split('\n');
+            buffer = lines.pop() || '';
+            for (var i = 0; i < lines.length; i++) {
+              var line = lines[i].trim();
+              if (!line) continue;
+              try { dispatchEvent(JSON.parse(line)); }
+              catch (error) { console.warn('SkillFlow dropped invalid event', error); }
+            }
+            return pump();
+          });
+        }
+        return pump();
+      }).catch(function (error) {
+        if (controller.signal.aborted) return;
+        console.warn('SkillFlow event stream reconnecting', error);
+        setTimeout(connect, 2000);
+      });
+    }
+    connect();
+  }
+
+  function invoke(method, params) {
+    return fetch('/invoke', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-SkillFlow-Token': accessToken()
+      },
+      body: JSON.stringify({ method: method, params: params === undefined ? [] : params })
+    }).then(function (response) {
+      return response.text().then(function (raw) {
+        var payload = null;
+        try { payload = raw ? JSON.parse(raw) : null; }
+        catch (error) { throw new Error(raw || ('backend status ' + response.status)); }
+        if (!response.ok) throw new Error((payload && payload.error) || ('backend status ' + response.status));
+        if (!payload || !payload.ok) throw new Error((payload && payload.error) || 'backend call failed');
+        return payload.result;
+      });
+    });
+  }
   function shellNotice(name) {
     var message = String(name) + ' needs a local desktop integration and is not available in the browser test shim';
     console.warn(message);
     return Promise.reject(new Error(message));
   }
-  window.runtime = new Proxy({}, { get: function (_target, prop) {
-    if (prop === 'EventsOn' || prop === 'EventsOnMultiple' || prop === 'EventsOnce') {
-      return function () { return noop; };
+
+  function fallbackCopy(text) {
+    var area = document.createElement('textarea');
+    area.value = String(text == null ? '' : text);
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    var copied = false;
+    try { copied = document.execCommand('copy'); } catch (error) { copied = false; }
+    document.body.removeChild(area);
+    return copied;
+  }
+  function writeClipboard(text) {
+    var value = String(text == null ? '' : text);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(value).then(function () { return true; }, function () {
+        return Promise.resolve(fallbackCopy(value));
+      });
     }
-    if (prop === 'ClipboardGetText' || prop === 'ClipboardGetTextSync') {
-      return function () { return Promise.resolve(''); };
+    return Promise.resolve(fallbackCopy(value));
+  }
+  function readClipboard() {
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      return navigator.clipboard.readText().catch(function () { return ''; });
     }
-    return noop;
+    return Promise.resolve('');
+  }
+  function pathNotice(label, path) {
+    var value = String(path == null ? '' : path);
+    return writeClipboard(value).then(function () {
+      window.alert(label + ': ' + value + '\n\nThe path is on the server and cannot be opened by the browser. It has been copied to the clipboard; use your SSH/SFTP client to browse it.');
+    });
+  }
+  function requestServerPath(message, fallback) {
+    var entered = window.prompt(message, fallback || '');
+    return entered === null ? '' : String(entered).trim();
+  }
+
+  var appMethods = {
+    GetBackendClientConfig: function () {
+      return Promise.resolve({ baseUrl: window.location.origin, token: accessToken() });
+    },
+    GetAppVersion: function () { return Promise.resolve(serverPaths.version); },
+    GetAppDataDir: function () { return Promise.resolve(serverPaths.dataDir); },
+    GetLogDir: function () { return Promise.resolve(serverPaths.logDir); },
+    OpenURL: function (url) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return Promise.resolve();
+    },
+    OpenFolderDialog: function (current) {
+      return Promise.resolve(requestServerPath(
+        'Enter a directory path on the server (leave empty to cancel):',
+        current || serverPaths.dataDir
+      ));
+    },
+    OpenPath: function (path) { return pathNotice('Server path', path); },
+    OpenLogDir: function () { return pathNotice('Server log directory', serverPaths.logDir); },
+    OpenAppDataDir: function () { return pathNotice('Server data directory', serverPaths.dataDir); },
+    OpenGitBackupDir: function () { return pathNotice('Server git backup directory', serverPaths.dataDir); },
+    OpenMemoryInEditor: function (memoryType, moduleName) {
+      var base = serverPaths.dataDir + '/memory';
+      var path = memoryType === 'main'
+        ? base + '/main.md'
+        : memoryType === 'module'
+          ? base + '/rules/' + String(moduleName || '') + '.md'
+          : '';
+      return pathNotice('Server memory file', path);
+    },
+    DownloadAppUpdate: function (url) {
+      window.open(String(url || ''), '_blank', 'noopener,noreferrer');
+      return Promise.resolve();
+    },
+    ApplyAppUpdate: function () {
+      window.alert('Auto-update applies to the Windows desktop client only. Replace the server binary on the host and restart skillflow-server.service.');
+      return Promise.resolve();
+    },
+    PrepareImportPrompts: function () {
+      var path = requestServerPath(
+        'Enter the path of a prompt JSON file on the server (leave empty to cancel):',
+        serverPaths.dataDir + '/prompts'
+      );
+      if (!path) return Promise.resolve({ sessionId: '' });
+      return invoke('PrepareImportPromptsFromPath', [path]);
+    },
+    ExportPromptsByNames: function (names) {
+      var stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+      var path = requestServerPath(
+        'Enter the destination path on the server (leave empty to cancel):',
+        serverPaths.dataDir + '/prompts/skillflow-prompts-' + stamp + '.json'
+      );
+      if (!path) return Promise.resolve('');
+      return invoke('ExportPromptsToPath', [names || [], path]);
+    }
+  };
+
+  window.runtime = new Proxy({
+    EventsOn: function (name, callback) { return registerHandler(name, callback, -1); },
+    EventsOnMultiple: function (name, callback, maxCalls) { return registerHandler(name, callback, maxCalls); },
+    EventsOnce: function (name, callback) { return registerHandler(name, callback, 1); },
+    EventsOff: function (name) {
+      var key = String(name);
+      if (!name) eventHandlers = {};
+      else delete eventHandlers[key];
+    },
+    EventsOffAll: function () { eventHandlers = {}; },
+    ClipboardGetText: readClipboard,
+    ClipboardSetText: writeClipboard,
+    BrowserOpenURL: function (url) { window.open(String(url || ''), '_blank', 'noopener,noreferrer'); }
+  }, { get: function (target, prop) {
+    return prop in target ? target[prop] : noop;
   }});
-  window.go = { main: { App: new Proxy({}, { get: function (_target, name) {
-    if (name === 'GetBackendClientConfig') {
-      return function () {
-        return Promise.resolve({ baseUrl: window.location.origin, token: accessToken() });
-      };
-    }
-    if (name === 'GetAppVersion') {
-      return function () { return Promise.resolve(serverPaths.version); };
-    }
-    if (name === 'GetAppDataDir') {
-      return function () { return Promise.resolve(serverPaths.dataDir); };
-    }
-    if (name === 'GetLogDir') {
-      return function () { return Promise.resolve(serverPaths.logDir); };
-    }
-    if (name === 'OpenURL') {
-      return function (url) {
-        window.open(url, '_blank', 'noopener,noreferrer');
-        return Promise.resolve();
-      };
-    }
-    if (name === 'OpenFolderDialog') {
-      return function (current) {
-        window.alert('Web test shim: browsing the server file system is not available yet.\nEnter the server-side path directly (current: ' + (current || 'none') + ').');
-        return Promise.resolve('');
-      };
-    }
-    if (name === 'OpenLogDir' || name === 'OpenAppDataDir') {
-      return function () {
-        var path = name === 'OpenLogDir' ? serverPaths.logDir : serverPaths.dataDir;
-        window.alert('Server path: ' + path);
-        return Promise.resolve();
-      };
-    }
-    return function () { return shellNotice(name); };
+  window.go = { main: { App: new Proxy(appMethods, { get: function (target, name) {
+    return name in target ? target[name] : function () { return shellNotice(name); };
   }})}};
   window.__skillflowDevShim = true;
+
+  startEventStream();
 })();
 `)
 

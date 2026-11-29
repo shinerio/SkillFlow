@@ -446,8 +446,27 @@ skillflow-server_<version>_linux_arm64.tar.gz
 | PR | 状态 | 说明 |
 |---|---|---|
 | PR1 后端入口与网关泛化 | 已完成（分支 `feat/headless-server-pr1`） | `go test -tags server ./cmd/skillflow` 通过；`CGO_ENABLED=0` 交叉编译 `linux/amd64`（约 28MB）与 `linux/arm64`（约 26MB）成功；用真实运行时冒烟：`/healthz` 200、SPA 深路由回退、同源 CORS、无 token 返回 401、非 loopback 且无口令时拒绝启动、`GetConfig` 经 `/invoke` 可用、日志不含 token。此时浏览器打开页面仍是 Wails 版前端，需等 PR5 的壳适配后才能在浏览器中操作 |
-| 临时浏览器垫片（PR1 测试专用） | 已实现，环境变量 `SKILLFLOW_WEB_DEV_SHIM=1` 开启 | 当前前端在 `useEffect` 中调用 `EventsOn`，浏览器缺少 `window.runtime` 会同步抛错并卸载整棵 React 树导致白屏。垫片注入 `/__skillflow_dev_shim.js`：补 `window.runtime` 空实现、`window.go.main.App.GetBackendClientConfig` 指向同源 `/invoke`（token 由 `?token=` 或首次提示输入，存 sessionStorage），其它壳方法返回明确错误。默认关闭，桌面构建完全不含；PR2/PR5 落地后删除 |
-| PR2 – PR6 | 未开始 | — |
+| 临时浏览器垫片（PR1 测试专用） | 已实现并补齐全部前端壳调用，环境变量 `SKILLFLOW_WEB_DEV_SHIM=1` 开启 | 当前前端在 `useEffect` 中调用 `EventsOn`，浏览器缺少 `window.runtime` 会同步抛错并卸载整棵 React 树导致白屏。垫片注入 `/__skillflow_dev_shim.js`。首版只覆盖 7 个 App 方法且事件为 noop；审计后补齐事件流、剪贴板、目录/路径、提示词导入导出等全部壳方法（详见下方"垫片覆盖审计"）。默认关闭，桌面构建完全不含；PR2/PR5 落地后删除 |
+| PR2 – PR6 | 未开始 | 垫片只补齐当前前端已有的壳调用；浏览器中直接上传文件、服务端目录浏览、登录页与口令页内修改仍需 PR2 / PR3 / PR5 正式落地 |
+
+### 垫片覆盖审计（2026-11-29）
+
+对 `cmd/skillflow/frontend/src` 逐文件扫描 `wailsjs/go/main/App` 与 `wailsjs/runtime/runtime` 的导入，得到前端实际使用的壳方法集合，并与垫片实现逐一对照。审计结果已固化到 `TestDevShimCoversEveryFrontendShellMethod`：它直接读取前端源码，新增壳调用而未实现垫片时测试失败。
+
+| 能力 | 桌面实现 | 垫片补齐后的 Web 行为 |
+|---|---|---|
+| 业务方法（约 100 个：`ListSkills`、`BackupNow`、`ResolveGitConflict` 等） | Wails 绑定 | 经 `backendClient` 走同源 `/invoke`，网关 allowlist 覆盖，行为一致 |
+| `EventsOn` / `EventsOnMultiple` / `EventsOnce` | `runtime.EventsEmit` | `fetch('/events')` 读 ndjson，按事件名分发，回调收到与桌面一致的 JSON 字符串 payload；断线 2 秒重连 |
+| `ClipboardSetText` | Wails clipboard | `navigator.clipboard.writeText`，非安全上下文回退 `execCommand('copy')` |
+| `OpenFolderDialog` | 原生目录选择器 | 提示输入服务器上的目录路径（桌面路径在服务器上不存在） |
+| `OpenPath` / `OpenLogDir` / `OpenAppDataDir` / `OpenGitBackupDir` | 系统文件管理器 | 复制服务器路径并明确提示无法通过浏览器打开，不再静默 reject |
+| `OpenMemoryInEditor` | 系统编辑器 | 计算服务器上的 memory 文件路径并复制到剪贴板 |
+| `PrepareImportPrompts` / `ExportPromptsByNames` | 原生文件选择框 | 输入服务器路径，经 server-only 方法 `PrepareImportPromptsFromPath` / `ExportPromptsToPath` 复用桌面同一套校验、会话和导出序列化 |
+| `DownloadAppUpdate` / `ApplyAppUpdate` | Windows 桌面自更新 | 打开下载链接 / 提示手动替换服务器二进制（与 macOS 桌面同样不支持自动更新） |
+| `GetAppVersion` / `GetAppDataDir` / `GetLogDir` / `GetBackendClientConfig` | Wails 绑定 | 注入服务端实际值 |
+| `OpenURL` | 系统浏览器 | `window.open` |
+
+剩余差距属于 PR2 / PR3 / PR5 的正式适配，不是垫片缺失：浏览器直接上传文件夹 / zip、服务端目录浏览控件、登录页与页内修改口令、前端彻底脱离 `wailsjs` 直引。`AGENTS.md` 已新增 Platform Parity Rule，要求后续所有特性与修复同时覆盖 Windows、macOS、Linux Web 三端。
 
 ## 文档同步清单（AGENTS.md 强制规则）
 
@@ -463,7 +482,7 @@ skillflow-server_<version>_linux_arm64.tar.gz
 | `README.md` / `README_zh.md` | Highlights 增加"Headless Linux / 远程浏览器访问"；安装说明增加 Linux 二进制 |
 | `docs/config.md` / `config_zh.md` | `config_local.json` 新增 `web.accessTokenHash` 字段（格式、含义、本地不同步）；数据目录在 Linux 上的位置；`SKILLFLOW_*` 环境变量 |
 | `contributing.md` / `contributing_zh.md` | `make build-server`、`go test -tags server` |
-| `AGENTS.md` | "Architecture" 段落中 "There is **no REST API**" 的表述修订；Commands 增加 `make build-server`；目录树无需变化 |
+| `AGENTS.md` | "Architecture" 段落中 "There is **no REST API**" 的表述修订；Commands 增加 `make build-server`；新增 Platform Parity Rule（特性与修复必须同时覆盖 Windows / macOS / Linux Web，新增 Wails 壳调用必须有 Web 对应实现与守护测试）；目录树无需变化 |
 | `docs/plans/` | 实施时新增 `2026-11-29-headless-web-server-implementation.md` |
 
 ## 风险与对策
