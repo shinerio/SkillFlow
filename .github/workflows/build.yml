@@ -266,9 +266,53 @@ jobs:
           name: skillflow-${{ matrix.name }}
           path: ${{ runner.os == 'Windows' && 'cmd/skillflow/build/bin/SkillFlow.exe' || format('cmd/skillflow/build/bin/SkillFlow-{0}.dmg', matrix.name) }}
 
+  build-server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: 'go.mod', cache: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: Resolve build version
+        id: build-version
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            BUILD_VERSION="${GITHUB_REF_NAME}"
+          elif [ -n "${{ inputs.release_tag }}" ]; then
+            BUILD_VERSION="${{ inputs.release_tag }}"
+          else
+            BUILD_VERSION="rehearsal-${GITHUB_RUN_ID}"
+          fi
+          echo "build_version=$BUILD_VERSION" >> "$GITHUB_OUTPUT"
+      - name: Build frontend
+        working-directory: cmd/skillflow/frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Build headless server (linux amd64 + arm64)
+        env:
+          VERSION: ${{ steps.build-version.outputs.build_version }}
+        run: node cmd/skillflow/tools/build-server.mjs
+      - name: Package server tarballs
+        run: |
+          set -euo pipefail
+          V="${{ steps.build-version.outputs.build_version }}"
+          mkdir -p server-dist
+          for arch in amd64 arm64; do
+            STAGE="$(mktemp -d)"
+            cp "cmd/skillflow/build/bin/server/skillflow-server_linux_${arch}" "$STAGE/skillflow-server"
+            tar -czf "server-dist/skillflow-server_${V}_linux_${arch}.tar.gz" -C "$STAGE" skillflow-server
+          done
+      - name: Upload server artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: skillflow-server
+          path: server-dist/*.tar.gz
+
   release:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.run_release)
-    needs: build
+    needs: [build, build-server]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -292,6 +336,15 @@ jobs:
           (cd dist/skillflow-macos-intel && sha256sum -c SkillFlow-macos-intel.dmg.sha256)
           (cd dist/skillflow-macos-apple-silicon && sha256sum -c SkillFlow-macos-apple-silicon.dmg.sha256)
 
+      - name: Generate combined checksums.txt
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum SkillFlow-windows.exe \
+            skillflow-macos-intel/SkillFlow-macos-intel.dmg \
+            skillflow-macos-apple-silicon/SkillFlow-macos-apple-silicon.dmg \
+            skillflow-server/*.tar.gz | sed -E 's#  [^ ]*/#  #' > checksums.txt)
+          cat dist/checksums.txt
+
       - name: Upload checksum manifest
         uses: actions/upload-artifact@v4
         with:
@@ -312,6 +365,8 @@ jobs:
             dist/skillflow-macos-apple-silicon/SkillFlow-macos-apple-silicon.dmg
             dist/SkillFlow-windows.exe
             dist/SkillFlow-windows.exe.sha256
+            dist/skillflow-server/*.tar.gz
+            dist/checksums.txt
           generate_release_notes: true
 
       - name: Release download guidance
