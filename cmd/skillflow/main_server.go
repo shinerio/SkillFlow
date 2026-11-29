@@ -240,7 +240,7 @@ func startServer(cfg serverConfig) (*serverInstance, error) {
 	}
 	// Opt-in compatibility bridge for PR1 browser testing only. Default
 	// deployments keep the untouched desktop frontend.
-	staticFS, err = devShimFrontendFS(staticFS, devShimEnabled())
+	staticFS, err = devShimFrontendFS(staticFS, devShimEnabled(), dataDir)
 	if err != nil {
 		_ = listener.Close()
 		return nil, fmt.Errorf("dev shim setup failed: %w", err)

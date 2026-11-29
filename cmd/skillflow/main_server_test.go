@@ -333,7 +333,7 @@ func TestDevShimFrontendFSIsOptInAndServesScript(t *testing.T) {
 		"assets/app.js": {Data: []byte("console.log(1)")},
 	}
 
-	plain, err := devShimFrontendFS(base, false)
+	plain, err := devShimFrontendFS(base, false, "/srv/skillflow")
 	require.NoError(t, err)
 	data, err := fs.ReadFile(plain, "index.html")
 	require.NoError(t, err)
@@ -341,7 +341,7 @@ func TestDevShimFrontendFSIsOptInAndServesScript(t *testing.T) {
 	_, err = fs.ReadFile(plain, devShimScriptName)
 	assert.Error(t, err, "the shim must not exist when disabled")
 
-	shimmed, err := devShimFrontendFS(base, true)
+	shimmed, err := devShimFrontendFS(base, true, `/srv/skillflow`)
 	require.NoError(t, err)
 	data, err = fs.ReadFile(shimmed, "index.html")
 	require.NoError(t, err)
@@ -352,13 +352,20 @@ func TestDevShimFrontendFSIsOptInAndServesScript(t *testing.T) {
 	assert.Contains(t, string(script), "window.runtime")
 	assert.Contains(t, string(script), "window.go")
 	assert.Contains(t, string(script), "GetBackendClientConfig")
+	assert.Contains(t, string(script), `dataDir: "/srv/skillflow"`)
+	assert.Contains(t, string(script), `logDir: "/srv/skillflow/logs"`)
+	assert.NotContains(t, string(script), devShimDataDirPlaceholder)
+	assert.Contains(t, string(script), "OpenURL")
+	assert.Contains(t, string(script), "GetAppVersion")
+	assert.Contains(t, string(script), "GetAppDataDir")
+	assert.Contains(t, string(script), "GetLogDir")
 
 	asset, err := fs.ReadFile(shimmed, "assets/app.js")
 	require.NoError(t, err)
 	assert.Equal(t, "console.log(1)", string(asset), "the shim must not alter other assets")
 
 	// Re-wrapping must not inject the script twice.
-	twice, err := devShimFrontendFS(shimmed, true)
+	twice, err := devShimFrontendFS(shimmed, true, "/srv/skillflow")
 	require.NoError(t, err)
 	data, err = fs.ReadFile(twice, "index.html")
 	require.NoError(t, err)
