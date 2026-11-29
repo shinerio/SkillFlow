@@ -1,74 +1,242 @@
-[![Ask DeepWiki](https://img.shields.io/badge/DeepWiki-Ask-8A2BE2)](https://deepwiki.com/shinerio/SkillFlow)
+<div align="center">
+
+<img src="cmd/skillflow/frontend/src/assets/branding/skillflow-wordmark-icon.png" alt="SkillFlow Logo" width="76" />
 
 # SkillFlow
 
-> 🌐 **中文** | [English](README.md)
+**学于一瞬，用于万境。**
 
-理念：学于一瞬，用于万境。
+[![GitHub Release](https://img.shields.io/github/v/release/shinerio/SkillFlow?color=3b82f6&label=Release)](https://github.com/shinerio/SkillFlow/releases/latest)
+[![Platforms](https://img.shields.io/badge/支持平台-macOS%20%7C%20Windows%20%7C%20Linux%20Web-10b981)](#下载安装)
+[![License](https://img.shields.io/github/license/shinerio/SkillFlow?color=6366f1)](LICENSE)
+[![Ask DeepWiki](https://img.shields.io/badge/DeepWiki-Ask-8A2BE2)](https://deepwiki.com/shinerio/SkillFlow)
 
-SkillFlow 是一款跨平台桌面应用，用来在不同智能体环境之间统一管理可复用的 Skill、Prompt 和 Memory。它提供本地资产库、跨智能体同步、仓库来源跟踪、更新检测，以及面向对象存储或 Git 的同步安全备份。
+🌐 **中文** | [English](README.md)
 
-![SkillFlow](docs/skillflow.gif)
+</div>
 
-## SkillFlow 能做什么
+---
 
-- **📦 资产内化**：解决“收藏即遗忘”的困境。将散落在博客、视频和日常实践里的 Skill、Prompt、Memory 沉淀为可管理、可迭代、可淘汰、可更新的个人资产。
-- **🎛️ 透明掌控**：拒绝技能管理的“黑盒”状态。对海量技能按场景分类归档，确保开发者对智能体能力边界拥有完全知情权与控制权。
-- **🔄 多端复用**：打破模型孤岛。让同一套 Skill 和 Memory 可以在 Claude Code、Codex、Gemini 等不同智能体工具之间复用。
-- **🧠 模块化记忆管理**：同时维护一份主记忆和多份模块记忆，并按需要自动同步到多个 AI 编程助手工具，支持合并和接管两种策略。
-- **🖥️ 环境一致性**：构建跨设备云同步体系。屏蔽 macOS / Windows 多设备异构环境差异，确保在任何办公场景和设备上都能获得高度一致的开发环境与可复用资产。
-- **⚡ 自动迭代**：减少重复维护成本，通过自动更新 Skill 和自动同步 Memory，避免来源分散后内容逐渐陈旧。
-- **📝 提示词工程**：实现 Prompt 的版本化管理。杜绝重复编写造成的实际效果参差不齐，推动提示词的持续优化与标准化迭代。
+**SkillFlow** 是一款跨平台桌面应用（同时提供单二进制的无界面 Linux Web 服务端），用来在多个 AI 编程智能体之间统一管理可复用的 **Skill（技能）**、**Prompt（提示词）**、**Memory（记忆）** 与 **Subagent（子代理角色）**。告别把规则和技能零散堆在 `~/.claude`、`~/.codex`、`~/.gemini` 和云笔记里的混乱状态——沉淀一次，同步到所有智能体与多台设备。
+
+![SkillFlow 演示](docs/skillflow.gif)
+
+## 目录
+
+- [为什么选择 SkillFlow？](#为什么选择-skillflow)
+- [下载安装](#下载安装)
+- [支持的智能体](#支持的智能体)
+- [功能页面与使用说明](#功能页面与使用说明)
+  - [1. 我的技能（Skill 库）](#1-我的技能skill-库)
+  - [2. 我的提示词](#2-我的提示词)
+  - [3. 我的记忆](#3-我的记忆)
+  - [4. 我的子代理](#4-我的子代理)
+  - [5. 我的智能体](#5-我的智能体)
+  - [6. 仓库收藏](#6-仓库收藏)
+  - [7. 云备份](#7-云备份)
+  - [8. 设置与个性化](#8-设置与个性化)
+- [无界面 Linux 服务端](#无界面-linux-服务端)
+- [Skill 目录格式](#skill-目录格式)
+- [详细文档与参与贡献](#详细文档与参与贡献)
+
+---
+
+## 为什么选择 SkillFlow？
+
+- **📦 资产内化**：终结“收藏即吃灰”。将日常实践、博客和开源社区里发现的 Skill、Prompt、Memory 与角色沉淀为可分类、可迭代、可淘汰的个人 AI 资产库。
+- **🔄 打破智能体孤岛**：同一套技能、记忆和子代理配置无缝复用于 **Claude Code**、**Codex**、**Gemini CLI**、**OpenCode**、**GitHub Copilot**、**OpenClaw** 及自定义智能体。
+- **🧠 模块化记忆管理**：同时维护一份全局 **主记忆** 与多份可独立启停的 **模块记忆**，按智能体选择 **自动合并（不破坏原有内容）** 或 **自动覆盖** 策略同步。
+- **⚡ 自动更新演进**：持续追踪 Git 技能仓库，自动检测上游提交变更，一键或开启自动更新即可刷新本地库与目标智能体目录。
+- **☁️ 跨设备一致体验**：支持通过 **Git 仓库** 或主流 **对象存储**（OSS / S3 / COS / OBS / Azure Blob / GCS）同步安全资产，本机路径与密钥严格隔离在本地不上传。
+- **🖥️ 桌面端与 Linux Web 全平台一致**：macOS / Windows 提供托盘常驻与极速重开体验；Linux 服务器提供单二进制 HTTP 服务，打开浏览器即可使用完整功能。
+
+---
 
 ## 下载安装
 
-从 **[GitHub Releases](https://github.com/shinerio/SkillFlow/releases/latest)** 获取最新版本。
+### 桌面端
 
-| 平台 | 文件 |
-|------|------|
-| macOS（Apple Silicon） | `SkillFlow-macos-apple-silicon.dmg` |
-| macOS（Intel） | `SkillFlow-macos-intel.dmg` |
-| Windows（x64） | `SkillFlow-windows.exe` |
+前往 **[GitHub Releases](https://github.com/shinerio/SkillFlow/releases/latest)** 下载对应平台的最新版本：
 
-## 功能概览
+| 平台 | 安装包 / 可执行文件 | 说明 |
+|------|---------------------|------|
+| **macOS（Apple Silicon）** | `SkillFlow-macos-apple-silicon.dmg` | 菜单栏后台常驻，点击更新跳转发布页 |
+| **macOS（Intel）** | `SkillFlow-macos-intel.dmg` | 菜单栏后台常驻，点击更新跳转发布页 |
+| **Windows（x64）** | `SkillFlow-windows.exe` | 系统托盘常驻，支持应用内一键下载自动重启更新 |
 
-| 功能 | 说明 |
-|------|------|
-| **Skill 库** | 本地 Skill 库，支持分类、搜索、排序、拖拽整理、批量删除、更新检测和自动推送目标。 |
-| **我的提示词** | 同步提示词卡片，支持分类管理、范围导出、冲突可选导入、一键复制、图片预览和网页链接。 |
-| **我的记忆** | 统一的记忆工作台，支持主记忆、模块记忆、编辑预览、批量推送、删除，以及按智能体配置自动同步模式。 |
-| **我的子代理** | 以卡片形式按分类和关键词管理导入的智能体角色（如 agency-agents 合集），并可一键安装到或移出于 Claude Code、Gemini CLI、OpenCode、Copilot 的角色目录。 |
-| **跨智能体同步** | 支持把 Skill 推送到多个智能体，并将 Memory 自动同步到内置或自定义智能体工具。 |
-| **仓库收藏** | 跟踪 Git 仓库、浏览发现的 Skill，并在不整仓安装的前提下按需导入或推送。 |
-| **云端备份** | 将可同步的 Skill、Prompt、Memory 和元数据备份到对象存储服务商或 Git。 |
-| **桌面体验** | 支持中英文界面、多主题、daemon 驻留的托盘/菜单栏冷启动重开、开机自启、代理测试和应用内更新检查。 |
-| **无界面 Linux 服务端** | 单个静态二进制在 7390 端口提供完整 UI。远程浏览器通过访问口令登录，可上传文件夹、浏览服务器目录，并使用与桌面端相同的 Skill、提示词、记忆、同步和备份功能。 |
+### 无界面 Linux Web 服务端
 
-详细参考：
+针对无桌面环境的 Linux 主机或远程开发机，下载 Releases 中的静态二进制 `skillflow-server`（支持 `linux/amd64` / `linux/arm64`），默认监听 `7390` 端口：
 
-- UI / UX 行为： [docs/features_zh.md](docs/features_zh.md)
-- 落盘文件与配置结构： [docs/config_zh.md](docs/config_zh.md)
+```bash
+chmod +x skillflow-server
+SKILLFLOW_WEB_TOKEN="your-secret-token" ./skillflow-server --listen 0.0.0.0:7390 --data-dir ~/.skillflow
+```
+
+在浏览器打开 `http://<服务器地址>:7390/` 并输入访问口令即可使用。`systemd --user` 托管与反向代理配置请参考 **[docs/server/README-server.md](docs/server/README-server.md)**。
+
+---
 
 ## 支持的智能体
 
-内置适配器：
+SkillFlow 内置主流 AI 编程智能体适配器，开箱即用：
 
-- **Claude Code**
-- **OpenCode**
-- **Codex**
-- **Gemini CLI**
-- **OpenClaw**
+| 智能体 | Skill 推送/扫描 | 记忆与规则同步 | 子代理角色安装 |
+|--------|:---------------:|:--------------:|:--------------:|
+| **Claude Code** | ✅ | ✅（`CLAUDE.md` + `rules/`） | ✅（`~/.claude/agents`） |
+| **Codex** | ✅（支持启用/停用） | ✅（`AGENTS.md` + `rules/`） | 可自定义配置 |
+| **Gemini CLI** | ✅ | ✅（`GEMINI.md` + `rules/`） | ✅（`~/.gemini/agents`） |
+| **OpenCode** | ✅ | ✅（`AGENTS.md` + `rules/`） | ✅（`~/.config/opencode/agents`） |
+| **GitHub Copilot** | ✅ | ✅（`copilot-instructions.md`） | ✅（`~/.copilot/agents`） |
+| **OpenClaw** | ✅ | ✅ | 可自定义配置 |
+| **自定义智能体** | ✅ | ✅ | ✅（可选） |
 
-你也可以在设置页通过配置本地扫描目录和推送目录来添加 **自定义智能体**。
+你也可以在 **设置 → 智能体路径** 中自由添加任意 **自定义智能体**，配置其本地技能、记忆与角色目录。
 
-## Skill 格式
+---
 
-有效的 Skill 目录必须在根目录包含 `skill.md` 文件；文件名匹配大小写不敏感。
+## 功能页面与使用说明
+
+### 1. 我的技能（Skill 库）
+
+集中管理本地所有 Skill，支持按场景分类、拖拽整理、自动同步目标与一键更新。
+
+![我的技能](docs/screenshots/zh/dashboard.png)
+
+**使用说明：**
+1. **导入技能**：点击工具栏 **导入** 选择本地目录，或直接把文件夹拖入应用窗口即可导入（Web 端支持点击 **上传文件夹** 直接上传目录或 ZIP）。
+2. **分类整理**：在左侧分类栏新建场景分类，直接将技能卡片拖拽到对应分类完成归档。
+3. **配置自动同步目标**：在上方智能体条勾选需要保持同步的智能体（如 `claude-code`、`codex`、`gemini-cli`）。勾选后会立刻补推已有技能，后续新导入或云端恢复的技能也会自动推送过去。
+4. **手动推送与批量管理**：点击 **手动推送** 可在当前页内按需多选技能并推送到指定智能体（遇重名可逐一跳过或覆盖）；点击 **批删** 进入多选清理模式。
+5. **版本检测与自动更新**：点击 **更新** 检测 Git 来源技能的上游更新（卡片会亮起 **可更新** 徽标）；开启右上角 **自动更新** 后，仓库刷新时会自动把已安装技能更新到最新版。
+
+---
+
+### 2. 我的提示词
+
+将高频复用的系统提示词沉淀为可检索、可分组、可云端同步的提示词卡片库。
+
+![我的提示词](docs/screenshots/zh/prompts.png)
+
+**使用说明：**
+1. **创建与编辑提示词**：点击 **+ 添加提示词** 填写名称、分类、简介与完整正文，支持附带最多 3 张参考图预览和可点击的 Markdown 网页链接。
+2. **高效检索**：支持左侧分类筛选、A–Z / Z–A 排序，以及 `and` / `or` 组合关键词检索（如 `review and golang` 或 `translate or polish`）。
+3. **一键复制**：悬停卡片即可一键复制完整多行提示词到剪贴板；点击卡片可展开查看或修改全文。
+4. **团队导入与导出**：点击 **导出** 可按「全部 / 当前分类 / 自由勾选」导出 JSON 包；点击 **导入** 合并他人分享的提示词，同名冲突支持单独处理或一键应用到其余冲突项。
+
+---
+
+### 3. 我的记忆
+
+一次编写你的全局协作原则与模块化编码规范，自动分发到多个 AI 编程工具。
+
+![我的记忆](docs/screenshots/zh/memory.png)
+
+**使用说明：**
+1. **维护主记忆**：点击 **主记忆** 卡片打开宽屏侧边抽屉，支持 Markdown 编辑与实时预览，也可一键在系统外部编辑器中打开并自动回读变更。
+2. **拆分模块记忆**：点击 **+ 新建模块** 创建按主题拆分的规则文件（如 `coding-style`、`git-workflow`、`testing-rules`）。每个模块支持随时 **启用 / 停用**，停用后将自动从自动同步目标中移除而不丢失本地源文件。
+3. **按智能体设置自动同步模式**：
+   - **自动合并**：将 SkillFlow 托管内容写入 `<skillflow-managed>` 与 `<skillflow-module>` 区块中，完整保留区块外你自己写的内容。
+   - **自动覆盖**：由 SkillFlow 完整托管该智能体的主记忆文件与 `sf-*.md` 规则文件。
+4. **手动批量推送**：点击 **批量推送** 可按需挑选部分模块推送给选定智能体，主记忆卡片右侧实时显示各智能体的同步状态（已同步 / 待推送 / 未推送）。
+
+---
+
+### 4. 我的子代理
+
+集中浏览、搜索并一键安装可复用的 AI 角色定义（Subagent Personas）。
+
+![我的子代理](docs/screenshots/zh/subagents.png)
+
+**使用说明：**
+1. **内置高质量角色合集**：开箱内置英文原版 `agency-agents` 与中文社区版 `agency-agents-zh`，顶部支持 **自动 / 中文 / English** 一键切换来源，点击 **检查更新** 随时拉取最新角色。
+2. **导入自定义角色目录**：点击 **导入目录** 自动递归扫描包含 YAML frontmatter（含 `name` 与 `description`）的 Markdown 角色文件并按目录结构自动分类。
+3. **一键安装到多智能体**：点击卡片查看完整角色定义，或点击卡片上的管理按钮勾选目标智能体（Claude Code、Gemini CLI、OpenCode、Copilot 及自定义智能体），一次确认即可完成 `<slug>.md` 的批量安装或卸载。
+
+---
+
+### 5. 我的智能体
+
+全景掌握每个智能体目录里的真实技能与记忆状态，支持跨智能体分组管理、启停控制与双向拉取。
+
+![我的智能体](docs/screenshots/zh/agents.png)
+
+**使用说明：**
+1. **全局分组视图（全部）**：聚合所有已启用智能体中的技能实例，点击 **新建分组** 创建跨工具分组（如「工程效率」「前端设计」「运维诊断」），拖拽卡片即可快速归类。
+2. **单智能体技能管理与启停**：点击左侧具体智能体，可浏览其推送目录与扫描目录中的实际技能，点击 **手动拉取** 将智能体本地已有技能回收到「我的技能」，或进入 **启停管理** 按单个技能/整组启用或停用（Codex 自动同步写入 `config.toml`）。
+3. **落盘记忆核验**：在具体智能体顶部切换到 **记忆** 面板，可直接预览该智能体磁盘上的主记忆文件与 `rules/*.md` 规则文件，清晰区分 SkillFlow 托管的 `sf-*.md` 文件。
+
+---
+
+### 6. 仓库收藏
+
+订阅社区或团队的 Git 技能仓库，浏览递归发现的所有技能，按需导入或直接推送，无需手动克隆整仓。
+
+![仓库收藏](docs/screenshots/zh/starred.png)
+
+**使用说明：**
+1. **添加公开或私有仓库**：点击 **+ 添加仓库** 输入 HTTPS 或 SSH 地址（私有仓库支持 HTTP 凭据认证或 SSH 配置指引）；首次启动还会自动预置热门精选技能仓库。
+2. **文件夹 / 平铺双视图**：在 **文件夹** 视图下按仓库查看来源与技能数量并钻取详情；切换到 **平铺** 视图即可跨所有收藏仓库统一搜索与排序。
+3. **按需导入或直推智能体**：进入批量选择模式，将感兴趣的技能 **导入到我的技能**（可指定分类），或直接 **推送到智能体** 试用。
+
+---
+
+### 7. 云备份
+
+将你的技能、提示词、记忆、子代理与可同步配置安全镜像到云端，多台设备无缝接续。
+
+![云备份](docs/screenshots/zh/backup.png)
+
+**使用说明：**
+1. **多种云后端可选**（在 **设置 → 云存储** 中配置）：
+   - **Git 仓库**（GitHub、GitLab、Gitee 或自建 Git 服务）
+   - **对象存储**：阿里云 OSS、AWS S3、Azure Blob Storage、Google Cloud Storage、腾讯云 COS、华为云 OBS
+2. **自动备份与定时同步**：开启自动备份后，每次增删改都会自动触发备份，也可配置定时同步间隔。
+3. **变更可视化与冲突处理**：随时点击 **立即备份** 或 **拉取远端 / 从云端恢复**，清晰查看本次同步涉及的新增/修改/删除文件明细；Git 出现分歧时弹出交互式冲突对话框，支持 **保留本地**、**保留远端** 或 **手动处理**。
+4. **隐私安全隔离**：机器相关路径、代理配置和所有云端密钥仅保存在本地 `config_local.json` 中，绝不会上传到云端或 Git 仓库。
+
+---
+
+### 8. 设置与个性化
+
+一站式管理智能体目录、云存储配置、网络代理、多语言、多主题与 Web 访问安全。
+
+![设置](docs/screenshots/zh/settings.png)
+
+**使用说明：**
+1. **智能体路径**：启停内置智能体，自定义各智能体的 Skill 推送/扫描路径、记忆文件、规则目录与子代理目录，或添加自定义智能体。
+2. **云存储配置**：各云服务商配置相互独立保存，切换提供商不会丢失已填写的草稿。
+3. **代理配置与连通性测试**：支持 **不使用代理 / 系统代理 / 手动代理**（`http://`、`https://`、`socks5://`），保存前可直接点击 **测试连接** 实时查看目标连通性与延迟。
+4. **通用与外观体验**：支持随时切换 **中文 / English** 与 4 套预设主题（**Young / Dark / Light / Sport**，也可直接点击侧边栏左上角快捷图标切换），支持开机自启、扫描深度调节，并支持 `Ctrl+S` / `Cmd+S` 快捷保存。
+
+---
+
+## 无界面 Linux 服务端
+
+在远程 Linux 服务器或容器环境中运行 `skillflow-server`，即可通过浏览器获得与桌面端一致的完整能力：
+
+- **访问口令鉴权**：支持通过 `SKILLFLOW_WEB_TOKEN`、`--token-file` 或页面内 **设置 → 通用 → Web 访问** 配置口令（本地仅存 PBKDF2 哈希，浏览器使用 HttpOnly `SameSite=Strict` 会话 Cookie）。
+- **面向浏览器的文件交互**：支持从本地浏览器直接选择/拖拽文件夹或上传 ZIP 导入技能与子代理、使用内置目录选择器浏览服务器路径，以及通过浏览器导入/导出提示词 JSON。
+
+完整部署与配置文档请参考 **[docs/server/README-server.md](docs/server/README-server.md)**。
+
+---
+
+## Skill 目录格式
+
+一个有效的 Skill 目录必须在根目录包含 `skill.md` 文件（文件名大小写不敏感，如 `SKILL.md`），支持可选 YAML frontmatter：
 
 ```text
 my-skill/
-  skill.md
-  ...其他文件
+  SKILL.md
+  ...其他脚本、模板或参考文件
 ```
 
-参与贡献和本地构建说明请查阅 **[contributing_zh.md](contributing_zh.md)**。
+---
+
+## 详细文档与参与贡献
+
+- 完整 UI / UX 功能参考手册：**[docs/features_zh.md](docs/features_zh.md)**
+- 落盘文件与配置结构参考：**[docs/config_zh.md](docs/config_zh.md)**
+- 无界面 Linux 服务端部署指南：**[docs/server/README-server.md](docs/server/README-server.md)**
+- 源码构建与参与贡献指南：**[contributing_zh.md](contributing_zh.md)**
