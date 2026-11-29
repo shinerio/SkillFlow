@@ -41,6 +41,16 @@ jobs:
       - name: Run Go tests
         run: go test ./core/... ./cmd/skillflow
 
+      - name: Test headless server build
+        run: |
+          go vet -tags server ./cmd/skillflow
+          go test -tags server ./cmd/skillflow
+
+      - name: Build headless server binaries
+        run: |
+          node cmd/skillflow/tools/build-server.mjs
+          node --test cmd/skillflow/tools/*.test.mjs
+
       - name: Run frontend unit tests
         working-directory: cmd/skillflow/frontend
         run: npm run test:unit

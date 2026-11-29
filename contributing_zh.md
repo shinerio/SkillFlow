@@ -24,7 +24,9 @@ make build-cloud PROVIDERS="aws,google"
 - `make dev`、`make build` 和 `make generate` 都会在 `cmd/skillflow/` 下执行 Wails 命令。
 - `make test` 会运行 `go test ./core/...`，并执行 `cmd/skillflow/frontend` 下的前端单元测试。
 - 如果改动了 `cmd/skillflow/` 下的壳层或运行时代码，还应额外执行 `go test ./cmd/skillflow`。
-- 生产构建输出位于 `cmd/skillflow/build/bin/`。
+- 如果改动了仅 server 使用的代码（`//go:build server`）或 `process_host.go` 中共享的后端宿主，还应额外执行 `make test-server`，并确认 `go vet -tags server ./cmd/skillflow` 通过。
+- `make build-server` 不需要 Wails CLI，也不需要 cgo。它会先构建前端，再交叉编译 `linux/amd64` 与 `linux/arm64` 两个 server 二进制。
+- 生产构建输出位于 `cmd/skillflow/build/bin/`；无头 server 二进制输出到 `cmd/skillflow/build/bin/server/`。
 
 ## 常用 Make 目标
 
@@ -33,8 +35,10 @@ make build-cloud PROVIDERS="aws,google"
 | `make dev` | 启动 Wails 开发模式并联动前端热更新 |
 | `make build` | 构建包含全部云服务商的生产版本 |
 | `make build-cloud PROVIDERS="aws,google"` | 仅构建指定云服务商版本 |
+| `make build-server` | 构建无头 Linux server 二进制（`linux/amd64`、`linux/arm64`） |
 | `make test` | 运行核心 Go 测试和前端单元测试 |
 | `make test-cloud PROVIDERS="aws,google"` | 使用指定云服务商标签运行 Go 测试 |
+| `make test-server` | 运行无头 server 构建的 Go 测试（`-tags server`） |
 | `make tidy` | 同步 Go 模块依赖 |
 | `make generate` | 重新生成 Wails TypeScript 绑定 |
 | `make install-frontend` | 安装前端 npm 依赖 |

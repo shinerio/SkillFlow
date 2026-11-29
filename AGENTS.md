@@ -67,7 +67,7 @@ The root directory must contain **no Go source files**. All code lives in clearl
       infra/
   cmd/
     skillflow/
-      main.go
+      main.go, main_wails.go, main_server.go
       app.go, app_*.go
       adapters.go, providers.go, events.go, version.go
       process_*.go
@@ -259,7 +259,9 @@ Any Python-related work in this repository must use `uv` for interpreter managem
 ```bash
 make dev              # Run in dev mode (hot-reload for Go + frontend)
 make build            # Build production binary
+make build-server     # Build headless Linux server binaries (no Wails CLI or cgo needed)
 make test             # Run core Go tests and frontend unit tests
+make test-server      # Run Go tests for the headless server build (-tags server)
 make tidy             # Sync Go module dependencies
 make generate         # Regenerate TypeScript bindings after App method changes
 make install-frontend # Install frontend npm dependencies
@@ -289,6 +291,10 @@ go test ./core/...
 # Run shell tests when cmd/skillflow is touched
 go test ./cmd/skillflow
 
+# Run server-build tests when server-only code (//go:build server) or process_host.go is touched
+go vet -tags server ./cmd/skillflow
+go test -tags server ./cmd/skillflow
+
 # Run a single test name across core packages
 go test ./core/... -run TestName
 
@@ -308,6 +314,15 @@ npm run build      # production build (output: cmd/skillflow/frontend/dist/)
 ## Architecture
 
 SkillFlow is a Wails v2 desktop app (Go 1.25). The Go backend exposes methods directly to the React frontend via Wails bindings. There is **no REST API**.
+
+An optional headless server build (`go build -tags server`, see `docs/plans/2026-11-29-headless-web-server-design.md`) turns the same package into a single HTTP process for machines without a desktop session. It reuses the daemon runtime and the existing `/invoke` and `/events` gateway; it does not add a REST API either.
+
+Build-tag rules for `cmd/skillflow/`:
+
+- Server-only code must carry `//go:build server`, so desktop binaries never include it.
+- Wails entrypoint code must carry `//go:build !server`, so the server binary never needs Wails or cgo.
+- `cmd/skillflow/process_host.go` holds `daemonHost`, the single backend host shared by the desktop daemon process and the server build. Do not duplicate that wiring.
+- Tests for the Wails entrypoint must carry `!server`; tests for server-only code must carry `server`.
 
 The target backend architecture is a DDD-oriented modular monolith:
 

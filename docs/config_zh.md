@@ -7,6 +7,10 @@
 下文使用了 `<AppDataDir>` 与 `<RepoCacheDir>` 这类占位符：
 
 - `<AppDataDir>`：`config.AppDataDir()` 返回的应用数据目录
+  - Windows：`%USERPROFILE%\.skillflow`
+  - macOS：`~/Library/Application Support/SkillFlow`
+  - Linux 及其它系统：`~/.skillflow`
+  - 设置环境变量 `SKILLFLOW_DATA_DIR` 会覆盖平台默认值；无头 server 构建通过该变量应用 `--data-dir` 参数
 - `<RepoCacheDir>`：`config_local.json.repoCacheDir` 中保存的本地仓库克隆缓存根目录；默认为 `<AppDataDir>/cache/repos`
 
 当前所有会参与同步的应用内容都固定保存在 `<AppDataDir>` 下。只有体积较大的收藏仓库 clone cache 可以单独迁移到本地专属的 `<RepoCacheDir>`。
@@ -53,6 +57,7 @@
 - 它们必须被排除在云备份、Git 同步和跨设备恢复之外。
 - 如果旧版本曾把 `runtime/` 跟踪进 Git 备份，下一次推送时会自动清理掉。
 - 在 SkillFlow 完全退出时可以删除；应用下次启动会自动重建。
+- 在无头 server 构建中，如果没有配置访问口令，`daemon-service.json` 会保存配置的监听地址和生成的随机 token，并在优雅停止时被删除；如果通过 `SKILLFLOW_WEB_TOKEN` 或 `--token-file` 配置了口令，则不会写入该文件。
 
 ## `config.json`
 

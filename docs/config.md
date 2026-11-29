@@ -7,6 +7,10 @@ This document explains the on-disk format of SkillFlow's persisted configuration
 Examples below use placeholders such as `<AppDataDir>` and `<RepoCacheDir>`:
 
 - `<AppDataDir>`: the app data directory returned by `config.AppDataDir()`
+  - Windows: `%USERPROFILE%\.skillflow`
+  - macOS: `~/Library/Application Support/SkillFlow`
+  - Linux and other systems: `~/.skillflow`
+  - setting the `SKILLFLOW_DATA_DIR` environment variable overrides the platform default; the headless server build applies its `--data-dir` flag through this variable
 - `<RepoCacheDir>`: the local repo-clone cache root from `config_local.json.repoCacheDir`; it defaults to `<AppDataDir>/cache/repos`
 
 The actual starred-repository file name is `star_repos.json` (plural), not `star_repo.json`.
@@ -54,6 +58,7 @@ Rules:
 - `helper-control.json` and `helper.lock` are historical file names for the background process host. In the current runtime model, that host is the long-lived `daemon`.
 - They must be excluded from cloud backup, Git sync, and cross-device restore.
 - Older Git backups that once tracked `runtime/` are cleaned up on the next push.
+- In the headless server build, `daemon-service.json` holds the configured listen address and the generated random token when no access token is configured. It is removed on a graceful stop. When a token is configured through `SKILLFLOW_WEB_TOKEN` or `--token-file`, the file is not written.
 - They may be deleted while SkillFlow is fully stopped; the app recreates them on the next launch.
 
 ## `config.json`

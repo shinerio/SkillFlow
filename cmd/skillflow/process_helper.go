@@ -19,24 +19,24 @@ import (
 const helperNotifyTimeout = 3 * time.Second
 
 var (
-	startDaemonServiceFn = daemonruntime.StartService
-	daemonServicePathFn  = daemonServicePath
+	startDaemonServiceFn   = daemonruntime.StartService
+	daemonServicePathFn    = daemonServicePath
 	sendUIControlCommandFn = func(command string) error {
 		return sendLoopbackControlCommand(uiControlPath(), command)
 	}
 )
 
 type helperController struct {
-	loggerMu     sync.Mutex
-	logger       *logging.Logger
-	helperServer *loopbackControlServer
+	loggerMu      sync.Mutex
+	logger        *logging.Logger
+	helperServer  *loopbackControlServer
 	daemonService *daemonruntime.Service
-	daemonApp    *App
-	quitCh       chan struct{}
-	quitOnce     sync.Once
-	uiArgs       []string
-	uiMu         sync.Mutex
-	uiCmd        *exec.Cmd
+	daemonApp     *App
+	quitCh        chan struct{}
+	quitOnce      sync.Once
+	uiArgs        []string
+	uiMu          sync.Mutex
+	uiCmd         *exec.Cmd
 }
 
 func bootstrapHelperProcess(uiArgs []string) error {
@@ -248,31 +248,12 @@ func (h *helperController) closeDaemonService() {
 }
 
 func (h *helperController) initializeDaemonBackend() error {
-	app := newDaemonAppFn()
-
-	rt, err := newDaemonRuntimeFn(appDataDirFunc(), daemonruntime.Dependencies{
-		RunUpgrade:          runStartupUpgrade,
-		LoadConfig:          loadStartupConfig,
-		NewLogger:           logging.New,
-		SyncLaunchAtLogin:   app.syncLaunchAtLogin,
-		RegisterAdapters:    registerAdapters,
-		RegisterProviders:   registerProviders,
-		BuiltinStarredRepos: builtinStarredRepoURLs,
-	})
+	host, err := startDaemonHost(appDataDirFunc(), daemonServicePathFn(), nil)
 	if err != nil {
 		return err
 	}
-
-	app.applyRuntime(rt)
-	h.daemonApp = app
-	service, err := startDaemonServiceFn(daemonServicePathFn(), daemonServiceHandlers(app))
-	if err != nil {
-		return err
-	}
-	service.SetEventHub(app.hub)
-	h.daemonService = service
-	startAppAutoSyncTimerFn(app, rt.ConfigSnapshot.Cloud.SyncIntervalMinutes)
-	startAppBackgroundTasksFn(app)
+	h.daemonApp = host.app
+	h.daemonService = host.service
 	return nil
 }
 
