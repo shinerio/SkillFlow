@@ -77,6 +77,7 @@ type localAgentConfig struct {
 	PushDir    string   `json:"pushDir"`
 	MemoryPath string   `json:"memoryPath"`
 	RulesDir   string   `json:"rulesDir"`
+	AgentsDir  string   `json:"agentsDir"`
 	Custom     bool     `json:"custom"`
 	Enabled    bool     `json:"enabled"` // only meaningful for custom agents
 }
@@ -325,6 +326,7 @@ func (s *Service) defaultLocal() localConfig {
 			PushDir:    agent.PushDir,
 			MemoryPath: agent.MemoryPath,
 			RulesDir:   agent.RulesDir,
+			AgentsDir:  agent.AgentsDir,
 			Custom:     agent.Custom,
 			Enabled:    agent.Enabled,
 		})
@@ -365,6 +367,7 @@ func (s *Service) merge(shared sharedConfig, local localConfig) AppConfig {
 		pushDir := la.PushDir
 		memoryPath := la.MemoryPath
 		rulesDir := la.RulesDir
+		agentsDir := la.AgentsDir
 		defaultProfile := agentdomain.DefaultProfile(name)
 		if len(scanDirs) == 0 {
 			scanDirs = defaultProfile.ScanDirs
@@ -378,12 +381,16 @@ func (s *Service) merge(shared sharedConfig, local localConfig) AppConfig {
 		if rulesDir == "" {
 			rulesDir = defaultProfile.RulesDir
 		}
+		if agentsDir == "" {
+			agentsDir = defaultProfile.AgentsDir
+		}
 		agents = append(agents, AgentConfig{
 			Name:       name,
 			ScanDirs:   scanDirs,
 			PushDir:    pushDir,
 			MemoryPath: memoryPath,
 			RulesDir:   rulesDir,
+			AgentsDir:  agentsDir,
 			Enabled:    enabled,
 			Custom:     false,
 		})
@@ -396,6 +403,7 @@ func (s *Service) merge(shared sharedConfig, local localConfig) AppConfig {
 				PushDir:    la.PushDir,
 				MemoryPath: la.MemoryPath,
 				RulesDir:   la.RulesDir,
+				AgentsDir:  la.AgentsDir,
 				Enabled:    la.Enabled,
 				Custom:     true,
 			})
@@ -432,6 +440,7 @@ func normalizeAgentConfigs(agents []AgentConfig) []AgentConfig {
 		next.PushDir = strings.TrimSpace(next.PushDir)
 		next.MemoryPath = strings.TrimSpace(next.MemoryPath)
 		next.RulesDir = strings.TrimSpace(next.RulesDir)
+		next.AgentsDir = strings.TrimSpace(next.AgentsDir)
 		next.ScanDirs = normalizeAgentPathList(next.ScanDirs)
 		if next.Custom && len(next.ScanDirs) == 0 && next.PushDir != "" {
 			next.ScanDirs = []string{next.PushDir}
@@ -587,6 +596,7 @@ func (s *Service) splitLocal(cfg AppConfig) localConfig {
 			PushDir:    agent.PushDir,
 			MemoryPath: agent.MemoryPath,
 			RulesDir:   agent.RulesDir,
+			AgentsDir:  agent.AgentsDir,
 			Custom:     agent.Custom,
 			Enabled:    agent.Enabled,
 		})
