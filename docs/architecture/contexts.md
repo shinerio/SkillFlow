@@ -93,7 +93,7 @@ Shell concerns such as tray, window state, launch-at-login, single-instance beha
 - own import scanning of agent markdown collections (for example agency-agents)
 - own clone/fetch of the built-in agent collection repositories and overwrite-on-sync semantics
 - own the built-in source language selection (English `msitarzewski/agency-agents`, Chinese `jnMetaCode/agency-agents-zh`), including auto-follow-UI-language resolution, explicit pinning, and removal of the other language's cards on switch
-- own install/uninstall of agent markdown files into the persona directories of supported agents (Claude Code, Gemini CLI, OpenCode, Copilot)
+- own install/uninstall of agent markdown files into the persona directories of supported agents (Claude Code, Antigravity, OpenCode, Copilot)
 
 ### Aggregate Roots
 

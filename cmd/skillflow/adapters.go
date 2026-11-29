@@ -146,8 +146,8 @@ func newMemoryServices(a *App) (*memorycatalogapp.MemoryService, *memorycataloga
 			return memoryadapters.NewClaudeCodeAdapter(), true
 		case "codex":
 			return memoryadapters.NewCodexAdapter(), true
-		case "gemini-cli":
-			return memoryadapters.NewGeminiAdapter(), true
+		case "antigravity":
+			return memoryadapters.NewAntigravityAdapter(), true
 		case "opencode":
 			return memoryadapters.NewOpenCodeAdapter(), true
 		case "openclaw":

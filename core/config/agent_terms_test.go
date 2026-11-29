@@ -23,13 +23,13 @@ func TestSaveAndLoadConfigWithAgentTerminology(t *testing.T) {
 	dir := t.TempDir()
 	svc := config.NewService(dir)
 	cfg := config.DefaultConfig(dir)
-	cfg.AutoPushAgents = []string{"codex", "gemini-cli"}
+	cfg.AutoPushAgents = []string{"codex", "antigravity"}
 
 	require.NoError(t, svc.Save(cfg))
 
 	loaded, err := svc.Load()
 	require.NoError(t, err)
-	assert.Equal(t, []string{"codex", "gemini-cli"}, loaded.AutoPushAgents)
+	assert.Equal(t, []string{"codex", "antigravity"}, loaded.AutoPushAgents)
 
 	sharedData, err := os.ReadFile(filepath.Join(dir, "config.json"))
 	require.NoError(t, err)

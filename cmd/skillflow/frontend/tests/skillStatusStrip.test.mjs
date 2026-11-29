@@ -14,7 +14,7 @@ test('summarizePushedAgents returns all agents when under the visible cap', () =
 
 test('summarizePushedAgents truncates visible agents and reports overflow count', () => {
   assert.deepEqual(
-    summarizePushedAgents(['codex', 'claude', 'gemini', 'opencode'], 2),
+    summarizePushedAgents(['codex', 'claude', 'antigravity', 'opencode'], 2),
     {
       visibleAgents: ['codex', 'claude'],
       overflowCount: 2,

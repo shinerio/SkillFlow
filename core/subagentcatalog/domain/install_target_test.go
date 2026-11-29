@@ -5,7 +5,7 @@ import "testing"
 func TestResolveInstallTargetsUsesConfigDir(t *testing.T) {
 	configs := []InstallTargetConfig{
 		{AgentName: "claude-code", AgentsDir: "/custom/agents", Enabled: true},
-		{AgentName: "gemini-cli", AgentsDir: "/gemini/agents", Enabled: true},
+		{AgentName: "antigravity", AgentsDir: "/gemini/agents", Enabled: true},
 	}
 	targets := ResolveInstallTargets(configs, nil)
 	if len(targets) != 2 {
@@ -46,7 +46,7 @@ func TestResolveInstallTargetsSkipsCustomAgentWithoutDir(t *testing.T) {
 func TestResolveInstallTargetsSkipsDisabled(t *testing.T) {
 	configs := []InstallTargetConfig{
 		{AgentName: "claude-code", AgentsDir: "/agents", Enabled: true},
-		{AgentName: "gemini-cli", AgentsDir: "/gemini/agents", Enabled: false},
+		{AgentName: "antigravity", AgentsDir: "/gemini/agents", Enabled: false},
 	}
 	targets := ResolveInstallTargets(configs, nil)
 	if len(targets) != 1 || targets[0].AgentName != "claude-code" {
@@ -57,12 +57,12 @@ func TestResolveInstallTargetsSkipsDisabled(t *testing.T) {
 func TestResolveInstallTargetsFiltersByAgentNames(t *testing.T) {
 	configs := []InstallTargetConfig{
 		{AgentName: "claude-code", AgentsDir: "/a", Enabled: true},
-		{AgentName: "gemini-cli", AgentsDir: "/b", Enabled: true},
+		{AgentName: "antigravity", AgentsDir: "/b", Enabled: true},
 		{AgentName: "opencode", AgentsDir: "/c", Enabled: true},
 	}
-	targets := ResolveInstallTargets(configs, []string{"gemini-cli"})
-	if len(targets) != 1 || targets[0].AgentName != "gemini-cli" {
-		t.Fatalf("expected only gemini-cli, got %+v", targets)
+	targets := ResolveInstallTargets(configs, []string{"antigravity"})
+	if len(targets) != 1 || targets[0].AgentName != "antigravity" {
+		t.Fatalf("expected only antigravity, got %+v", targets)
 	}
 }
 

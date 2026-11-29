@@ -88,7 +88,7 @@
 
 ### 说明
 
-- 安装目标是内置的 Markdown 智能体 persona 目录（`~/.claude/agents`、`~/.gemini/agents`、`~/.config/opencode/agents`、`~/.copilot/agents`）
+- 安装目标是内置的 Markdown 智能体 persona 目录（`~/.claude/agents`、Antigravity 的 `~/.gemini/config/agents`、`~/.config/opencode/agents`、`~/.copilot/agents`）
 - 导入扫描属于基础设施层（`infra/discovery`）；应用层只负责把候选编排成卡片
 - Codex 与 OpenClaw 需要格式转换，不在安装目标范围内
 

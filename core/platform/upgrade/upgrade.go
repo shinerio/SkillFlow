@@ -57,8 +57,17 @@ func migrateJSONFile(path string, migrate func(map[string]any) (bool, error)) er
 	return writeFileAtomically(path, encoded, 0o644)
 }
 
+const (
+	legacyGeminiAgentName = "gemini-cli"
+	antigravityAgentName  = "antigravity"
+)
+
 func migrateSharedConfig(payload map[string]any) (bool, error) {
 	changed := renameKey(payload, "tools", "agents")
+	if names, renamed := renameAgentNames(payload["agents"]); renamed {
+		payload["agents"] = names
+		changed = true
+	}
 	if _, ok := payload["skillStatusVisibility"]; ok {
 		delete(payload, "skillStatusVisibility")
 		changed = true
@@ -70,6 +79,15 @@ func migrateLocalConfig(payload map[string]any, dataDir string) (bool, error) {
 	changed := false
 	changed = renameKey(payload, "tools", "agents") || changed
 	changed = renameKey(payload, "autoPushTools", "autoPushAgents") || changed
+	if names, renamed := renameAgentNames(payload["agents"]); renamed {
+		payload["agents"] = names
+		changed = true
+	}
+	if names, renamed := renameAgentNameList(payload["autoPushAgents"]); renamed {
+		payload["autoPushAgents"] = names
+		changed = true
+	}
+	changed = remapAntigravityPaths(payload) || changed
 	if _, ok := payload["repoCacheDir"]; !ok || isEmptyJSONValue(payload["repoCacheDir"]) {
 		payload["repoCacheDir"] = filepath.ToSlash(filepath.Join(dataDir, "cache", "repos"))
 		changed = true
@@ -82,11 +100,33 @@ func migrateLocalConfig(payload map[string]any, dataDir string) (bool, error) {
 }
 
 func migrateMemoryLocalConfig(payload map[string]any) (bool, error) {
-	if _, ok := payload["modules"]; !ok {
-		return false, nil
+	changed := false
+	if _, ok := payload["modules"]; ok {
+		delete(payload, "modules")
+		changed = true
 	}
-	delete(payload, "modules")
-	return true, nil
+	for _, key := range []string{"pushConfigs", "moduleStates", "pushState"} {
+		entries, ok := payload[key].(map[string]any)
+		if !ok {
+			continue
+		}
+		if renameMapKey(entries, legacyGeminiAgentName, antigravityAgentName) {
+			changed = true
+		}
+	}
+	return changed, nil
+}
+
+func renameMapKey(entries map[string]any, oldKey, newKey string) bool {
+	legacy, ok := entries[oldKey]
+	if !ok {
+		return false
+	}
+	if _, exists := entries[newKey]; !exists {
+		entries[newKey] = legacy
+	}
+	delete(entries, oldKey)
+	return true
 }
 
 func migrateStarReposFile(path string) error {
@@ -119,6 +159,157 @@ func migrateStarReposFile(path string) error {
 		return fmt.Errorf("encode %s: %w", filepath.Base(path), err)
 	}
 	return writeFileAtomically(path, encoded, 0o644)
+}
+
+// renameAgentNames renames the legacy Gemini CLI built-in entry in an agents
+// array. If an Antigravity entry already exists, the legacy duplicate is
+// dropped so the migration stays idempotent.
+func renameAgentNames(value any) ([]any, bool) {
+	items, ok := value.([]any)
+	if !ok {
+		return nil, false
+	}
+	hasNew := false
+	for _, item := range items {
+		if entry, ok := item.(map[string]any); ok {
+			if custom, _ := entry["custom"].(bool); custom {
+				continue
+			}
+			if name, _ := entry["name"].(string); name == antigravityAgentName {
+				hasNew = true
+			}
+		}
+	}
+
+	result := make([]any, 0, len(items))
+	changed := false
+	for _, item := range items {
+		if entry, ok := item.(map[string]any); ok {
+			if custom, _ := entry["custom"].(bool); custom {
+				result = append(result, item)
+				continue
+			}
+			if name, _ := entry["name"].(string); name == legacyGeminiAgentName {
+				changed = true
+				if hasNew {
+					continue
+				}
+				entry["name"] = antigravityAgentName
+				hasNew = true
+			}
+		}
+		result = append(result, item)
+	}
+	return result, changed
+}
+
+// renameAgentNameList does the same for a plain string list such as
+// autoPushAgents.
+func renameAgentNameList(value any) ([]any, bool) {
+	items, ok := value.([]any)
+	if !ok {
+		return nil, false
+	}
+	hasNew := false
+	for _, item := range items {
+		if name, ok := item.(string); ok && name == antigravityAgentName {
+			hasNew = true
+		}
+	}
+
+	result := make([]any, 0, len(items))
+	changed := false
+	for _, item := range items {
+		if name, ok := item.(string); ok && name == legacyGeminiAgentName {
+			changed = true
+			if hasNew {
+				continue
+			}
+			item = antigravityAgentName
+			hasNew = true
+		}
+		result = append(result, item)
+	}
+	return result, changed
+}
+
+// remapAntigravityPaths updates stored Gemini CLI defaults to the shared
+// ~/.gemini/config locations. Custom paths are left untouched.
+func remapAntigravityPaths(payload map[string]any) bool {
+	agents, ok := payload["agents"].([]any)
+	if !ok {
+		return false
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return false
+	}
+
+	oldSkills := filepath.Join(home, ".gemini", "skills")
+	newSkills := filepath.Join(home, ".gemini", "config", "skills")
+	oldRules := filepath.Join(home, ".gemini", "rules")
+	newRules := filepath.Join(home, ".gemini", "config", "rules")
+	oldAgents := filepath.Join(home, ".gemini", "agents")
+	newAgents := filepath.Join(home, ".gemini", "config", "agents")
+
+	changed := false
+	for _, item := range agents {
+		entry, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		if custom, _ := entry["custom"].(bool); custom {
+			continue
+		}
+		if name, _ := entry["name"].(string); name != antigravityAgentName {
+			continue
+		}
+		if path, ok := entry["pushDir"].(string); ok && sameConfigPath(path, oldSkills) {
+			entry["pushDir"] = newSkills
+			changed = true
+		}
+		if path, ok := entry["rulesDir"].(string); ok && sameConfigPath(path, oldRules) {
+			entry["rulesDir"] = newRules
+			changed = true
+		}
+		if path, ok := entry["agentsDir"].(string); ok && sameConfigPath(path, oldAgents) {
+			entry["agentsDir"] = newAgents
+			changed = true
+		}
+		if dirs, ok := entry["scanDirs"].([]any); ok {
+			next := make([]any, 0, len(dirs))
+			seen := make(map[string]bool, len(dirs))
+			converted := false
+			for _, dir := range dirs {
+				path, ok := dir.(string)
+				if !ok {
+					next = append(next, dir)
+					continue
+				}
+				if sameConfigPath(path, oldSkills) {
+					path = newSkills
+					converted = true
+				}
+				key := filepath.ToSlash(filepath.Clean(path))
+				if seen[key] {
+					converted = true
+					continue
+				}
+				seen[key] = true
+				next = append(next, path)
+			}
+			if converted {
+				entry["scanDirs"] = next
+				changed = true
+			}
+		}
+	}
+	return changed
+}
+
+func sameConfigPath(a, b string) bool {
+	return filepath.Clean(a) == filepath.Clean(b) ||
+		filepath.ToSlash(filepath.Clean(a)) == filepath.ToSlash(filepath.Clean(b))
 }
 
 func renameKey(payload map[string]any, oldKey string, newKey string) bool {

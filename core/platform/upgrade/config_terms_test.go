@@ -33,7 +33,7 @@ func TestRunMigratesToolTerminologyInConfigFiles(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "config_local.json"), []byte(`{
   "skillsStorageDir": "/tmp/skills",
-  "autoPushTools": ["codex", "gemini-cli"],
+  "autoPushTools": ["codex", "antigravity"],
   "tools": [
     {
       "name": "codex",
@@ -63,7 +63,7 @@ func TestRunMigratesToolTerminologyInConfigFiles(t *testing.T) {
 	require.NotContains(t, local, "tools")
 	require.Contains(t, local, "autoPushAgents")
 	require.NotContains(t, local, "autoPushTools")
-	assert.Equal(t, []any{"codex", "gemini-cli"}, requireJSONArray(t, local["autoPushAgents"]))
+	assert.Equal(t, []any{"codex", "antigravity"}, requireJSONArray(t, local["autoPushAgents"]))
 
 	localAgents := requireJSONArrayMaps(t, local["agents"])
 	require.Len(t, localAgents, 1)
@@ -189,6 +189,85 @@ func TestRunFailsOnMalformedConfigJSON(t *testing.T) {
 	err := upgrade.Run(dir)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "config.json")
+}
+
+func TestRunRenamesGeminiCLIToAntigravityAndRemapsPaths(t *testing.T) {
+	dir := t.TempDir()
+	home, err := os.UserHomeDir()
+	require.NoError(t, err)
+
+	legacySkills := filepath.Join(home, ".gemini", "skills")
+	legacyRules := filepath.Join(home, ".gemini", "rules")
+	legacyAgents := filepath.Join(home, ".gemini", "agents")
+	sharedSkills := filepath.Join(home, ".gemini", "config", "skills")
+	sharedRules := filepath.Join(home, ".gemini", "config", "rules")
+	sharedAgentsDir := filepath.Join(home, ".gemini", "config", "agents")
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{
+  "agents": [
+    { "name": "gemini-cli", "enabled": false }
+  ]
+}`), 0o644))
+
+	local := map[string]any{
+		"autoPushAgents": []any{"codex", "gemini-cli"},
+		"agents": []any{
+			map[string]any{
+				"name":       "gemini-cli",
+				"scanDirs":   []any{legacySkills, filepath.Join(home, ".agents", "skills")},
+				"pushDir":    legacySkills,
+				"memoryPath": filepath.Join(home, ".gemini", "GEMINI.md"),
+				"rulesDir":   legacyRules,
+				"agentsDir":  legacyAgents,
+				"enabled":    true,
+			},
+		},
+	}
+	encoded, err := json.MarshalIndent(local, "", "  ")
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "config_local.json"), encoded, 0o644))
+
+	require.NoError(t, upgrade.Run(dir))
+
+	shared := readJSONMap(t, filepath.Join(dir, "config.json"))
+	sharedAgents := requireJSONArrayMaps(t, shared["agents"])
+	require.Len(t, sharedAgents, 1)
+	assert.Equal(t, "antigravity", sharedAgents[0]["name"])
+
+	after := readJSONMap(t, filepath.Join(dir, "config_local.json"))
+	assert.Equal(t, []any{"codex", "antigravity"}, requireJSONArray(t, after["autoPushAgents"]))
+	localAgents := requireJSONArrayMaps(t, after["agents"])
+	require.Len(t, localAgents, 1)
+	assert.Equal(t, "antigravity", localAgents[0]["name"])
+	assert.Equal(t, sharedSkills, localAgents[0]["pushDir"])
+	assert.Equal(t, sharedRules, localAgents[0]["rulesDir"])
+	assert.Equal(t, sharedAgentsDir, localAgents[0]["agentsDir"])
+	assert.Equal(t, []any{sharedSkills, filepath.Join(home, ".agents", "skills")}, requireJSONArray(t, localAgents[0]["scanDirs"]))
+	assert.Equal(t, filepath.Join(home, ".gemini", "GEMINI.md"), localAgents[0]["memoryPath"])
+
+	beforeSecond, err := os.ReadFile(filepath.Join(dir, "config_local.json"))
+	require.NoError(t, err)
+	require.NoError(t, upgrade.Run(dir))
+	afterSecond, err := os.ReadFile(filepath.Join(dir, "config_local.json"))
+	require.NoError(t, err)
+	assert.Equal(t, string(beforeSecond), string(afterSecond))
+}
+
+func TestRunDropsDuplicateLegacyAgentEntries(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "config_local.json"), []byte(`{
+  "autoPushAgents": ["gemini-cli", "antigravity", "gemini-cli"],
+  "agents": [
+    { "name": "gemini-cli", "enabled": true },
+    { "name": "antigravity", "enabled": true }
+  ]
+}`), 0o644))
+
+	require.NoError(t, upgrade.Run(dir))
+
+	local := readJSONMap(t, filepath.Join(dir, "config_local.json"))
+	assert.Equal(t, []any{"antigravity"}, requireJSONArray(t, local["autoPushAgents"]))
+	assert.Len(t, requireJSONArrayMaps(t, local["agents"]), 1)
 }
 
 func readJSONMap(t *testing.T, path string) map[string]any {

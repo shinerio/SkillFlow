@@ -51,7 +51,7 @@ func TestSaveAndLoadConfig(t *testing.T) {
 	cfg := config.DefaultConfig(dir)
 	cfg.DefaultCategory = "MyCategory"
 	cfg.AutoUpdateSkills = true
-	cfg.AutoPushAgents = []string{"codex", "gemini-cli"}
+	cfg.AutoPushAgents = []string{"codex", "antigravity"}
 	cfg.RepoScanMaxDepth = 7
 	cfg.Proxy = config.ProxyConfig{
 		Mode: config.ProxyModeManual,
@@ -65,7 +65,7 @@ func TestSaveAndLoadConfig(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "MyCategory", loaded.DefaultCategory)
 	assert.True(t, loaded.AutoUpdateSkills)
-	assert.Equal(t, []string{"codex", "gemini-cli"}, loaded.AutoPushAgents)
+	assert.Equal(t, []string{"codex", "antigravity"}, loaded.AutoPushAgents)
 	assert.Equal(t, 7, loaded.RepoScanMaxDepth)
 	assert.Equal(t, cfg.Proxy, loaded.Proxy)
 	assert.Equal(t, "v1.2.3", loaded.SkippedUpdateVersion)
@@ -173,7 +173,7 @@ func TestAutoPushAgentsStoredOnlyInLocalConfig(t *testing.T) {
 	dir := t.TempDir()
 	svc := config.NewService(dir)
 	cfg := config.DefaultConfig(dir)
-	cfg.AutoPushAgents = []string{" codex ", "gemini-cli", "codex", ""}
+	cfg.AutoPushAgents = []string{" codex ", "antigravity", "codex", ""}
 
 	require.NoError(t, svc.Save(cfg))
 
@@ -185,11 +185,11 @@ func TestAutoPushAgentsStoredOnlyInLocalConfig(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(localData), `"autoPushAgents"`)
 	assert.Contains(t, string(localData), `"codex"`)
-	assert.Contains(t, string(localData), `"gemini-cli"`)
+	assert.Contains(t, string(localData), `"antigravity"`)
 
 	loaded, err := svc.Load()
 	require.NoError(t, err)
-	assert.Equal(t, []string{"codex", "gemini-cli"}, loaded.AutoPushAgents)
+	assert.Equal(t, []string{"codex", "antigravity"}, loaded.AutoPushAgents)
 }
 
 func TestSaveAndLoadAgentSkillManagement(t *testing.T) {

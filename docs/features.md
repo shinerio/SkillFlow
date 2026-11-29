@@ -881,6 +881,7 @@ The My Memory page shows:
 - Any previously SkillFlow-managed module files on the target agent that are not part of the current selection are removed during that push, so the agent rules directory matches the chosen module set.
 - Explicit module references are rendered as one markdown link per line inside a dedicated `<skillflow-module>...</skillflow-module>` block, for example `[testing](rules/sf-testing.md)`.
 - Those module links always use forward-slash relative paths from the agent main-memory file so synced configs stay portable across different machines.
+- Antigravity is an exception: its modules are written to `~/.gemini/config/rules/sf-*.md` with `trigger: always_on` frontmatter and are auto-discovered by both the App and the `agy` CLI, so no explicit `<skillflow-module>` block is added to `GEMINI.md`.
 - Because push status compares against the full current local memory set, a partial batch push keeps that agent in **Pending** until it matches the current main memory plus the full local module set again.
 
 ### Auto Sync Behaviour
@@ -982,7 +983,8 @@ Browse, search, and distribute reusable agent persona definitions (subagents) ac
 
 ### Install Management
 
-- **Manage install** opens a dialog listing the configured markdown-agent targets. Each target shows a checkbox, the agent icon, and the target directory. Built-in agents default to `~/.claude/agents` (Claude Code), `~/.gemini/agents` (Gemini CLI), `~/.config/opencode/agents` (OpenCode), and `~/.copilot/agents` (Copilot); every directory is editable in **Settings → Agents → Subagent Directory**.
+- **Manage install** opens a dialog listing the configured markdown-agent targets. Each target shows a checkbox, the agent icon, and the target directory. Built-in agents default to `~/.claude/agents` (Claude Code), `~/.gemini/config/agents` (Antigravity), `~/.config/opencode/agents` (OpenCode), and `~/.copilot/agents` (Copilot); every directory is editable in **Settings → Agents → Subagent Directory**.
+- Antigravity is one built-in target for both the desktop App and the `agy` CLI: they read the same `~/.gemini/config` customizations, so installing a persona once makes it available in both surfaces. Gemini CLI's legacy `~/.gemini/agents` directory is no longer used as the default.
 - Checking an agent installs (or refreshes) `<slug>.md` into that agent's agents directory; unchecking removes the file. Confirm applies both directions in one pass.
 - The target list is resolved from the agent profiles in Settings: every enabled agent with a subagent directory (configured or default) is offered. Custom agents appear as install targets once their **Subagent Directory** field is filled in, so users can install personas into any AI tool that reads markdown agent files.
 - Built-in agents whose subagent directory is left empty fall back to their default directory. Codex and OpenClaw default to empty (their native formats require conversion from markdown), but users can still configure a directory manually if they accept raw markdown install.

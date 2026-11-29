@@ -344,7 +344,7 @@ export const en = {
   'subagents.manageDesc': 'Check the agents to install to. Unchecking removes it from that agent.',
   'subagents.manageSaved': 'Install status updated',
   'subagents.saving': 'Updating...',
-  'subagents.emptyTargets': 'No install targets available. Claude Code, Gemini CLI, OpenCode, and Copilot are supported.',
+  'subagents.emptyTargets': 'No install targets available. Claude Code, Antigravity, OpenCode, and Copilot are supported.',
   'subagents.deleteConfirmTitle': 'Delete Subagent',
   'subagents.deleteConfirmDesc': 'This removes the card from the library (files already installed into agent directories are not affected).',
   'backup.title': 'Cloud Backup',

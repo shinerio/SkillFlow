@@ -11,7 +11,7 @@ import (
 )
 
 func TestBuiltinAgentNamesAreStable(t *testing.T) {
-	assert.Equal(t, []string{"claude-code", "opencode", "codex", "gemini-cli", "openclaw", "copilot"}, domain.BuiltinAgentNames())
+	assert.Equal(t, []string{"claude-code", "opencode", "codex", "antigravity", "openclaw", "copilot"}, domain.BuiltinAgentNames())
 }
 
 func TestDefaultProfileUsesExpectedDirectories(t *testing.T) {

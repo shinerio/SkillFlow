@@ -54,7 +54,7 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'bas
 const agentDisplayName: Record<string, string> = {
   'claude-code': 'Claude Code',
   copilot: 'Copilot',
-  'gemini-cli': 'Gemini CLI',
+  antigravity: 'Antigravity',
   opencode: 'OpenCode',
 }
 

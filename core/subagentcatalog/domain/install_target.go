@@ -29,7 +29,7 @@ type InstallTargetConfig struct {
 // their agent formats require conversion from markdown, but users can still
 // configure an AgentsDir for them manually.
 func SupportedInstallAgentNames() []string {
-	return []string{"claude-code", "gemini-cli", "opencode", "copilot"}
+	return []string{"claude-code", "antigravity", "opencode", "copilot"}
 }
 
 // DefaultInstallTargets returns the default agents-directory install targets
@@ -39,7 +39,7 @@ func DefaultInstallTargets() []InstallTarget {
 	home, _ := os.UserHomeDir()
 	targets := []InstallTarget{
 		{AgentName: "claude-code", Dir: filepath.Join(home, ".claude", "agents")},
-		{AgentName: "gemini-cli", Dir: filepath.Join(home, ".gemini", "agents")},
+		{AgentName: "antigravity", Dir: filepath.Join(home, ".gemini", "config", "agents")},
 		{AgentName: "opencode", Dir: filepath.Join(home, ".config", "opencode", "agents")},
 		{AgentName: "copilot", Dir: filepath.Join(home, ".copilot", "agents")},
 	}
