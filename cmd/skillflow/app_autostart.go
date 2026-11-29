@@ -27,6 +27,10 @@ func (a *App) autostartController() (launchAtLoginController, error) {
 const launchAtLoginAppName = "SkillFlow"
 
 func (a *App) syncLaunchAtLogin(enabled bool) error {
+	if !launchAtLoginSupported() && a.autostartFactory == nil {
+		a.logInfof("launch-at-login update skipped: desired=%t reason=headless-server", enabled)
+		return nil
+	}
 	a.logInfof("launch-at-login update started: desired=%t", enabled)
 	app, err := a.autostartController()
 	if err != nil {

@@ -172,6 +172,7 @@ func stubDaemonHostRoutes(t *testing.T) (*daemonruntime.Runtime, *App) {
 	t.Cleanup(func() {
 		assert.NotNil(t, seenDeps.RegisterAdapters, "server host must receive adapter registration")
 		assert.NotNil(t, seenDeps.RegisterProviders, "server host must receive provider registration")
+		assert.Nil(t, seenDeps.SyncLaunchAtLogin, "headless server host must not reconcile desktop launch-at-login")
 	})
 	return rt, app
 }

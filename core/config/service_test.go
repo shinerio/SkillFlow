@@ -479,6 +479,51 @@ func TestLaunchAtLoginStoredOnlyInLocalConfig(t *testing.T) {
 	assert.True(t, loaded.LaunchAtLogin)
 }
 
+func TestCrossHostSharedConfigRestoreDoesNotAffectLocalLaunchAtLogin(t *testing.T) {
+	dir := t.TempDir()
+	svc := config.NewService(dir)
+
+	localCfg := config.DefaultConfig(dir)
+	localCfg.LaunchAtLogin = false
+	require.NoError(t, svc.Save(localCfg))
+
+	// Simulate another host/platform restoring config.json from cloud backup,
+	// even if an extraneous launchAtLogin field is present in the synced file.
+	remoteShared := `{
+  "defaultCategory": "Default",
+  "logLevel": "debug",
+  "repoScanMaxDepth": 8,
+  "launchAtLogin": true,
+  "agents": [],
+  "cloud": {
+    "provider": "git",
+    "enabled": true,
+    "syncIntervalMinutes": 5
+  }
+}`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "config.json"), []byte(remoteShared), 0644))
+
+	loaded, err := svc.Load()
+	require.NoError(t, err)
+	assert.Equal(t, "debug", loaded.LogLevel)
+	assert.Equal(t, 8, loaded.RepoScanMaxDepth)
+	assert.False(t, loaded.LaunchAtLogin, "restored shared config must not overwrite local host launchAtLogin")
+
+	// Also verify legacy single-file migration does not propagate launchAtLogin
+	// onto a fresh host when config_local.json does not exist yet.
+	legacyDir := t.TempDir()
+	legacyShared := `{
+  "skillsStorageDir": "/old/host/skills",
+  "launchAtLogin": true,
+  "logLevel": "info"
+}`
+	require.NoError(t, os.WriteFile(filepath.Join(legacyDir, "config.json"), []byte(legacyShared), 0644))
+
+	legacyLoaded, err := config.NewService(legacyDir).Load()
+	require.NoError(t, err)
+	assert.False(t, legacyLoaded.LaunchAtLogin, "migrated legacy config must not auto-enable launchAtLogin on a new host")
+}
+
 func TestWindowStateStoredOnlyInLocalConfig(t *testing.T) {
 	dir := t.TempDir()
 	svc := config.NewService(dir)

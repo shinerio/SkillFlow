@@ -443,6 +443,7 @@ export const en = {
   'settings.logLevelHint': 'Debug is most verbose, Info logs key events, Error logs failures only.',
   'settings.launchAtLogin': 'Launch at Login',
   'settings.launchAtLoginHint': 'Automatically start SkillFlow after you sign in on this device.',
+  'settings.launchAtLoginWebHint': 'Launch at login applies to desktop apps only. Manage headless server startup with systemd, Docker, or your host service manager.',
   'settings.logDir': 'Log Directory',
   'settings.openLogDir': 'Open Log Directory',
   'settings.logDirHint': 'Max 2 log files, 1MB each, auto-rotated when size limit is reached.',

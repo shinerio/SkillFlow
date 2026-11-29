@@ -242,7 +242,7 @@
 | `repoCacheDir` | string | 本机用于保存收藏仓库 clone cache 的绝对根路径。为空时会回退到 `<AppDataDir>/cache/repos`。 |
 | `autoUpdateSkills` | boolean | 当前设备在刷新收藏仓库后，是否应自动把匹配的已安装 Git Skill 更新到 **我的skills**。 |
 | `autoPushAgents` | string[] | 在导入/更新后自动推送到哪些智能体。保存前会去空格并去重。 |
-| `launchAtLogin` | boolean | 当前设备上是否把 SkillFlow 注册为开机/登录自启动项。 |
+| `launchAtLogin` | boolean | 当前设备上桌面客户端是否将自身注册为开机/登录自启动项。仅本机保存（不参与云端/Git 备份同步），headless `-tags server` 服务端构建会忽略且保持该值不变。 |
 | `agentSkillManagement` | object | **我的智能体** 使用的本地 skill 分组与启用/停用状态。 |
 | `agentSkillManagement.groups` | string[] | 在 **我的智能体 → 全部** 中维护的全局 skill 分组名。 |
 | `agentSkillManagement.assignments` | object[] | 基于 skill 名称的 `skillName -> groupName` 映射。一个 skill 名称最多只属于一个分组。 |

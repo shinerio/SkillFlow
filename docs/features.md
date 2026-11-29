@@ -483,7 +483,7 @@ For each built-in or custom agent:
 | **Skill recursive scan depth** | Maximum recursion depth used when scanning local agent directories and starred repos; default `5`; saved values are clamped to `1-20` to avoid pathological nested trees |
 | **Default category** | Fixed system fallback category `Default` (read-only), used when pulling/importing without specifying a category |
 | **Log level buttons** | Toggle runtime log level between `debug`, `info`, and `error` (default: `error`); takes effect after saving settings |
-| **Launch at login toggle** | Enables/disables OS login-item registration so SkillFlow auto-starts after sign-in on the current device; stored only in local `config_local.json`. Reconcile runs on startup and Settings save: already-missing disabled entries are treated as a no-op, while the enabled path is refreshed to the current executable so moved or updated app installs keep working on macOS and Windows |
+| **Launch at login toggle** | Enables/disables OS login-item registration for desktop builds so SkillFlow auto-starts after sign-in on the current device; stored only in local `config_local.json` and excluded from cloud/git sync so cross-host backups never alter another machine's startup state. Desktop builds reconcile on startup and Settings save (already-missing disabled entries are a no-op; enabled entries refresh to the current desktop executable on macOS/Windows). Headless server (`-tags server`) builds never touch OS desktop login items, preserve any existing `launchAtLogin` value in `config_local.json`, and show a desktop-only notice in Web Settings |
 | **Open log directory** | One-click open the local log folder in system file manager; missing targets fall back to the nearest existing parent directory |
 
 Log files are stored under the app log directory, with rolling limits:
@@ -1005,6 +1005,7 @@ Browse, search, and distribute reusable agent persona definitions (subagents) ac
   - **Prompt export**: exports the same JSON bundle and downloads it in the browser.
   - **Open path / log / data / backup directory**: the server path is copied to the clipboard with a visible notice; a remote browser cannot open the server host's file manager.
 - Auto-update remains Windows-desktop-only. The update dialog offers a download link and explains that the server binary must be replaced and the service restarted manually, as on macOS.
+- **Launch at login** is desktop-only. Headless server builds never create, modify, or remove OS desktop startup items (Windows Startup, macOS LaunchAgents, or XDG autostart), preserve any local desktop `launchAtLogin` value in `config_local.json`, and show a read-only hint in Settings → General directing operators to manage server startup with systemd, Docker, or the host service manager.
 - Security headers and same-origin CORS are applied to all responses; `/invoke` is limited to 8MB and `/api/upload` to 256MB. Serve the server behind TLS for any non-local access.
 
 ---

@@ -29,11 +29,16 @@ var startDaemonServiceWithOptionsFn = daemonruntime.StartServiceWithOptions
 func startDaemonHost(dataDir, statePath string, serviceOptions *daemonruntime.ServiceOptions) (*daemonHost, error) {
 	app := newDaemonAppFn()
 
+	var syncLaunchAtLogin func(bool) error
+	if serviceOptions == nil {
+		syncLaunchAtLogin = app.syncLaunchAtLogin
+	}
+
 	rt, err := newDaemonRuntimeFn(dataDir, daemonruntime.Dependencies{
 		RunUpgrade:          runStartupUpgrade,
 		LoadConfig:          loadStartupConfig,
 		NewLogger:           logging.New,
-		SyncLaunchAtLogin:   app.syncLaunchAtLogin,
+		SyncLaunchAtLogin:   syncLaunchAtLogin,
 		RegisterAdapters:    registerAdapters,
 		RegisterProviders:   registerProviders,
 		BuiltinStarredRepos: builtinStarredRepoURLs,
