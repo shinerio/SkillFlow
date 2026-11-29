@@ -71,8 +71,10 @@ function AppContent() {
       try {
         const response = await fetch('/api/session', { credentials: 'same-origin' })
         const payload = await response.json()
-        setAuthenticated(Boolean(payload?.authenticated))
-        setNoTokenBanner(payload?.source === 'none' && payload?.loopbackOnly)
+        // GET /api/session wraps state in ServiceResponse.Result, not at the top level.
+        const session = payload?.result ?? payload
+        setAuthenticated(Boolean(session?.authenticated))
+        setNoTokenBanner(session?.source === 'none' && session?.loopbackOnly)
       } catch {
         setAuthenticated(false)
       }

@@ -244,7 +244,7 @@ The same startup cutover also rewrites legacy local keys such as `autoPushTools`
 | `repoCacheDir` | string | Absolute local root used for cloned starred-repository caches. Defaults to `<AppDataDir>/cache/repos` when empty. |
 | `autoUpdateSkills` | boolean | Whether starred-repo refresh on this device should automatically update matching installed git-backed skills in **My Skills**. |
 | `autoPushAgents` | string[] | Agent names that should receive auto-push after import/update flows. Values are trimmed and deduplicated. |
-| `launchAtLogin` | boolean | Whether SkillFlow should register itself as a login/startup item on the current machine. |
+| `launchAtLogin` | boolean | Whether the desktop client should register itself as a login/startup item on the current machine. Local-only (never synced via cloud/git backup) and ignored/preserved by headless `-tags server` builds. |
 | `agentSkillManagement` | object | Local-only agent skill grouping and enable/disable state used by **My Agents**. |
 | `agentSkillManagement.groups` | string[] | Global skill-group names managed from **My Agents → All**. |
 | `agentSkillManagement.assignments` | object[] | Name-based `skillName -> groupName` assignments. One skill name can belong to at most one group. |

@@ -58,6 +58,12 @@ func (c *settingsSaveCoordinator) Save(cfg config.AppConfig) error {
 	cfg.DefaultCategory = defaultCategoryName
 	cfg.LogLevel = config.NormalizeLogLevel(cfg.LogLevel)
 	cfg.RepoScanMaxDepth = config.NormalizeRepoScanMaxDepth(cfg.RepoScanMaxDepth)
+	if !launchAtLoginSupported() && c.app.autostartFactory == nil {
+		if cfg.LaunchAtLogin != prevCfg.LaunchAtLogin {
+			c.app.logInfof("save config preserving desktop launch-at-login: prev=%t requested=%t reason=headless-server", prevCfg.LaunchAtLogin, cfg.LaunchAtLogin)
+		}
+		cfg.LaunchAtLogin = prevCfg.LaunchAtLogin
+	}
 	if err := c.app.config.Save(cfg); err != nil {
 		c.app.logErrorf("save config failed: %v", err)
 		return err

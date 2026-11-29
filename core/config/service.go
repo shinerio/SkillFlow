@@ -207,6 +207,7 @@ func (s *Service) maybeMigrate() {
 		return
 	}
 	old.LogLevel = NormalizeLogLevel(old.LogLevel)
+	old.LaunchAtLogin = false
 	_ = s.saveShared(s.splitShared(old))
 	_ = s.saveLocal(s.splitLocal(old))
 }

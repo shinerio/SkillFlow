@@ -1415,13 +1415,17 @@ export default function SettingsPage() {
           </div>
           <div>
             <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.launchAtLogin')}</p>
-            <label className="flex items-center gap-3 cursor-pointer">
-              <Toggle
-                enabled={!!cfg.launchAtLogin}
-                onToggle={() => setCfg((p: any) => ({ ...p, launchAtLogin: !p.launchAtLogin }))}
-              />
-              <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>{t('settings.launchAtLoginHint')}</span>
-            </label>
+            {isWeb ? (
+              <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{t('settings.launchAtLoginWebHint')}</p>
+            ) : (
+              <label className="flex items-center gap-3 cursor-pointer">
+                <Toggle
+                  enabled={!!cfg.launchAtLogin}
+                  onToggle={() => setCfg((p: any) => ({ ...p, launchAtLogin: !p.launchAtLogin }))}
+                />
+                <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>{t('settings.launchAtLoginHint')}</span>
+              </label>
+            )}
           </div>
           <div>
             <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.logDir')}</p>
