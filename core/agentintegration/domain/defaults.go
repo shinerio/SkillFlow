@@ -6,7 +6,7 @@ import (
 	"sort"
 )
 
-var builtinAgentNames = []string{"claude-code", "opencode", "codex", "gemini-cli", "openclaw", "copilot"}
+var builtinAgentNames = []string{"claude-code", "opencode", "codex", "antigravity", "openclaw", "copilot"}
 
 func BuiltinAgentNames() []string {
 	return append([]string(nil), builtinAgentNames...)
@@ -33,7 +33,7 @@ func defaultAgentsDir(agentName string) string {
 	home, _ := os.UserHomeDir()
 	dirs := map[string]string{
 		"claude-code": filepath.Join(home, ".claude", "agents"),
-		"gemini-cli":  filepath.Join(home, ".gemini", "agents"),
+		"antigravity": filepath.Join(home, ".gemini", "config", "agents"),
 		"opencode":    filepath.Join(home, ".config", "opencode", "agents"),
 		"copilot":     filepath.Join(home, ".copilot", "agents"),
 	}
@@ -47,7 +47,7 @@ func defaultPushDir(agentName string, scanDirs []string) string {
 		"claude-code": filepath.Join(home, ".claude", "skills"),
 		"opencode":    filepath.Join(home, ".config", "opencode", "skills"),
 		"codex":       filepath.Join(home, ".agents", "skills"),
-		"gemini-cli":  filepath.Join(home, ".gemini", "skills"),
+		"antigravity": filepath.Join(home, ".gemini", "config", "skills"),
 		"openclaw":    filepath.Join(home, ".openclaw", "skills"),
 		"copilot":     filepath.Join(home, ".copilot", "skills"),
 	}
@@ -72,9 +72,9 @@ func defaultMemoryPaths(agentName string) (memoryPath, rulesDir string) {
 			filepath.Join(home, ".codex", "AGENTS.md"),
 			filepath.Join(home, ".codex", "rules"),
 		},
-		"gemini-cli": {
+		"antigravity": {
 			filepath.Join(home, ".gemini", "GEMINI.md"),
-			filepath.Join(home, ".gemini", "rules"),
+			filepath.Join(home, ".gemini", "config", "rules"),
 		},
 		"opencode": {
 			filepath.Join(home, ".config", "opencode", "AGENTS.md"),
@@ -111,8 +111,9 @@ func defaultScanDirs(agentName string) []string {
 		"codex": {
 			agentsDir,
 		},
-		"gemini-cli": {
-			filepath.Join(home, ".gemini", "skills"),
+		"antigravity": {
+			filepath.Join(home, ".gemini", "config", "skills"),
+			filepath.Join(home, ".gemini", "skills"), // legacy CLI-only skills, kept for read compatibility
 			agentsDir,
 		},
 		"openclaw": {

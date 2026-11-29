@@ -872,6 +872,7 @@ SkillFlow 提供统一的记忆管理工作台，支持在一处编写、组织�
 - 目标智能体规则目录中，凡是之前由 SkillFlow 管理、但这次未被选中的模块文件，都会在本次推送时被同步移除，使目标规则目录与当前选择保持一致。
 - 模块引用会放在独立的 `<skillflow-module>...</skillflow-module>` 区块内，每行一个 Markdown 链接，例如 `[testing](rules/sf-testing.md)`。
 - 这些模块链接会以主记忆文件为基准使用正斜杠相对路径，避免云同步时因不同主机路径而失效。
+- Antigravity 是例外：模块文件写入 `~/.gemini/config/rules/sf-*.md` 并带 `trigger: always_on` frontmatter，App 与 `agy` 命令行都会自动发现，因此不会在 `GEMINI.md` 中追加 `<skillflow-module>` 区块。
 - 由于推送状态比较的是当前完整本地记忆集合，如果只做部分模块推送，该智能体仍会保持 **待推送**，直到它再次与当前本地主记忆和完整模块集合一致。
 
 ### 自动同步行为
@@ -973,7 +974,8 @@ SkillFlow 提供统一的记忆管理工作台，支持在一处编写、组织�
 
 ### 安装管理
 
-- **管理安装** 打开的对话框列出已配置的 Markdown 智能体目标。每项带勾选框、智能体图标和目标目录。内置智能体默认目录为 `~/.claude/agents`（Claude Code）、`~/.gemini/agents`（Gemini CLI）、`~/.config/opencode/agents`（OpenCode）、`~/.copilot/agents`（Copilot）；每个目录均可在 **设置 → 智能体 → 子代理目录** 中自定义。
+- **管理安装** 打开的对话框列出已配置的 Markdown 智能体目标。每项带勾选框、智能体图标和目标目录。内置智能体默认目录为 `~/.claude/agents`（Claude Code）、`~/.gemini/config/agents`（Antigravity）、`~/.config/opencode/agents`（OpenCode）、`~/.copilot/agents`（Copilot）；每个目录均可在 **设置 → 智能体 → 子代理目录** 中自定义。
+- Antigravity 是覆盖桌面 App 与 `agy` 命令行的同一个内置目标：两者共用 `~/.gemini/config` 下的自定义配置，因此安装一次角色即可在两个入口使用。Gemini CLI 旧的 `~/.gemini/agents` 目录不再是默认目标。
 - 勾选某个智能体会把 `<slug>.md` 安装（或刷新）到该智能体的 agents 目录；取消勾选则删除该文件。确认后一次性完成双向变更。
 - 目标列表从设置中的智能体配置解析：每个已启用且配了子代理目录（自定义或默认）的智能体都会出现。自定义智能体填写了 **子代理目录** 后也会作为安装目标，方便用户把角色安装到任何读取 Markdown 智能体文件的 AI 工具。
 - 内置智能体的子代理目录留空时回退到默认目录。Codex 与 OpenClaw 默认为空（其原生格式需从 Markdown 转换），但用户可手动配置目录以接受原始 Markdown 安装。

@@ -93,7 +93,7 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 - 拥有 agent markdown 合集（如 agency-agents）的导入扫描行为
 - 拥有内置 agent 合集仓库的 clone/fetch 与同步覆盖语义
 - 拥有内置源语言选择（英文 `msitarzewski/agency-agents`、中文 `jnMetaCode/agency-agents-zh`），包括自动跟随界面语言解析、显式固定、切换时移除另一语言卡片
-- 拥有向支持 Markdown 智能体文件的智能体（Claude Code、Gemini CLI、OpenCode、Copilot）persona 目录的安装/卸载行为
+- 拥有向支持 Markdown 智能体文件的智能体（Claude Code、Antigravity、OpenCode、Copilot）persona 目录的安装/卸载行为
 
 ### 聚合根
 

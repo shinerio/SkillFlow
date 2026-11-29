@@ -80,7 +80,7 @@ Before config is loaded, SkillFlow runs the one-time terminology cutover in `cor
     { "name": "claude-code", "enabled": true },
     { "name": "codex", "enabled": true },
     { "name": "copilot", "enabled": true },
-    { "name": "gemini-cli", "enabled": false }
+    { "name": "antigravity", "enabled": false }
   ],
   "cloud": {
     "provider": "git",
@@ -118,7 +118,7 @@ Before config is loaded, SkillFlow runs the one-time terminology cutover in `cor
 | `logLevel` | string | Backend log level. Valid values are `debug`, `info`, and `error`. Invalid values are normalized to `error`. |
 | `repoScanMaxDepth` | number | Maximum recursive depth used when scanning agent directories and repos. Values are normalized to the `1-20` range, with `5` as the default. |
 | `agents` | object[] | Built-in agent enable/disable state only. Path-related agent settings are stored in `config_local.json`. |
-| `agents[].name` | string | Built-in agent name such as `claude-code`, `codex`, `copilot`, `gemini-cli`, `opencode`, or `openclaw`. |
+| `agents[].name` | string | Built-in agent name such as `claude-code`, `codex`, `copilot`, `antigravity`, `opencode`, or `openclaw`. |
 | `agents[].enabled` | boolean | Whether this built-in agent is enabled in the UI and scanning/push flows. |
 | `cloud` | object | Active cloud-backup selection and scheduling state. |
 | `cloud.provider` | string | Active provider name, such as `git`, `aws`, `aliyun`, `azure`, `google`, `huawei`, or `tencent`. |
@@ -161,7 +161,7 @@ The same startup cutover also rewrites legacy local keys such as `autoPushTools`
 {
   "repoCacheDir": "/Users/demo/Library/Application Support/SkillFlow/cache/repos",
   "autoUpdateSkills": true,
-  "autoPushAgents": ["codex", "gemini-cli"],
+  "autoPushAgents": ["codex", "antigravity"],
   "launchAtLogin": true,
   "agentSkillManagement": {
     "groups": ["frontend", "backend"],
@@ -260,7 +260,7 @@ The same startup cutover also rewrites legacy local keys such as `autoPushTools`
 | `agents[].pushDir` | string | Local target directory used when pushing skills to this agent. |
 | `agents[].memoryPath` | string | Local path to the agent's main memory file used by **My Memory** push and **My Agents** memory preview. |
 | `agents[].rulesDir` | string | Local path to the agent's rules directory used by memory module push and preview. This may be empty for built-in agents that do not expose a first-party rules directory, such as Copilot. |
-| `agents[].agentsDir` | string | Local path to the agent's subagent/persona directory used by **My Subagents** install. Empty falls back to the built-in default (`~/.claude/agents`, `~/.gemini/agents`, `~/.config/opencode/agents`, `~/.copilot/agents`); custom agents with an empty value are not offered as subagent install targets. |
+| `agents[].agentsDir` | string | Local path to the agent's subagent/persona directory used by **My Subagents** install. Empty falls back to the built-in default (`~/.claude/agents`, `~/.gemini/config/agents` for Antigravity, `~/.config/opencode/agents`, `~/.copilot/agents`); custom agents with an empty value are not offered as subagent install targets. |
 | `agents[].custom` | boolean | `true` for user-created custom agents, `false` for built-in agents. |
 | `agents[].enabled` | boolean | Stored for every agent, but only meaningful for custom agents in `config_local.json`; built-in enable state comes from `config.json`. |
 | `cloudCredentialsByProvider` | object | Sensitive provider credentials keyed by provider name. |

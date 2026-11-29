@@ -15,7 +15,7 @@ const agentDisplayName: Record<string, string> = {
   'claude-code': 'Claude Code',
   copilot: 'Copilot',
   codex: 'Codex',
-  'gemini-cli': 'Gemini CLI',
+  antigravity: 'Antigravity',
   opencode: 'OpenCode',
   openclaw: 'OpenClaw',
 }

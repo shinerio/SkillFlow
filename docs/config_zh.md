@@ -78,7 +78,7 @@
     { "name": "claude-code", "enabled": true },
     { "name": "codex", "enabled": true },
     { "name": "copilot", "enabled": true },
-    { "name": "gemini-cli", "enabled": false }
+    { "name": "antigravity", "enabled": false }
   ],
   "cloud": {
     "provider": "git",
@@ -116,7 +116,7 @@
 | `logLevel` | string | 后端日志级别。可选值为 `debug`、`info`、`error`；非法值会被归一化为 `error`。 |
 | `repoScanMaxDepth` | number | 扫描智能体目录与仓库时允许的最大递归深度。会被归一化到 `1-20` 范围内，默认值是 `5`。 |
 | `agents` | object[] | 只保存内置智能体的启用/停用状态。路径相关设置保存在 `config_local.json`。 |
-| `agents[].name` | string | 内置智能体名，例如 `claude-code`、`codex`、`copilot`、`gemini-cli`、`opencode`、`openclaw`。 |
+| `agents[].name` | string | 内置智能体名，例如 `claude-code`、`codex`、`copilot`、`antigravity`、`opencode`、`openclaw`。 |
 | `agents[].enabled` | boolean | 该内置智能体是否在界面与扫描/推送流程中启用。 |
 | `cloud` | object | 当前选中的云备份提供方及调度状态。 |
 | `cloud.provider` | string | 当前激活的 provider 名称，例如 `git`、`aws`、`aliyun`、`azure`、`google`、`huawei`、`tencent`。 |
@@ -159,7 +159,7 @@
 {
   "repoCacheDir": "/Users/demo/Library/Application Support/SkillFlow/cache/repos",
   "autoUpdateSkills": true,
-  "autoPushAgents": ["codex", "gemini-cli"],
+  "autoPushAgents": ["codex", "antigravity"],
   "launchAtLogin": true,
   "agentSkillManagement": {
     "groups": ["frontend", "backend"],
@@ -258,7 +258,7 @@
 | `agents[].pushDir` | string | 将 Skill 推送到该智能体时使用的目标目录。 |
 | `agents[].memoryPath` | string | 智能体主记忆文件的本地路径，供 **我的记忆** 推送和 **我的智能体** 记忆预览使用。 |
 | `agents[].rulesDir` | string | 智能体规则目录的本地路径，供记忆模块推送和预览使用。对于没有官方规则目录语义的内置智能体（如 Copilot），这里可以为空字符串。 |
-| `agents[].agentsDir` | string | 智能体子代理（persona）目录的本地路径，供 **我的子代理** 安装使用。留空时回退到内置默认（`~/.claude/agents`、`~/.gemini/agents`、`~/.config/opencode/agents`、`~/.copilot/agents`）；自定义智能体留空则不作为子代理安装目标。 |
+| `agents[].agentsDir` | string | 智能体子代理（persona）目录的本地路径，供 **我的子代理** 安装使用。留空时回退到内置默认（`~/.claude/agents`、Antigravity 的 `~/.gemini/config/agents`、`~/.config/opencode/agents`、`~/.copilot/agents`）；自定义智能体留空则不作为子代理安装目标。 |
 | `agents[].custom` | boolean | `true` 表示用户创建的自定义智能体，`false` 表示内置智能体。 |
 | `agents[].enabled` | boolean | 每个智能体都会带上这个字段，但在 `config_local.json` 中它只对自定义智能体有实际意义；内置智能体的启用状态以 `config.json` 为准。 |
 | `cloudCredentialsByProvider` | object | 以 provider 名称为键的敏感凭据集合。 |

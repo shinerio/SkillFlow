@@ -344,7 +344,7 @@ export const zh = {
   'subagents.manageDesc': '勾选要安装到的智能体，取消勾选即从该智能体中移除。',
   'subagents.manageSaved': '安装状态已更新',
   'subagents.saving': '更新中...',
-  'subagents.emptyTargets': '暂无可用目标。目前支持 Claude Code、Gemini CLI、OpenCode 和 Copilot。',
+  'subagents.emptyTargets': '暂无可用目标。目前支持 Claude Code、Antigravity、OpenCode 和 Copilot。',
   'subagents.deleteConfirmTitle': '删除子代理',
   'subagents.deleteConfirmDesc': '删除后将从子代理库中移除（不影响已安装到智能体目录中的文件）。',
   'backup.title': '云备份',

@@ -17,7 +17,7 @@
 
 ---
 
-**SkillFlow** is a cross-platform desktop app (plus a single-binary headless Linux Web server) for managing reusable **Skills**, **Prompts**, **Memories**, and **Subagents** across AI coding tools. Instead of scattering markdown files across `~/.claude`, `~/.codex`, `~/.gemini`, and cloud notes, you curate your AI workflow assets once and keep every agent and every machine in sync.
+**SkillFlow** is a cross-platform desktop app (plus a single-binary headless Linux Web server) for managing reusable **Skills**, **Prompts**, **Memories**, and **Subagents** across AI coding tools. Instead of scattering markdown files across `~/.claude`, `~/.codex`, `~/.gemini/config`, and cloud notes, you curate your AI workflow assets once and keep every agent and every machine in sync.
 
 ![SkillFlow Demo](docs/skillflow.gif)
 
@@ -44,7 +44,7 @@
 ## Why SkillFlow?
 
 - **📦 Turn discoveries into durable assets**: Stop letting great skills, prompts, and rules rot in browser bookmarks. Organize, version, update, and retire them in one local library.
-- **🔄 Break AI tool silos**: Reuse the exact same skills, memories, and personas across **Claude Code**, **Codex**, **Gemini CLI**, **OpenCode**, **GitHub Copilot**, **OpenClaw**, and custom agents.
+- **🔄 Break AI tool silos**: Reuse the exact same skills, memories, and personas across **Claude Code**, **Codex**, **Antigravity**, **OpenCode**, **GitHub Copilot**, **OpenClaw**, and custom agents.
 - **🧠 Modular memory system**: Maintain one shared **Main Memory** plus toggleable **Module Memories**, automatically synced to each agent in **Merge** (non-destructive) or **Takeover** mode.
 - **⚡ Stay fresh automatically**: Track Git skill repositories, detect upstream commits automatically, and push updates to your target agents in one click (or hands-free with Auto Update).
 - **☁️ Consistent across devices**: Back up all sync-safe assets to **Git** or **Object Storage** (S3, OSS, COS, OBS, Azure Blob, GCS) while keeping machine paths and credentials strictly local.
@@ -85,7 +85,7 @@ SkillFlow ships with built-in adapters for popular AI coding agents:
 |-------|:----------:|:-------------------:|:-----------------:|
 | **Claude Code** | ✅ | ✅ (`CLAUDE.md` + `rules/`) | ✅ (`~/.claude/agents`) |
 | **Codex** | ✅ (+ enable/disable) | ✅ (`AGENTS.md` + `rules/`) | Configurable |
-| **Gemini CLI** | ✅ | ✅ (`GEMINI.md` + `rules/`) | ✅ (`~/.gemini/agents`) |
+| **Antigravity** (App + CLI) | ✅ | ✅ (`GEMINI.md` + `rules/`) | ✅ (`~/.gemini/config/agents`) |
 | **OpenCode** | ✅ | ✅ (`AGENTS.md` + `rules/`) | ✅ (`~/.config/opencode/agents`) |
 | **GitHub Copilot** | ✅ | ✅ (`copilot-instructions.md`) | ✅ (`~/.copilot/agents`) |
 | **OpenClaw** | ✅ | ✅ | Configurable |
@@ -106,7 +106,7 @@ Your central local library for organizing, updating, and distributing skills to 
 **How to use:**
 1. **Import skills**: Click **Import** (or drag a skill folder straight onto the app window; on Web, click **Upload folder**).
 2. **Organize by scenario**: Create categories in the left sidebar and drag skill cards onto any category to move them.
-3. **Set Auto Sync targets**: Click agent chips in the top bar (e.g. `claude-code`, `codex`, `gemini-cli`). Enabling an agent immediately backfills existing skills and automatically pushes all future imports and cloud restores.
+3. **Set Auto Sync targets**: Click agent chips in the top bar (e.g. `claude-code`, `codex`, `antigravity`). Enabling an agent immediately backfills existing skills and automatically pushes all future imports and cloud restores.
 4. **Manual Push & Batch Delete**: Use **Manual Push** for selective one-off pushes with conflict prompts (`Skip` / `Overwrite`), or **Batch Del** for multi-select cleanup.
 5. **Keep skills up to date**: Click **Update** to check Git-backed skills against cached repos (cards with upstream changes show an **Update available** badge), or turn on **Auto Update** to refresh installed skills automatically whenever starred repos sync.
 
@@ -151,7 +151,7 @@ Browse, manage, and install reusable AI persona definitions (subagents) with a s
 **How to use:**
 1. **Built-in persona collections**: Out of the box, SkillFlow syncs curated agent collections (`agency-agents` for English, `agency-agents-zh` for Chinese). Use the **Auto / 中文 / English** toggle to follow your UI language or pin a source, and click **Check for updates** anytime.
 2. **Import your own personas**: Click **Import Folder** to recursively scan any local directory containing markdown agent definitions with YAML frontmatter (`name` + `description`).
-3. **One-click agent installation**: Click a card to read the full persona prompt, or click the gear icon (**Manage install**) to check/uncheck target agents (`Claude Code`, `Gemini CLI`, `OpenCode`, `Copilot`, or custom agents) and install/remove `<slug>.md` in one pass.
+3. **One-click agent installation**: Click a card to read the full persona prompt, or click the gear icon (**Manage install**) to check/uncheck target agents (`Claude Code`, `Antigravity`, `OpenCode`, `Copilot`, or custom agents) and install/remove `<slug>.md` in one pass.
 
 ---
 

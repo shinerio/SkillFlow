@@ -62,7 +62,7 @@ func TestDefaultSettingsAgentsDirPerPlatform(t *testing.T) {
 
 	markdownAgents := map[string]bool{
 		"claude-code": false,
-		"gemini-cli":  false,
+		"antigravity":  false,
 		"opencode":    false,
 		"copilot":     false,
 	}
@@ -104,8 +104,8 @@ func TestDefaultSettingsAgentsDirPerPlatform(t *testing.T) {
 }
 
 func TestNormalizeAutoPushAgentNames(t *testing.T) {
-	normalized := NormalizeAutoPushAgentNames([]string{" codex ", "gemini-cli", "codex", ""})
-	assert.Equal(t, []string{"codex", "gemini-cli"}, normalized)
+	normalized := NormalizeAutoPushAgentNames([]string{" codex ", "antigravity", "codex", ""})
+	assert.Equal(t, []string{"codex", "antigravity"}, normalized)
 }
 
 func TestNormalizeRepoScanMaxDepth(t *testing.T) {

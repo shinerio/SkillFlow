@@ -88,7 +88,7 @@ The main rule is:
 
 ### Notes
 
-- install targets are the built-in markdown-agent persona directories (`~/.claude/agents`, `~/.gemini/agents`, `~/.config/opencode/agents`, `~/.copilot/agents`)
+- install targets are the built-in markdown-agent persona directories (`~/.claude/agents`, `~/.gemini/config/agents` for Antigravity, `~/.config/opencode/agents`, `~/.copilot/agents`)
 - import scanning is an infrastructure concern (`infra/discovery`); the application layer only orchestrates candidate-to-card creation
 - Codex and OpenClaw require format conversion and are out of scope for install targets
 
