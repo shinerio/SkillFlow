@@ -22,7 +22,10 @@ PROVIDER_BUILD_TAGS = $(strip provider_select $(foreach provider,$(call NORMALIZ
 WAILS_SKIP_FLAGS = $(shell $(BUILD_PLAN_CMD) plan)
 WAILS_BUILD_FLAGS = -trimpath -m -nosyncgomod $(WAILS_SKIP_FLAGS) $(if $(strip $(WAILS_BUILD_TAGS)),-tags "$(WAILS_BUILD_TAGS)") $(if $(strip $(WAILS_BUILD_LDFLAGS)),-ldflags "$(WAILS_BUILD_LDFLAGS)")
 
-.PHONY: all dev build build-version build-cloud test test-cloud tidy generate install-frontend clean help
+SERVER_BUILD_CMD = $(NODE) $(APP_DIR)/tools/build-server.mjs
+SERVER_TEST_TAGS = $(strip server $(WAILS_BUILD_TAGS))
+
+.PHONY: all dev build build-version build-cloud build-server test test-cloud test-server tidy generate install-frontend clean help
 
 all: build
 
@@ -39,6 +42,11 @@ ifneq ($(OS),Windows_NT)
 		cp $(APP_DIR)/build/darwin/iconfile.icns $(APP_DIR)/build/bin/SkillFlow.app/Contents/Resources/iconfile.icns; \
 	fi
 endif
+
+## build-server: Build headless server binaries (linux/amd64 + linux/arm64) into cmd/skillflow/build/bin/server
+build-server:
+	cd $(APP_DIR)/frontend && npm run build
+	$(SERVER_BUILD_CMD)
 
 ## build-version: Build production binary with VERSION=vX.Y.Z and matching bundle version
 build-version:
@@ -72,6 +80,10 @@ test:
 test-cloud:
 	$(if $(strip $(PROVIDERS)),,$(error Usage: make test-cloud PROVIDERS="aws,google"))
 	go test -tags "$(strip $(WAILS_BUILD_TAGS) $(call PROVIDER_BUILD_TAGS,$(PROVIDERS)))" ./core/...
+
+## test-server: Run Go tests for the headless server build (-tags server)
+test-server:
+	go test -tags "$(SERVER_TEST_TAGS)" ./cmd/skillflow
 
 ## tidy: Sync Go module dependencies
 tidy:

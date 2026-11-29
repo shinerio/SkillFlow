@@ -7,6 +7,10 @@ This document explains the on-disk format of SkillFlow's persisted configuration
 Examples below use placeholders such as `<AppDataDir>` and `<RepoCacheDir>`:
 
 - `<AppDataDir>`: the app data directory returned by `config.AppDataDir()`
+  - Windows: `%USERPROFILE%\.skillflow`
+  - macOS: `~/Library/Application Support/SkillFlow`
+  - Linux and other systems: `~/.skillflow`
+  - setting the `SKILLFLOW_DATA_DIR` environment variable overrides the platform default; the headless server build applies its `--data-dir` flag through this variable
 - `<RepoCacheDir>`: the local repo-clone cache root from `config_local.json.repoCacheDir`; it defaults to `<AppDataDir>/cache/repos`
 
 The actual starred-repository file name is `star_repos.json` (plural), not `star_repo.json`.
@@ -54,6 +58,7 @@ Rules:
 - `helper-control.json` and `helper.lock` are historical file names for the background process host. In the current runtime model, that host is the long-lived `daemon`.
 - They must be excluded from cloud backup, Git sync, and cross-device restore.
 - Older Git backups that once tracked `runtime/` are cleaned up on the next push.
+- In the headless server build, `daemon-service.json` holds the configured listen address and the generated random token when no access token is configured. It is removed on a graceful stop. When a token is configured through `SKILLFLOW_WEB_TOKEN` or `--token-file`, the file is not written.
 - They may be deleted while SkillFlow is fully stopped; the app recreates them on the next launch.
 
 ## `config.json`
@@ -493,3 +498,12 @@ Local-only memory configuration. Excluded from cloud backup and git sync.
 - `moduleStates` is local-only UI/distribution state. When a module has no stored entry yet, SkillFlow treats it as enabled by default for backward compatibility.
 - Disabling a module removes it from auto-sync pushes and from the default full-agent push set, but manual batch push can still select it explicitly.
 - A partial batch push stores the pushed snapshot hash, so the same agent can still show `pendingPush` when the current local library contains more modules than the last pushed selection.
+
+
+### `web.accessTokenHash` (headless server only)
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `web.accessTokenHash` | string | PBKDF2-HMAC-SHA256 hash of the web access token: `pbkdf2-sha256$<iterations>$<salt-b64>$<derived-key-b64>`. Written when the token is changed in Settings; the raw token is never persisted. |
+
+The headless server resolves its access token in this order: `SKILLFLOW_WEB_TOKEN` → `--token-file` → `web.accessTokenHash` → none. When an environment variable or token file is present, the in-page token form is disabled. A non-loopback listener refuses to start without any token. `SKILLFLOW_WEB_LISTEN` changes the listen address, `SKILLFLOW_WEB_TLS=1` marks cookies as Secure, and `SKILLFLOW_DATA_DIR` overrides the data directory.

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Bot, FolderOpen, RefreshCw, Settings2, Trash2, X } from 'lucide-react'
-import { OpenFolderDialog } from '../../wailsjs/go/main/App'
+import { shell } from '../lib/shell'
 import AnimatedDialog from '../components/ui/AnimatedDialog'
 import SkillListControls from '../components/SkillListControls'
 import { useLanguage } from '../contexts/LanguageContext'
@@ -203,7 +203,7 @@ export default function Subagents() {
     setImporting(true)
     setStatus(null)
     try {
-      const dir = await OpenFolderDialog('')
+      const dir = await shell.OpenFolderDialog('')
       if (!dir) return
       const source = dir.split(/[\\/]/).filter(Boolean).pop() ?? ''
       const count = await ImportSubagentsFromDir(dir, source)

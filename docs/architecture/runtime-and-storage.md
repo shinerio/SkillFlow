@@ -2,7 +2,7 @@
 
 ## Wails Shell Constraints
 
-SkillFlow remains a Wails desktop application.
+The desktop product is a Wails application. An optional headless server build shares the same `cmd/skillflow/` package and the same backend runtime.
 
 The backend architecture preserves these constraints:
 
@@ -10,6 +10,7 @@ The backend architecture preserves these constraints:
 - `cmd/skillflow/*.go` stays flat because Wails bindings require a single `package main` directory
 - Wails-bound transport adapters remain in `cmd/skillflow/`
 - the desktop shell binds backend use cases directly to the frontend instead of exposing a REST API
+- the headless server build must not depend on Wails, cgo, webkit, or a display server, so it cross-compiles with `CGO_ENABLED=0`
 
 ## `cmd/skillflow/` Responsibilities
 
@@ -18,8 +19,10 @@ The backend architecture preserves these constraints:
 It contains:
 
 - Wails startup and binding registration
+- the headless HTTP server entrypoint
 - Wails-facing transport adapters
 - daemon/UI process bootstrapping
+- the shared backend host used by the daemon process and the server build
 - tray and window integration
 - single-instance coordination
 - shell-level startup sequencing
@@ -36,6 +39,38 @@ SkillFlow uses a daemon/UI split:
 - the `ui` process hosts Wails, React, and shell-only adapters such as dialogs or OS open actions
 - frontend business calls are proxied from the `ui` process to the `daemon` over the local authenticated loopback gateway instead of directly binding the full backend runtime into the UI process
 - closing or hiding the main window exits the `ui` process without killing the `daemon`; showing the app again cold-starts a fresh UI process
+
+## Headless Server Build
+
+The server build turns the same package into a single headless process for machines without a desktop session, such as a Linux server.
+
+Build selection:
+
+- `main.go` only embeds `frontend/dist` and calls `runEntry`; it contains no platform-specific entrypoint code
+- `main_wails.go` (`//go:build !server`) owns the Wails UI and the daemon/UI process-role dispatch
+- `main_server.go` (`//go:build server`) owns argument parsing, the listen guard, the startup banner, and signal handling
+- server-only code is never compiled into the desktop binaries, and the server binary never links Wails
+
+Backend hosting:
+
+- `daemonHost` in `process_host.go` is the single implementation that builds the App transport adapters, the daemon runtime, the gateway, and the background timers
+- the desktop daemon process (`initializeDaemonBackend`) and the server both call `startDaemonHost`; neither keeps its own wiring copy
+- the server process has no tray, window, UI process, or single-instance coordination
+
+Gateway options:
+
+- `StartService` keeps the desktop contract unchanged: a random loopback listener, a random token, wildcard CORS, and the endpoint state file
+- `StartServiceWithOptions` adds an explicit listener, a fixed token, an origin policy, static file serving with SPA fallback, an unauthenticated `GET /healthz`, a request body limit, and a graceful `Shutdown`
+
+Server policy:
+
+- the default listen address is `127.0.0.1:7390`
+- a listen address reachable from other hosts is refused unless an access token is configured through `SKILLFLOW_WEB_TOKEN` or `--token-file`
+- the gateway answers same-origin requests only; cross-origin access is left to a reverse proxy
+- without a configured token the gateway generates a random one and publishes it through `runtime/daemon-service.json` so the operator can read it
+- `SIGINT` and `SIGTERM` trigger a graceful shutdown that ends event streams and stops the timers
+
+The server build does not add a per-resource REST API. Browser clients use the same `/invoke` and `/events` protocol as the desktop UI process.
 
 ## Repository Shape
 
@@ -71,6 +106,9 @@ SkillFlow uses a daemon/UI split:
   cmd/
     skillflow/
       main.go
+      main_wails.go
+      main_server.go
+      process_host.go
       app.go
       app_*.go
       app_startup.go
@@ -81,12 +119,22 @@ SkillFlow uses a daemon/UI split:
       tray_*.go
       window_*.go
       single_instance_*.go
+      tools/
+        build-plan.mjs
+        build-server.mjs
       frontend/
 ```
 
 ## Storage Layout
 
 Logical ownership is split by bounded context, while physical storage remains operationally simple.
+
+`<AppDataDir>` is resolved by `core/platform/appdata`:
+
+- Windows: `%USERPROFILE%\.skillflow`
+- macOS: `~/Library/Application Support/SkillFlow`
+- Linux and other systems: `~/.skillflow`
+- setting `SKILLFLOW_DATA_DIR` overrides the platform default for every build form; the server build applies `--data-dir` through this variable
 
 Current persisted layout is split between the fixed app-data root and the optional local repo-cache root:
 
@@ -152,6 +200,7 @@ Additional persisted ownership outside `config*.json`:
 Implementation ownership:
 
 - app-data path ownership lives in `core/platform/appdata`
+- the HTTP gateway and its options live in `core/platform/daemon`; the shared backend host that wires the runtime to the gateway lives in `cmd/skillflow/process_host.go`
 - shell proxy, window, log-level, and skipped-update preferences live in `core/platform/shellsettings` plus `core/platform/settingsstore`
 - cross-context write flows for import, push/pull, update, and restore compensation live in `core/orchestration`
 - installed-skill, starred-skill, and agent-presence composition lives in `core/readmodel/skills` plus `core/readmodel/viewstate`

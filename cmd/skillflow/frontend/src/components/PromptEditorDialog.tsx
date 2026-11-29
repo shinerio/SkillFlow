@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FileText, Image as ImageIcon, Link2, Sparkles, Trash2, X } from 'lucide-react'
-import { OpenURL } from '../../wailsjs/go/main/App'
+import { shell } from '../lib/shell'
 import AnimatedDialog from './ui/AnimatedDialog'
 import { useLanguage } from '../contexts/LanguageContext'
 import { appendPromptImageURL, normalizePromptImageURLs, normalizePromptPreviewImageURL, parsePromptWebLinkLine, type PromptWebLink } from '../lib/promptRichContent'
@@ -219,7 +219,7 @@ export default function PromptEditorDialog({
                   >
                     <button
                       type="button"
-                      onClick={() => OpenURL(link.url)}
+                      onClick={() => { void shell.OpenURL(link.url) }}
                       className="inline-flex min-w-0 items-center gap-2 px-3 py-1.5 text-xs transition-colors"
                       title={link.url}
                     >

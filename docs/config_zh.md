@@ -7,6 +7,10 @@
 下文使用了 `<AppDataDir>` 与 `<RepoCacheDir>` 这类占位符：
 
 - `<AppDataDir>`：`config.AppDataDir()` 返回的应用数据目录
+  - Windows：`%USERPROFILE%\.skillflow`
+  - macOS：`~/Library/Application Support/SkillFlow`
+  - Linux 及其它系统：`~/.skillflow`
+  - 设置环境变量 `SKILLFLOW_DATA_DIR` 会覆盖平台默认值；无头 server 构建通过该变量应用 `--data-dir` 参数
 - `<RepoCacheDir>`：`config_local.json.repoCacheDir` 中保存的本地仓库克隆缓存根目录；默认为 `<AppDataDir>/cache/repos`
 
 当前所有会参与同步的应用内容都固定保存在 `<AppDataDir>` 下。只有体积较大的收藏仓库 clone cache 可以单独迁移到本地专属的 `<RepoCacheDir>`。
@@ -53,6 +57,7 @@
 - 它们必须被排除在云备份、Git 同步和跨设备恢复之外。
 - 如果旧版本曾把 `runtime/` 跟踪进 Git 备份，下一次推送时会自动清理掉。
 - 在 SkillFlow 完全退出时可以删除；应用下次启动会自动重建。
+- 在无头 server 构建中，如果没有配置访问口令，`daemon-service.json` 会保存配置的监听地址和生成的随机 token，并在优雅停止时被删除；如果通过 `SKILLFLOW_WEB_TOKEN` 或 `--token-file` 配置了口令，则不会写入该文件。
 
 ## `config.json`
 
@@ -491,3 +496,12 @@
 - `moduleStates` 属于本地 UI / 分发状态；如果某个模块还没有写入记录，SkillFlow 会为了兼容旧数据将其视为默认启用。
 - 停用模块会把它排除在自动同步和默认整智能体推送之外，但手动批量推送仍可显式勾选它。
 - 如果一次批量推送只推送了部分模块，`lastPushedHash` 会记录这次实际推送的快照，因此当本地记忆库比该快照包含更多模块时，该智能体仍会显示 `pendingPush`。
+
+
+### `web.accessTokenHash`（仅无界面服务端）
+
+| 键 | 类型 | 说明 |
+|----|------|------|
+| `web.accessTokenHash` | string | Web 访问口令的 PBKDF2-HMAC-SHA256 哈希：`pbkdf2-sha256$<iterations>$<salt-b64>$<derived-key-b64>`。在设置页修改口令时写入，明文口令永不落盘。 |
+
+无界面服务端按以下顺序解析访问口令：`SKILLFLOW_WEB_TOKEN` → `--token-file` → `web.accessTokenHash` → 无。环境变量或口令文件存在时，页面内的修改表单会被禁用。非 loopback 监听在没有任何口令时拒绝启动。`SKILLFLOW_WEB_LISTEN` 修改监听地址，`SKILLFLOW_WEB_TLS=1` 将 Cookie 标记为 Secure，`SKILLFLOW_DATA_DIR` 覆盖数据目录。

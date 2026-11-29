@@ -24,13 +24,16 @@ SkillFlow 的后端是一个基于 DDD 的模块化单体：
 - [应用层用例](./use-cases_zh.md)
   - 各上下文的 command/query 归属、共享编排以及 read model 组合规则
 - [运行时、仓库布局与存储](./runtime-and-storage_zh.md)
-  - Wails 壳层约束、daemon/UI 双进程、loopback 网关职责、存储布局，以及 repository 与 gateway 的划分规则
+  - Wails 壳层约束、daemon/UI 双进程、loopback 网关职责、无头 server 构建、存储布局，以及 repository 与 gateway 的划分规则
 
 ## 不变约束
 
 - 仓库根目录不能放 Go 源文件。
 - `cmd/skillflow/*.go` 必须保持扁平，因为 Wails 绑定要求单一 `package main` 目录。
-- SkillFlow 仍然是 Wails 桌面应用，不引入 REST 服务层。
+- 桌面构建仍然是直接绑定的 Wails 应用，不引入 REST 服务层。
+- 无头 server 构建（`-tags server`）通过 HTTP 提供同一个 daemon 网关（`/invoke`、`/events`）和同一份内嵌前端，不新增按资源划分的 REST API。
+- 仅 server 使用的代码必须带 `//go:build server`，保证桌面二进制不包含它；仅桌面使用的入口代码必须带 `//go:build !server`，保证 server 二进制不依赖 Wails。
+- 后端运行时只有一份托管实现：`daemonHost` 由桌面 daemon 进程与 server 构建共用，两者都不保留各自的装配副本。
 - 由于 Wails 绑定限制，当前 transport entrypoint 保留在 `cmd/skillflow/`。
 - `Skill` 和 `Prompt` 是并列的核心业务概念。
 - `Settings` 是 UI 组合视图，不是独立 bounded context。
@@ -40,4 +43,4 @@ SkillFlow 的后端是一个基于 DDD 的模块化单体：
 
 这组文档只覆盖后端架构。用户可见行为仍然以 [`docs/features_zh.md`](../features_zh.md) 为准，落盘配置格式仍然以 [`docs/config_zh.md`](../config_zh.md) 为准。
 
-*最后更新：2026-04-06*
+*最后更新：2026-11-29*

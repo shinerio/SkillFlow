@@ -993,4 +993,20 @@ Browse, search, and distribute reusable agent persona definitions (subagents) ac
 
 ---
 
+## 17. Headless Linux Web (Server Build)
+
+- The `server` build (`go build -tags server`) runs the same backend as a headless HTTP daemon on port `7390` by default and serves the same React UI to a remote browser. A non-loopback listener requires an access token (`SKILLFLOW_WEB_TOKEN`, `--token-file`, or a token set in the page); without one the server refuses to start.
+- Sign in with the access token on the login page. The server issues an HttpOnly `SameSite=Strict` session cookie valid for 12 hours; browser JavaScript never sees the token. Failed logins are rate-limited to 10 per minute per client IP.
+- Settings → General → **Web access** shows the token source and connection security. When the token is stored in `config_local.json`, the current token and a new token can be entered in the page; other browser sessions are signed out while the current one stays active. Environment-variable and token-file sources are shown as externally managed and cannot be changed in the page.
+- Business features call the same `/invoke` gateway as the desktop daemon. Real-time events arrive through `/events` and drive backup progress, Git conflict dialogs, skill updates, and memory notifications exactly as in the desktop app.
+- File-related features keep the same end result:
+  - **Import local skills / subagents**: choose a directory on the server with the directory picker, or upload a folder from the browser (folder picker, drag-and-drop, or ZIP). Uploads are written below `<DataDir>/runtime/uploads/` and cleaned up after import.
+  - **Prompt import**: pick a JSON file in the browser; validation, conflict preview, overwrite selection, and cancellation behave the same as desktop.
+  - **Prompt export**: exports the same JSON bundle and downloads it in the browser.
+  - **Open path / log / data / backup directory**: the server path is copied to the clipboard with a visible notice; a remote browser cannot open the server host's file manager.
+- Auto-update remains Windows-desktop-only. The update dialog offers a download link and explains that the server binary must be replaced and the service restarted manually, as on macOS.
+- Security headers and same-origin CORS are applied to all responses; `/invoke` is limited to 8MB and `/api/upload` to 256MB. Serve the server behind TLS for any non-local access.
+
+---
+
 *Last updated: 2026-11-29*

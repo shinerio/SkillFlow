@@ -147,3 +147,28 @@ func TestRuntimeStartAutoSyncTimerDisablesExistingTimerWhenIntervalIsZero(t *tes
 	}
 	assert.Nil(t, rt.stopAutoSync)
 }
+
+func TestRuntimeStopAutoSyncTimerStopsRunningTimerAndIsIdempotent(t *testing.T) {
+	ticks := make(chan struct{}, 4)
+	rt := &Runtime{}
+	rt.StartAutoSyncTimer(1, func() { ticks <- struct{}{} })
+
+	// Stop before the first tick, then wait long enough that a tick would
+	// have fired if the timer were still running.
+	rt.StopAutoSyncTimer()
+	select {
+	case <-ticks:
+		t.Fatal("auto sync timer still running after StopAutoSyncTimer")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	// Repeated stops and a nil runtime must not panic.
+	rt.StopAutoSyncTimer()
+	var nilRuntime *Runtime
+	nilRuntime.StopAutoSyncTimer()
+
+	// A new timer can be started after a stop.
+	rt.StartAutoSyncTimer(1, func() { ticks <- struct{}{} })
+	assert.NotNil(t, rt.stopAutoSync)
+	rt.StopAutoSyncTimer()
+}

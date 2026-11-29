@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
-import { OpenPath } from '../../wailsjs/go/main/App'
-import { EventsOn } from '../../wailsjs/runtime/runtime'
+import { shell } from '../lib/shell'
+import { register } from '../lib/shell'
 import AgentSkillGroupSidebar, { type AgentSkillGroupSidebarItem } from '../components/AgentSkillGroupSidebar'
 import AllAgentSkillCard from '../components/AllAgentSkillCard'
 import ConflictDialog from '../components/ConflictDialog'
@@ -253,7 +253,7 @@ export default function ToolSkills() {
 
   useEffect(() => {
     if (selectedTarget === 'all') return
-    return subscribeToEvents(EventsOn, createToolSkillsEventSubscriptions(() => { void reloadSelected() }))
+    return subscribeToEvents(register, createToolSkillsEventSubscriptions(() => { void reloadSelected() }))
   }, [reloadSelected, selectedTarget])
 
   const navItems = useMemo(() => buildToolSkillsNavItems(agents), [agents])
@@ -706,7 +706,7 @@ export default function ToolSkills() {
                 enabled={skill.enabled}
                 primaryActionLabel={skill.enabled ? t('toolSkills.disableSkill') : t('toolSkills.enableSkill')}
                 onPrimaryAction={() => void toggleSkill(skill.name, !skill.enabled)}
-                onOpen={skill.paths[0] ? () => { void OpenPath(skill.paths[0]) } : undefined}
+                onOpen={skill.paths[0] ? () => { void shell.OpenPath(skill.paths[0]) } : undefined}
               />
             ))}
           </div>
@@ -1042,7 +1042,7 @@ export default function ToolSkills() {
                           }
                         </div>
                         <button
-                          onClick={() => { if (memoryPreview.memoryPath) void OpenPath(memoryPreview.memoryPath) }}
+                          onClick={() => { if (memoryPreview.memoryPath) void shell.OpenPath(memoryPreview.memoryPath) }}
                           disabled={!memoryPreview.memoryPath}
                           className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg disabled:opacity-40"
                           style={{ background: 'var(--bg-elevated)' }}
@@ -1072,7 +1072,7 @@ export default function ToolSkills() {
                       }
                       <div className="flex-1" />
                       <button
-                        onClick={() => { if (memoryPreview.rulesDir) void OpenPath(memoryPreview.rulesDir) }}
+                        onClick={() => { if (memoryPreview.rulesDir) void shell.OpenPath(memoryPreview.rulesDir) }}
                         disabled={!memoryPreview.rulesDir}
                         className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg disabled:opacity-40"
                         style={{ background: 'var(--bg-elevated)' }}
@@ -1107,7 +1107,7 @@ export default function ToolSkills() {
                                 <p className="text-xs break-all" style={{ color: 'var(--text-muted)' }}>{entry.path}</p>
                               </div>
                               <button
-                                onClick={() => void OpenPath(entry.path)}
+                                onClick={() => void shell.OpenPath(entry.path)}
                                 className="p-1 rounded"
                                 style={{ color: 'var(--text-muted)' }}
                                 title={t('toolSkills.openFile')}
@@ -1499,7 +1499,7 @@ function ToolSkillCard({
 
   const handleOpen = (event: ReactMouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
-    void OpenPath(path)
+    void shell.OpenPath(path)
   }
 
   const handleCopy = async (event: ReactMouseEvent<HTMLButtonElement>) => {

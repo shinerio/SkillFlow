@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Check, Copy, Download, FileText, Plus, Trash2, Upload } from 'lucide-react'
-import {
-  ExportPromptsByNames,
-  PrepareImportPrompts,
-} from '../../wailsjs/go/main/App'
+import { shell } from '../lib/shell'
 import PromptEditorDialog, { type PromptDraft } from '../components/PromptEditorDialog'
 import PromptCategoryPanel from '../components/PromptCategoryPanel'
 import ConflictDialog from '../components/ConflictDialog'
@@ -253,7 +250,7 @@ export default function Prompts() {
     setImporting(true)
     setStatus(null)
     try {
-      const result = await PrepareImportPrompts()
+      const result = await shell.PrepareImportPrompts()
       if (!result?.sessionId) {
         return
       }
@@ -301,7 +298,7 @@ export default function Prompts() {
     setStatus(null)
     try {
       const names = resolvePromptExportNames(mode, prompts, selectedCat, selectedExportNames)
-      const path = await ExportPromptsByNames(mode === 'all' ? [] : names)
+      const path = await shell.ExportPromptsByNames(mode === 'all' ? [] : names)
       if (path) {
         setStatus({ type: 'success', message: t('prompts.exportedTo', { path }) })
         closeExportBar()

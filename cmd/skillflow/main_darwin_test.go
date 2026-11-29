@@ -1,4 +1,4 @@
-//go:build darwin && !bindings
+//go:build darwin && !bindings && !server
 
 package main
 

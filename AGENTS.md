@@ -67,7 +67,7 @@ The root directory must contain **no Go source files**. All code lives in clearl
       infra/
   cmd/
     skillflow/
-      main.go
+      main.go, main_wails.go, main_server.go
       app.go, app_*.go
       adapters.go, providers.go, events.go, version.go
       process_*.go
@@ -147,6 +147,23 @@ All other documentation lives under `docs/`:
 - Small user-facing helpers inside existing flows, narrow diagnostics, settings-page utilities, and similarly scoped UX additions should normally update `docs/features.md` / `docs/features_zh.md` only, and should not touch `README.md` / `README_zh.md` unless they materially change a top-level product capability.
 - If a frontend or backend feature change also changes architecture, module boundaries, cross-module contracts, core data flow, persistence model, or extension points, update the relevant files under `docs/architecture/` in the same commit. Keep `docs/architecture/README.md` and `docs/architecture/README_zh.md` aligned as the architecture index and reading entry.
 - If a change needs detailed module-level design or implementation documentation, create or update files under a coarse-grained module folder in `docs/` such as `docs/<module>/...` instead of adding more root-level markdown files.
+
+## Platform Parity Rule - MANDATORY
+
+SkillFlow ships on three platforms: **Windows desktop**, **macOS desktop**, and **Linux headless Web** (`go build -tags server`, served over HTTP to a remote browser). Every feature, bug fix, and behavior change must be designed, implemented, and verified for **all three** platforms in the same change.
+
+**Rules:**
+- Never ship a desktop-only implementation and defer "web parity" to a later commit. If a capability cannot be identical (e.g. opening the server host's file manager from a browser), implement the closest working web equivalent, make the limitation visible in the UI, and document it in `docs/features.md` / `docs/features_zh.md`.
+- Any frontend call to a Wails shell API (`window.go.main.App.*`, `window.runtime.*`, generated Wails bindings) is a **platform boundary**. Adding or changing one requires a matching web-shell implementation in the server build (currently `cmd/skillflow/main_server_dev_shim.go`, later `lib/shell.ts`) and a test that fails when coverage drifts. `TestDevShimCoversEveryFrontendShellMethod` is the guarding test; extend it rather than hardcoding a parallel list.
+- Any new backend method intended for the frontend must be checked against `daemonAppMethodAllowlist` in `cmd/skillflow/app_daemon_service.go`. Business methods belong in the allowlist; desktop-only UI methods must have an explicit web bridge method when the web flow needs them.
+- Any new or changed event type must be delivered on Web through the daemon event stream (`GET /events`, ndjson) with the same callback payload shape as `runtime.EventsEmit`. Silent event loss in the browser is a regression.
+- File-system features (directory pickers, file import/export, path opening) need explicit web semantics: server-side path entry or upload, never a silent no-op or a rejected promise.
+- Auto-update is desktop-Windows-only by design; on macOS and Linux Web the UI must show a clear, non-blocking explanation instead of failing silently.
+- Verification before completion must include both build variants and their tests:
+  - `go test ./core/...` and `go test ./cmd/skillflow/...` (desktop)
+  - `go test -tags server ./core/...` and `go test -tags server ./cmd/skillflow/...` (Linux Web)
+  - `go vet -tags server ./cmd/skillflow/...`
+- When a change affects user-visible behavior on any platform, apply the Documentation Sync Rule for all platforms; a desktop-only doc update is incomplete.
 
 ## Configuration Documentation Sync Rule - MANDATORY
 
@@ -259,7 +276,9 @@ Any Python-related work in this repository must use `uv` for interpreter managem
 ```bash
 make dev              # Run in dev mode (hot-reload for Go + frontend)
 make build            # Build production binary
+make build-server     # Build headless Linux server binaries (no Wails CLI or cgo needed)
 make test             # Run core Go tests and frontend unit tests
+make test-server      # Run Go tests for the headless server build (-tags server)
 make tidy             # Sync Go module dependencies
 make generate         # Regenerate TypeScript bindings after App method changes
 make install-frontend # Install frontend npm dependencies
@@ -289,6 +308,10 @@ go test ./core/...
 # Run shell tests when cmd/skillflow is touched
 go test ./cmd/skillflow
 
+# Run server-build tests when server-only code (//go:build server) or process_host.go is touched
+go vet -tags server ./cmd/skillflow
+go test -tags server ./cmd/skillflow
+
 # Run a single test name across core packages
 go test ./core/... -run TestName
 
@@ -308,6 +331,15 @@ npm run build      # production build (output: cmd/skillflow/frontend/dist/)
 ## Architecture
 
 SkillFlow is a Wails v2 desktop app (Go 1.25). The Go backend exposes methods directly to the React frontend via Wails bindings. There is **no REST API**.
+
+An optional headless server build (`go build -tags server`, see `docs/plans/2026-11-29-headless-web-server-design.md`) turns the same package into a single HTTP process for machines without a desktop session. It reuses the daemon runtime and the existing `/invoke` and `/events` gateway; it does not add a REST API either.
+
+Build-tag rules for `cmd/skillflow/`:
+
+- Server-only code must carry `//go:build server`, so desktop binaries never include it.
+- Wails entrypoint code must carry `//go:build !server`, so the server binary never needs Wails or cgo.
+- `cmd/skillflow/process_host.go` holds `daemonHost`, the single backend host shared by the desktop daemon process and the server build. Do not duplicate that wiring.
+- Tests for the Wails entrypoint must carry `!server`; tests for server-only code must carry `server`.
 
 The target backend architecture is a DDD-oriented modular monolith:
 

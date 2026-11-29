@@ -9,8 +9,8 @@ import (
 	"github.com/shinerio/skillflow/core/config"
 	memorycatalogapp "github.com/shinerio/skillflow/core/memorycatalog/app"
 	memorypushgw "github.com/shinerio/skillflow/core/memorycatalog/app/port/gateway"
-	memorygw "github.com/shinerio/skillflow/core/memorycatalog/infra/gateway"
 	memoryadapters "github.com/shinerio/skillflow/core/memorycatalog/infra/adapters"
+	memorygw "github.com/shinerio/skillflow/core/memorycatalog/infra/gateway"
 	memoryrepo "github.com/shinerio/skillflow/core/memorycatalog/infra/repository"
 	"github.com/shinerio/skillflow/core/platform/appdata"
 	"github.com/shinerio/skillflow/core/platform/eventbus"
@@ -178,6 +178,18 @@ func (rt *Runtime) StartAutoSyncTimer(intervalMinutes int, autoSync func()) {
 			}
 		}
 	}()
+}
+
+// StopAutoSyncTimer stops the interval timer started by StartAutoSyncTimer.
+// It is a no-op when no timer is running.
+func (rt *Runtime) StopAutoSyncTimer() {
+	if rt == nil {
+		return
+	}
+	if rt.stopAutoSync != nil {
+		close(rt.stopAutoSync)
+		rt.stopAutoSync = nil
+	}
 }
 
 func defaultMemoryServicesFactory(cfgService *config.Service, dataDir string) (*memorycatalogapp.MemoryService, *memorycatalogapp.PushService) {

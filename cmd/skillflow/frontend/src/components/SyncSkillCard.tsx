@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { FolderOpen, Github, FolderOpenDot, Copy, Check } from 'lucide-react'
-import { OpenPath } from '../../wailsjs/go/main/App'
+import { shell } from '../lib/shell'
 import { GetSkillMeta, GetSkillMetaByPath, ReadSkillFileContent } from '../lib/backend'
 import { useLanguage } from '../contexts/LanguageContext'
 import { copyTextToClipboard } from '../lib/clipboard'
@@ -79,7 +79,7 @@ export default function SyncSkillCard({
 
   const handleOpen = (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (path) OpenPath(path)
+    if (path) shell.OpenPath(path)
   }
 
   const handleCopy = async (e: React.MouseEvent) => {

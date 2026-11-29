@@ -16,10 +16,24 @@ func TestDirUsesExpectedPlatformSuffix(t *testing.T) {
 	switch runtime.GOOS {
 	case "windows":
 		assert.Equal(t, ".skillflow", filepath.Base(dir))
-	default:
+	case "darwin":
 		expectedSuffix := filepath.Join("Library", "Application Support", "SkillFlow")
 		assert.True(t, strings.HasSuffix(dir, expectedSuffix), "dir=%s", dir)
+	default:
+		assert.Equal(t, ".skillflow", filepath.Base(dir))
 	}
+}
+
+func TestDirHonorsDataDirOverride(t *testing.T) {
+	t.Setenv(appdata.EnvDataDir, "")
+	defaultDir := appdata.Dir()
+
+	override := filepath.Join(t.TempDir(), "skillflow-override")
+	t.Setenv(appdata.EnvDataDir, "  "+override+"  ")
+	assert.Equal(t, filepath.Clean(override), appdata.Dir())
+
+	t.Setenv(appdata.EnvDataDir, "   ")
+	assert.Equal(t, defaultDir, appdata.Dir())
 }
 
 func TestSkillsDirJoinsUnderDataDir(t *testing.T) {

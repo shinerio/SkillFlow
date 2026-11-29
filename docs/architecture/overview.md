@@ -15,7 +15,7 @@ The design goals are:
 ## High-Level Shape
 
 ```text
-cmd/skillflow/          Wails shell, daemon/ui process host, loopback gateway, OS integration
+cmd/skillflow/          Wails shell, daemon/ui process host, loopback gateway, headless server entrypoint, OS integration
 core/
   platform/             pure technical capabilities
   shared/               minimal shared kernel
@@ -41,6 +41,7 @@ core/
 - `core/config` is a settings facade for transport and shell coordination. It does not own business truth by itself.
 - shell concerns such as tray, window state, single-instance behavior, launch-at-login, and app update belong to `cmd/skillflow/` plus `platform/`, not to a bounded context.
 - the background `daemon` owns the long-lived backend runtime; the visible `ui` process is a disposable Wails shell that proxies business calls to the daemon.
+- the headless server build (`-tags server`) hosts the same backend runtime as the desktop daemon through the shared `daemonHost` and serves the same frontend over the gateway. It has no tray, window, or separate UI process.
 - `Settings` is not a bounded context. It is a UI composition surface over multiple contexts.
 
 In the current product shape, `skillsource` contains two different domain concepts:

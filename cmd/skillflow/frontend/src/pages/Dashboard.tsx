@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState, useCallback, useMemo, type CSSProperties } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import {
-  OpenFolderDialog,
-} from '../../wailsjs/go/main/App'
-import { EventsOn } from '../../wailsjs/runtime/runtime'
+import { isWeb, register, shell } from '../lib/shell'
+import { pickFiles, uploadFiles } from '../lib/upload'
 import CategoryPanel from '../components/CategoryPanel'
 import SkillCard from '../components/SkillCard'
 import SkillTooltip from '../components/SkillTooltip'
@@ -109,7 +107,7 @@ export default function Dashboard() {
   useEffect(() => {
     load()
 
-    return subscribeToEvents(EventsOn, createDashboardSkillEventSubscriptions(load))
+    return subscribeToEvents(register, createDashboardSkillEventSubscriptions(load))
   }, [load])
 
   useEffect(() => {
@@ -196,8 +194,23 @@ export default function Dashboard() {
   }
 
   const handleImportButton = async (): Promise<void> => {
-    const dir = await OpenFolderDialog('')
+    const dir = await shell.OpenFolderDialog('')
     if (dir) { await ImportLocal(dir, selectedCat ?? ''); load() }
+  }
+
+  const handleUploadFolder = async (): Promise<void> => {
+    const files = await pickFiles({ directory: true })
+    if (!files.length) return
+    setLoading(true)
+    try {
+      const uploaded = await uploadFiles('directory', files)
+      if (!uploaded.dir) return
+      await ImportLocal(uploaded.dir, selectedCat ?? '')
+      await shell.CleanupUploadDir(uploaded.uploadID)
+      load()
+    } finally {
+      setLoading(false)
+    }
   }
 
   const toggleSelectMode = () => {
@@ -579,6 +592,17 @@ export default function Dashboard() {
             placeholder={t('dashboard.searchPlaceholder')}
             resultLabel={t('common.showingNSkills', { count: filtered.length })}
           />
+
+          {isWeb && (
+            <button
+              onClick={() => { void handleUploadFolder() }}
+              className="flex h-10 items-center gap-1.5 px-2.5 py-1.5 text-sm rounded-lg whitespace-nowrap"
+              style={{ color: 'var(--text-muted)', border: '1px solid var(--border-base)' }}
+              title={t('web.upload.directory')}
+            >
+              <FolderOpen size={14} /> {t('web.upload.directory')}
+            </button>
+          )}
 
           {selectMode ? (
             <div className="flex flex-wrap items-center gap-2 min-w-0">

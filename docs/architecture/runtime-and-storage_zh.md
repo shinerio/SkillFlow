@@ -2,7 +2,7 @@
 
 ## Wails 壳层约束
 
-SkillFlow 仍然是一个 Wails 桌面应用。
+桌面产品是一个 Wails 应用。可选的无头 server 构建与它共用同一个 `cmd/skillflow/` 包和同一份后端运行时。
 
 当前后端架构保留这些约束：
 
@@ -10,6 +10,7 @@ SkillFlow 仍然是一个 Wails 桌面应用。
 - `cmd/skillflow/*.go` 必须保持扁平，因为 Wails 绑定要求单一 `package main` 目录
 - Wails 绑定的 transport adapter 必须保留在 `cmd/skillflow/`
 - 桌面壳层继续通过 Wails 直接绑定后端能力给前端，而不是引入 REST API
+- 无头 server 构建不得依赖 Wails、cgo、webkit 或显示服务，因此可以用 `CGO_ENABLED=0` 交叉编译
 
 ## `cmd/skillflow/` 的职责
 
@@ -18,8 +19,10 @@ SkillFlow 仍然是一个 Wails 桌面应用。
 它负责：
 
 - Wails 启动和绑定注册
+- 无头 HTTP server 入口
 - 面向 Wails 的 transport adapter
 - daemon/UI 进程启动
+- daemon 进程与 server 构建共用的后端宿主
 - tray 与 window 集成
 - 单实例协调
 - 壳层启动时序
@@ -36,6 +39,38 @@ SkillFlow 采用 daemon/UI 双进程模型：
 - `ui` 进程负责承载 Wails、React 和仅限壳层的本地能力，例如对话框或系统打开路径
 - 前端业务调用不再直接依赖完整 Wails 后端绑定，而是由 `ui` 通过本地鉴权 loopback 网关转发给 `daemon`
 - 关闭或隐藏主窗口时，`ui` 进程会直接退出，但 `daemon` 会继续常驻；再次显示应用时会重新冷启动一个新的 `ui`
+
+## 无头 Server 构建
+
+server 构建把同一个包变成单个无头进程，用于没有桌面会话的机器，例如 Linux 服务器。
+
+构建选择：
+
+- `main.go` 只负责内嵌 `frontend/dist` 并调用 `runEntry`，不包含平台相关的入口代码
+- `main_wails.go`（`//go:build !server`）负责 Wails UI 以及 daemon/UI 进程角色分发
+- `main_server.go`（`//go:build server`）负责参数解析、监听地址守卫、启动横幅和信号处理
+- 仅 server 使用的代码永远不会编译进桌面二进制，server 二进制也永远不链接 Wails
+
+后端托管：
+
+- `process_host.go` 中的 `daemonHost` 是唯一的实现，负责构建 App transport adapter、daemon 运行时、网关和后台定时器
+- 桌面 daemon 进程（`initializeDaemonBackend`）与 server 都调用 `startDaemonHost`，两者都不保留各自的装配副本
+- server 进程没有托盘、窗口、UI 进程和单实例协调
+
+网关选项：
+
+- `StartService` 保持桌面契约不变：随机 loopback 监听、随机 token、通配 CORS，以及 endpoint 状态文件
+- `StartServiceWithOptions` 在此基础上增加显式 listener、固定 token、origin 策略、带 SPA 回退的静态文件服务、免鉴权的 `GET /healthz`、请求体大小限制，以及优雅的 `Shutdown`
+
+server 策略：
+
+- 默认监听地址为 `127.0.0.1:7390`
+- 监听地址可被其它主机访问时，如果没有通过 `SKILLFLOW_WEB_TOKEN` 或 `--token-file` 配置访问口令，则拒绝启动
+- 网关只响应同源请求；跨域访问交给反向代理处理
+- 未配置口令时，网关会生成随机口令，并通过 `runtime/daemon-service.json` 发布，供运维人员读取
+- `SIGINT` 与 `SIGTERM` 会触发优雅关闭，结束事件流并停止定时器
+
+server 构建不新增按资源划分的 REST API。浏览器客户端使用与桌面 UI 进程相同的 `/invoke` 与 `/events` 协议。
 
 ## 仓库结构
 
@@ -71,6 +106,9 @@ SkillFlow 采用 daemon/UI 双进程模型：
   cmd/
     skillflow/
       main.go
+      main_wails.go
+      main_server.go
+      process_host.go
       app.go
       app_*.go
       app_startup.go
@@ -81,12 +119,22 @@ SkillFlow 采用 daemon/UI 双进程模型：
       tray_*.go
       window_*.go
       single_instance_*.go
+      tools/
+        build-plan.mjs
+        build-server.mjs
       frontend/
 ```
 
 ## 存储布局
 
 逻辑归属按 bounded context 拆分，物理存储保持简单可运维。
+
+`<AppDataDir>` 由 `core/platform/appdata` 解析：
+
+- Windows：`%USERPROFILE%\.skillflow`
+- macOS：`~/Library/Application Support/SkillFlow`
+- Linux 及其它系统：`~/.skillflow`
+- 设置 `SKILLFLOW_DATA_DIR` 会覆盖所有构建形式的平台默认值；server 构建通过该变量应用 `--data-dir`
 
 当前持久化布局分为固定的应用数据根目录，以及可选的本地仓库缓存根目录两部分：
 
@@ -152,6 +200,7 @@ SkillFlow 采用 daemon/UI 双进程模型：
 实现归属：
 
 - app data 路径归属位于 `core/platform/appdata`
+- HTTP 网关及其选项位于 `core/platform/daemon`；把运行时接到网关的共享后端宿主位于 `cmd/skillflow/process_host.go`
 - 壳层的 proxy、window、log level、skipped update 偏好位于 `core/platform/shellsettings` 与 `core/platform/settingsstore`
 - import、push/pull、update、restore compensation 等跨上下文写流程位于 `core/orchestration`
 - installed skills、starred skills、agent presence 的组合位于 `core/readmodel/skills` 与 `core/readmodel/viewstate`

@@ -15,7 +15,7 @@ SkillFlow 的后端架构是一个运行在 Wails 桌面应用中的、基于 DD
 ## 高层结构
 
 ```text
-cmd/skillflow/          Wails 壳层、daemon/ui 进程宿主、loopback 网关、OS 集成
+cmd/skillflow/          Wails 壳层、daemon/ui 进程宿主、loopback 网关、无头 server 入口、OS 集成
 core/
   platform/             纯技术能力
   shared/               最小共享内核
@@ -41,6 +41,7 @@ core/
 - `core/config` 只是 transport / 壳层使用的设置门面，本身不拥有业务真相。
 - tray、窗口状态、单实例、开机自启、应用更新等壳层关注点应归于 `cmd/skillflow/` 与 `platform/`，而不是单独的 bounded context。
 - 后台 `daemon` 持有长期驻留的后端运行时；前台 `ui` 只是可销毁、可冷启动的 Wails 壳层，并通过 loopback 网关把业务调用转发给 daemon。
+- 无头 server 构建（`-tags server`）通过共享的 `daemonHost` 托管与桌面 daemon 相同的后端运行时，并通过网关提供同一份前端；它没有托盘、窗口和独立的 UI 进程。
 - `Settings` 不是 bounded context，而是多个上下文在 UI 层的组合面。
 
 在当前产品形态下，`skillsource` 里有两个不同层级的领域概念：
