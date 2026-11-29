@@ -24,6 +24,7 @@ core/
   config/               frontend-facing settings facade
   skillcatalog/         core domain
   promptcatalog/        core domain
+  subagentcatalog/      core domain
   agentintegration/     core domain
   skillsource/          supporting domain
   backup/               supporting domain
@@ -33,6 +34,7 @@ core/
 
 - `skillcatalog` owns the truth for installed skills.
 - `promptcatalog` owns the truth for prompts.
+- `subagentcatalog` owns the truth for subagent persona cards and their install state in agent persona directories.
 - `agentintegration` owns the truth for agent profiles, push/pull semantics, and agent-side presence rules.
 - `skillsource` owns tracked repositories, logical skill sources, and source-side discovery state.
 - `backup` owns backup and restore planning, not the business truth of skills or prompts.
@@ -80,4 +82,4 @@ Only stable concepts shared by multiple contexts belong in `shared/`, such as lo
 
 If a unified content view is needed, build it in `readmodel/` or application queries rather than by forcing a common domain parent type.
 
-*Last updated: 2026-04-06*
+*Last updated: 2026-11-29*

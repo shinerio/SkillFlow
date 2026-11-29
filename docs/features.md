@@ -24,6 +24,7 @@
 13. [My Agents](#13-my-agents)
 14. [My Prompts](#14-my-prompts)
 15. [My Memory](#15-my-memory)
+16. [My Subagents](#16-my-subagents)
 
 ---
 
@@ -36,6 +37,7 @@ A fixed left sidebar (w-56) provides navigation throughout the app.
 | `/` | Package | My Skills |
 | `/prompts` | FileText | My Prompts |
 | `/memory` | Brain | My Memory |
+| `/subagents` | Bot | My Subagents |
 | `/tools` | Wrench | My Agents |
 | `/starred` | Star | Starred Repos |
 | `/backup` | Cloud | Cloud Backup |
@@ -46,7 +48,7 @@ A fixed left sidebar (w-56) provides navigation throughout the app.
 - Top-left of sidebar: the `SkillFlow` wordmark shows the app icon immediately to the left; the icon is slightly taller than the text for clarity and preserves its aspect ratio.
 - Top-right of sidebar: **Languages** shortcut button; toggles immediately between **Chinese** and **English**, and persists the preference to `localStorage`.
 - Next to it: **Palette** theme shortcut button; cycles immediately through **Dark → Young → Light → Sport**.
-- Primary sidebar section now contains only the four core work surfaces: **My Skills**, **My Prompts**, **My Memory**, and **My Agents**.
+- Primary sidebar section now contains only the five core work surfaces: **My Skills**, **My Prompts**, **My Memory**, **My Subagents**, and **My Agents**.
 - The lower utility section keeps **Starred Repos**, **Cloud Backup**, **Settings**, and **Feedback**.
 - Legacy routes remain valid for compatibility:
   - `/sync/push` redirects to `/`
@@ -938,4 +940,57 @@ Memory content files (`memory/main.md` and `memory/rules/*.md`) are included in 
 
 ---
 
-*Last updated: 2026-04-20*
+## 16. My Subagents
+
+Browse, search, and distribute reusable agent persona definitions (subagents) across AI coding agents that accept markdown agent files, such as the agency-agents collection.
+
+### Navigation & Storage
+
+- Sidebar adds **My Subagents** (Bot icon) directly below **My Memory**; the route is `/subagents`.
+- Each subagent is stored as `subagents/<category>/<slug>/agent.md` plus a sidecar `subagents/<category>/<slug>/subagent.json` under the backup root, so object-storage and Git backup providers sync subagent files automatically, the same as prompts.
+- The slug is the imported markdown file base name (for example `engineering-backend-architect`) and is globally unique in the library.
+
+### Built-in Source
+
+- The page is backed by two built-in agent collection repositories: the English original `github.com/msitarzewski/agency-agents` and the Chinese community edition `github.com/jnMetaCode/agency-agents-zh` (328 agents across 22 departments).
+- By default the source follows the active UI language: a Chinese interface uses the Chinese repo, an English interface uses the English repo. The choice is persisted in the config file (`subagentSourceLang`: `""` for auto, `"en"`, or `"zh"`) and is therefore included in cloud backup.
+- The toolbar offers a three-way segmented control — **Auto** / **中文** / **English** — to switch the built-in source language. Switching pins the selected language, removes cards previously imported from the other language's built-in repo, and syncs the newly selected source. Manually imported cards (empty or custom source) are preserved.
+- On open, if no sync has happened in the last 24 hours (tracked in local storage), the app silently clones or fetches the effective repo and imports every discovered agent markdown file.
+- A sync **overwrites** cards whose frontmatter or body changed upstream, **adds** new agents, and reports **unchanged** ones; it never deletes cards that disappeared from the repo (removal stays a manual action).
+- The toolbar **Check for updates** button forces a sync of the currently selected source regardless of the 24-hour throttle.
+- A status banner reports the outcome: "added N, updated M, unchanged K", "Up to date, N agents total", or the sync error (for example git not installed, network blocked).
+- Subagents imported from a built-in repo record that repo's URL as their source (for example `github.com/msitarzewski/agency-agents` or `github.com/jnMetaCode/agency-agents-zh`), so they are distinguishable from manually imported ones.
+
+### Import (Custom Folder)
+
+- Toolbar **Import Folder** opens a native directory picker.
+- The import scan walks the selected folder recursively (up to 3 levels) and imports every `*.md` file whose YAML frontmatter contains both `name` and `description`; other markdown files such as README or docs are ignored.
+- The category is derived from the first path segment under the selected folder (for example `engineering`, `marketing`, `design` from the agency-agents repo layout); files directly at the root fall back to **Default**.
+- Existing subagents with the same slug are skipped, and the status bar reports how many cards were imported.
+
+### Layout & Search
+
+- Left category sidebar shows **All** with the total plus each category with its count; categories are derived from imports, so there is no manual category CRUD on this page.
+- The search box filters cards by slug, display name, description, category, and vibe, and supports the same logical `and` / `or` expression syntax as prompts, with A-Z / Z-A sorting.
+
+### Cards
+
+- Each card shows the frontmatter emoji and persona name, a description excerpt, the category badge, and small agent icons for every agent the subagent is currently installed to.
+- Cards without installs show **Not installed**; cards with installs show a green status dot.
+- Clicking a card opens a detail dialog with the slug, category, source, vibe, and the full agent markdown definition, plus a shortcut button into install management.
+- Hover actions: **Manage install** (gear) and **Delete**.
+
+### Install Management
+
+- **Manage install** opens a dialog listing the configured markdown-agent targets. Each target shows a checkbox, the agent icon, and the target directory. Built-in agents default to `~/.claude/agents` (Claude Code), `~/.gemini/agents` (Gemini CLI), `~/.config/opencode/agents` (OpenCode), and `~/.copilot/agents` (Copilot); every directory is editable in **Settings → Agents → Subagent Directory**.
+- Checking an agent installs (or refreshes) `<slug>.md` into that agent's agents directory; unchecking removes the file. Confirm applies both directions in one pass.
+- The target list is resolved from the agent profiles in Settings: every enabled agent with a subagent directory (configured or default) is offered. Custom agents appear as install targets once their **Subagent Directory** field is filled in, so users can install personas into any AI tool that reads markdown agent files.
+- Built-in agents whose subagent directory is left empty fall back to their default directory. Codex and OpenClaw default to empty (their native formats require conversion from markdown), but users can still configure a directory manually if they accept raw markdown install.
+
+### Delete
+
+- Deleting a card removes it from the library only; files already installed into agent directories are not affected, as stated in the confirmation dialog.
+
+---
+
+*Last updated: 2026-11-29*

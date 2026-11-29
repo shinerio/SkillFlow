@@ -1,4 +1,4 @@
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/shinerio/SkillFlow)
+[![Ask DeepWiki](https://img.shields.io/badge/DeepWiki-Ask-8A2BE2)](https://deepwiki.com/shinerio/SkillFlow)
 
 # SkillFlow
 
@@ -37,6 +37,7 @@ SkillFlow 是一款跨平台桌面应用，用来在不同智能体环境之间�
 | **Skill 库** | 本地 Skill 库，支持分类、搜索、排序、拖拽整理、批量删除、更新检测和自动推送目标。 |
 | **我的提示词** | 同步提示词卡片，支持分类管理、范围导出、冲突可选导入、一键复制、图片预览和网页链接。 |
 | **我的记忆** | 统一的记忆工作台，支持主记忆、模块记忆、编辑预览、批量推送、删除，以及按智能体配置自动同步模式。 |
+| **我的子代理** | 以卡片形式按分类和关键词管理导入的智能体角色（如 agency-agents 合集），并可一键安装到或移出于 Claude Code、Gemini CLI、OpenCode、Copilot 的角色目录。 |
 | **跨智能体同步** | 支持把 Skill 推送到多个智能体，并将 Memory 自动同步到内置或自定义智能体工具。 |
 | **仓库收藏** | 跟踪 Git 仓库、浏览发现的 Skill，并在不整仓安装的前提下按需导入或推送。 |
 | **云端备份** | 将可同步的 Skill、Prompt、Memory 和元数据备份到对象存储服务商或 Git。 |

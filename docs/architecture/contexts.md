@@ -6,6 +6,7 @@
 |--------|------|------|
 | `skillcatalog` | core | installed skill truth |
 | `promptcatalog` | core | prompt truth |
+| `subagentcatalog` | core | subagent persona library and install/uninstall into agent persona directories |
 | `agentintegration` | core | agent definitions, push/pull semantics, and agent-side skill enablement behavior |
 | `skillsource` | supporting | tracked repositories, logical skill sources, and source discovery |
 | `backup` | supporting | backup and restore planning |
@@ -82,6 +83,43 @@ Shell concerns such as tray, window state, launch-at-login, single-instance beha
 
 - `PromptSummary`
 - `PromptCategorySummary`
+
+## `subagentcatalog`
+
+### Responsibilities
+
+- own the subagent persona library (agent markdown cards)
+- own subagent categories, frontmatter metadata, and source references
+- own import scanning of agent markdown collections (for example agency-agents)
+- own clone/fetch of the built-in agent collection repositories and overwrite-on-sync semantics
+- own the built-in source language selection (English `msitarzewski/agency-agents`, Chinese `jnMetaCode/agency-agents-zh`), including auto-follow-UI-language resolution, explicit pinning, and removal of the other language's cards on switch
+- own install/uninstall of agent markdown files into the persona directories of supported agents (Claude Code, Gemini CLI, OpenCode, Copilot)
+
+### Aggregate Roots
+
+- `Subagent`
+- `SubagentCategory`
+
+### Important Value Objects
+
+- `SubagentName` (slug, globally unique in the library)
+- `AgentFileCandidate`
+- `InstallTarget`
+- `AgentFrontmatter`
+
+### Domain Rules
+
+- a valid agent markdown file requires YAML frontmatter with both `name` and `description`
+- the slug is the imported file base name and is the library identity
+- install/uninstall operate on `<agentsDir>/<slug>.md` files only; they never touch skill directories owned by `agentintegration`
+- Codex and OpenClaw are out of scope for install targets because their agent formats require conversion from markdown
+- subagent files live under the backup root and are backup-safe, like prompts
+
+### Published Language
+
+- `SubagentSummary`
+- `SubagentInstallStatus`
+- `InstallTargetSummary`
 
 ## `agentintegration`
 
@@ -269,4 +307,4 @@ Examples:
 - Settings
 - source candidate list enriched with installed and pushed status
 
-*Last updated: 2026-04-12*
+*Last updated: 2026-11-29*

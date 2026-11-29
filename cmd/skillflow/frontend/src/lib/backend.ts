@@ -85,3 +85,55 @@ export const ListRepoStarSkills = (repoURL: string) => backendClient.invoke<any[
 export const ImportStarSkills = (skillPaths: string[], repoURL: string, category: string) => backendClient.invoke<void>('ImportStarSkills', skillPaths, repoURL, category)
 export const PushStarSkillsToAgents = (skillPaths: string[], agentNames: string[]) => backendClient.invoke<any[]>('PushStarSkillsToAgents', skillPaths, agentNames)
 export const PushStarSkillsToAgentsForce = (skillPaths: string[], agentNames: string[]) => backendClient.invoke<void>('PushStarSkillsToAgentsForce', skillPaths, agentNames)
+
+export const ListSubagents = () => backendClient.invoke<any[]>('ListSubagents')
+export const ListSubagentCategories = () => backendClient.invoke<string[]>('ListSubagentCategories')
+export const GetSubagent = (name: string) => backendClient.invoke<any>('GetSubagent', name)
+export const ReadSubagentFile = (name: string) => backendClient.invoke<string>('ReadSubagentFile', name)
+export const ImportSubagentsFromDir = (dir: string, source: string) => backendClient.invoke<number>('ImportSubagentsFromDir', dir, source)
+export const DeleteSubagent = (name: string) => backendClient.invoke<void>('DeleteSubagent', name)
+export const ListSubagentInstallTargets = () => backendClient.invoke<any[]>('ListSubagentInstallTargets')
+export const InstallSubagentsToAgents = (names: string[], agentNames: string[]) => backendClient.invoke<number>('InstallSubagentsToAgents', names, agentNames)
+export const UninstallSubagentsFromAgents = (names: string[], agentNames: string[]) => backendClient.invoke<void>('UninstallSubagentsFromAgents', names, agentNames)
+export const GetSubagentInstallStatus = () => backendClient.invoke<Record<string, string[]>>('GetSubagentInstallStatus')
+export const SubagentRootDir = () => backendClient.invoke<string>('SubagentRootDir')
+export const SyncBuiltinSubagentRepo = (uiLang: string) => backendClient.invoke<{
+  repoUrl: string
+  repoName: string
+  lang: string
+  localDir: string
+  added: number
+  updated: number
+  unchanged: number
+  total: number
+  syncError?: string
+  lastSyncAt?: string
+}>('SyncBuiltinSubagentRepo', uiLang)
+export const GetBuiltinSubagentRepoStatus = (uiLang: string) => backendClient.invoke<{
+  repoUrl: string
+  repoName: string
+  lang: string
+  localDir: string
+  cloned: boolean
+  gitInstalled: boolean
+  libraryCount: number
+  lastSyncAt?: string
+}>('GetBuiltinSubagentRepoStatus', uiLang)
+export const GetSubagentSourceInfo = (uiLang: string) => backendClient.invoke<{
+  configLang: string
+  effectiveLang: string
+  repoUrl: string
+  repoName: string
+}>('GetSubagentSourceInfo', uiLang)
+export const SwitchBuiltinSubagentSource = (lang: string, uiLang: string) => backendClient.invoke<{
+  repoUrl: string
+  repoName: string
+  lang: string
+  localDir: string
+  added: number
+  updated: number
+  unchanged: number
+  total: number
+  syncError?: string
+  lastSyncAt?: string
+}>('SwitchBuiltinSubagentSource', lang, uiLang)

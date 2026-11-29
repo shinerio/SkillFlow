@@ -13,6 +13,7 @@ test('createEmptyCustomAgentDraft returns blank required fields', () => {
     scanDirs: [],
     memoryPath: '',
     rulesDir: '',
+    agentsDir: '',
   })
 })
 
@@ -24,6 +25,7 @@ test('buildCustomAgentProfile keeps explicit scanDirs when provided', () => {
       scanDirs: ['  /tmp/scan-a  ', '', ' /tmp/scan-b '],
       memoryPath: '  /tmp/agent/AGENTS.md  ',
       rulesDir: '  /tmp/agent/rules  ',
+      agentsDir: '  /tmp/agent/agents  ',
     }),
     {
       name: 'custom-agent',
@@ -31,6 +33,7 @@ test('buildCustomAgentProfile keeps explicit scanDirs when provided', () => {
       scanDirs: ['/tmp/scan-a', '/tmp/scan-b'],
       memoryPath: '/tmp/agent/AGENTS.md',
       rulesDir: '/tmp/agent/rules',
+      agentsDir: '/tmp/agent/agents',
       enabled: true,
       custom: true,
     },
@@ -45,6 +48,7 @@ test('buildCustomAgentProfile falls back to pushDir when scanDirs are blank', ()
       scanDirs: ['   ', ''],
       memoryPath: '  /tmp/agent/AGENTS.md  ',
       rulesDir: '  /tmp/agent/rules  ',
+      agentsDir: '',
     }),
     {
       name: 'custom-agent',
@@ -52,6 +56,7 @@ test('buildCustomAgentProfile falls back to pushDir when scanDirs are blank', ()
       scanDirs: ['/tmp/skills'],
       memoryPath: '/tmp/agent/AGENTS.md',
       rulesDir: '/tmp/agent/rules',
+      agentsDir: '',
       enabled: true,
       custom: true,
     },

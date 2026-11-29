@@ -68,6 +68,30 @@ The main rule is:
 - current prompt import conflict behavior is name-based overwrite detection
 - export formatting belongs to the application layer or infrastructure, not the prompt domain model
 
+## `subagentcatalog`
+
+### Commands
+
+- `ImportSubagentsFromDir`
+- `DeleteSubagent`
+- `InstallSubagentsToAgents`
+- `UninstallSubagentsFromAgents`
+
+### Queries
+
+- `GetSubagent`
+- `ListSubagents`
+- `ListSubagentCategories`
+- `ReadSubagentFile`
+- `ListSubagentInstallTargets`
+- `GetSubagentInstallStatus`
+
+### Notes
+
+- install targets are the built-in markdown-agent persona directories (`~/.claude/agents`, `~/.gemini/agents`, `~/.config/opencode/agents`, `~/.copilot/agents`)
+- import scanning is an infrastructure concern (`infra/discovery`); the application layer only orchestrates candidate-to-card creation
+- Codex and OpenClaw require format conversion and are out of scope for install targets
+
 ## `agentintegration`
 
 ### Commands
@@ -293,4 +317,4 @@ Examples:
 - cross-context writes must remain explicit
 - UI labels such as `imported` may differ from internal semantics such as `installed`, but the mapping belongs outside the domain layer
 
-*Last updated: 2026-03-21*
+*Last updated: 2026-11-29*

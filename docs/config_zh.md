@@ -98,7 +98,8 @@
       }
     }
   },
-  "skippedUpdateVersion": "v1.2.3"
+  "skippedUpdateVersion": "v1.2.3",
+  "subagentSourceLang": ""
 }
 ```
 
@@ -121,6 +122,7 @@
 | `cloudProfiles.<provider>.remotePath` | string | provider 根目录下的远端前缀。保存时会被规范化为以 `skillflow/` 结尾。 |
 | `cloudProfiles.<provider>.credentials` | object | 允许同步的 provider 配置项，例如 endpoint 或 repo URL。敏感项会拆分到 `config_local.json`。 |
 | `skippedUpdateVersion` | string | 用户在启动更新提示里选择“跳过此版本”后记录的应用版本号。 |
+| `subagentSourceLang` | string | **我的子代理**的内置源语言。`""`（默认）表示自动跟随界面语言，`"en"` 固定英文仓库（`msitarzewski/agency-agents`），`"zh"` 固定中文仓库（`jnMetaCode/agency-agents-zh`）。持久化并随云备份同步。 |
 
 对于内置智能体，`pushDir` 与 `scanDirs` 可以不同。Copilot 就是一个典型例子：SkillFlow 会把用户安装的 Copilot Skill 推送到 `~/.copilot/skills`，同时默认扫描共享个人 Skill 目录，以及本机存在时自动发现的 Copilot CLI 版本化 `builtin-skills` 目录。
 
@@ -177,6 +179,7 @@
       "pushDir": "/Users/demo/.claude/skills",
       "memoryPath": "/Users/demo/.claude/CLAUDE.md",
       "rulesDir": "/Users/demo/.claude/rules",
+      "agentsDir": "/Users/demo/.claude/agents",
       "custom": false,
       "enabled": true
     },
@@ -199,6 +202,7 @@
       "pushDir": "/Users/demo/work/my-agent/skills",
       "memoryPath": "/Users/demo/work/my-agent/AGENTS.md",
       "rulesDir": "/Users/demo/work/my-agent/rules",
+      "agentsDir": "/Users/demo/work/my-agent/agents",
       "custom": true,
       "enabled": true
     }
@@ -249,6 +253,7 @@
 | `agents[].pushDir` | string | 将 Skill 推送到该智能体时使用的目标目录。 |
 | `agents[].memoryPath` | string | 智能体主记忆文件的本地路径，供 **我的记忆** 推送和 **我的智能体** 记忆预览使用。 |
 | `agents[].rulesDir` | string | 智能体规则目录的本地路径，供记忆模块推送和预览使用。对于没有官方规则目录语义的内置智能体（如 Copilot），这里可以为空字符串。 |
+| `agents[].agentsDir` | string | 智能体子代理（persona）目录的本地路径，供 **我的子代理** 安装使用。留空时回退到内置默认（`~/.claude/agents`、`~/.gemini/agents`、`~/.config/opencode/agents`、`~/.copilot/agents`）；自定义智能体留空则不作为子代理安装目标。 |
 | `agents[].custom` | boolean | `true` 表示用户创建的自定义智能体，`false` 表示内置智能体。 |
 | `agents[].enabled` | boolean | 每个智能体都会带上这个字段，但在 `config_local.json` 中它只对自定义智能体有实际意义；内置智能体的启用状态以 `config.json` 为准。 |
 | `cloudCredentialsByProvider` | object | 以 provider 名称为键的敏感凭据集合。 |

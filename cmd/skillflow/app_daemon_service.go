@@ -98,6 +98,21 @@ var daemonAppMethodAllowlist = map[string]struct{}{
 	"ImportStarSkills":               {},
 	"PushStarSkillsToAgents":         {},
 	"PushStarSkillsToAgentsForce":    {},
+	"ListSubagents":                  {},
+	"ListSubagentCategories":         {},
+	"GetSubagent":                    {},
+	"ReadSubagentFile":               {},
+	"ImportSubagentsFromDir":         {},
+	"DeleteSubagent":                 {},
+	"ListSubagentInstallTargets":     {},
+	"InstallSubagentsToAgents":       {},
+	"UninstallSubagentsFromAgents":   {},
+	"GetSubagentInstallStatus":       {},
+	"SubagentRootDir":                {},
+	"SyncBuiltinSubagentRepo":        {},
+	"GetBuiltinSubagentRepoStatus":   {},
+	"GetSubagentSourceInfo":          {},
+	"SwitchBuiltinSubagentSource":    {},
 }
 
 func (a *App) GetBackendClientConfig() (*BackendClientConfig, error) {

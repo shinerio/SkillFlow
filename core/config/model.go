@@ -46,7 +46,8 @@ type AppConfig struct {
 	CloudProfiles         map[string]CloudProviderConfig `json:"cloudProfiles,omitempty"`
 	Proxy                 ProxyConfig                    `json:"proxy"`
 	AgentSkillManagement  AgentSkillManagementConfig     `json:"agentSkillManagement,omitempty"`
-	SkippedUpdateVersion  string                         `json:"skippedUpdateVersion,omitempty"` // version tag to suppress startup update prompt
+	SkippedUpdateVersion  string                         `json:"skippedUpdateVersion,omitempty"`  // version tag to suppress startup update prompt
+	SubagentSourceLang    string                         `json:"subagentSourceLang,omitempty"`    // "" (auto, follow UI lang) | "en" | "zh"
 }
 
 func NormalizeLogLevel(level string) string {

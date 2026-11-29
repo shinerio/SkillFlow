@@ -27,6 +27,7 @@ func DefaultConfig(dataDir string) AppConfig {
 			PushDir:    agent.PushDir,
 			MemoryPath: agent.MemoryPath,
 			RulesDir:   agent.RulesDir,
+			AgentsDir:  agent.AgentsDir,
 			Enabled:    true,
 			Custom:     agent.Custom,
 		})

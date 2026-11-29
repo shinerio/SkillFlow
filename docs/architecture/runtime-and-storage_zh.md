@@ -102,6 +102,10 @@ SkillFlow 采用 daemon/UI 双进程模型：
   meta_local/
   prompts/
     <category>/<name>/
+  subagents/
+    <category>/<slug>/
+      agent.md          # 智能体角色 Markdown（frontmatter + 正文）
+      subagent.json     # 卡片元数据 sidecar
   cache/
     viewstate/
   runtime/
@@ -186,4 +190,4 @@ Gateway：
 - 机器相关路径只保留在本地配置 namespace 中
 - 敏感信息不能写入日志
 
-*最后更新：2026-04-06*
+*最后更新：2026-11-29*
