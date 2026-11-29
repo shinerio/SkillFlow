@@ -251,10 +251,8 @@ func startServer(cfg serverConfig) (*serverInstance, error) {
 	}
 	statePath := filepath.Join(dataDir, serverRuntimeDirName, serverServiceStateName)
 	uploadDir := filepath.Join(dataDir, serverRuntimeDirName, serverUploadDirName)
-	if err := daemonruntime.CleanStaleUploads(uploadDir); err != nil {
-		_ = listener.Close()
-		return nil, fmt.Errorf("prepare upload directory failed: %w", err)
-	}
+	// Best-effort cleanup; the directory is created on the first upload.
+	_ = daemonruntime.CleanStaleUploads(uploadDir)
 
 	sessions := daemonruntime.NewSessionStore()
 	tlsEnabled := strings.EqualFold(strings.TrimSpace(os.Getenv(envServerTLS)), "1")

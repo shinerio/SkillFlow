@@ -81,15 +81,13 @@ func (s *Service) handleUpload() http.HandlerFunc {
 }
 
 // CleanStaleUploads removes uploads left behind by a previous process run.
-// A fresh server never needs them: browsers hold no resumable state.
+// It deliberately does not create the directory: a server configured with a
+// data directory that is not writable yet must still be able to start.
 func CleanStaleUploads(uploadDir string) error {
 	if strings.TrimSpace(uploadDir) == "" {
 		return nil
 	}
-	if err := os.RemoveAll(uploadDir); err != nil {
-		return err
-	}
-	return os.MkdirAll(uploadDir, 0o755)
+	return os.RemoveAll(uploadDir)
 }
 
 func randomUploadID() (string, error) {
