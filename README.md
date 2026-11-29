@@ -42,6 +42,7 @@ Get the latest release from **[GitHub Releases](https://github.com/shinerio/Skil
 | **Starred Repos** | Track Git repos, browse discovered skills, and import or push them without installing everything first. |
 | **Cloud Backup** | Back up sync-safe skills, prompts, memories, and metadata to object storage providers or Git. |
 | **Desktop Experience** | Bilingual UI, multiple themes, daemon-backed tray/menu bar reopen with cold UI restart, launch-at-login, proxy testing, and in-app update checks. |
+| **Headless Linux Server** | Single static binary serves the full UI over HTTP on port 7390. Remote browsers sign in with an access token, upload folders, browse server directories, and use the same skills, prompts, memory, sync, and backup features as the desktop apps. |
 
 Detailed references:
 

@@ -496,3 +496,12 @@
 - `moduleStates` 属于本地 UI / 分发状态；如果某个模块还没有写入记录，SkillFlow 会为了兼容旧数据将其视为默认启用。
 - 停用模块会把它排除在自动同步和默认整智能体推送之外，但手动批量推送仍可显式勾选它。
 - 如果一次批量推送只推送了部分模块，`lastPushedHash` 会记录这次实际推送的快照，因此当本地记忆库比该快照包含更多模块时，该智能体仍会显示 `pendingPush`。
+
+
+### `web.accessTokenHash`（仅无界面服务端）
+
+| 键 | 类型 | 说明 |
+|----|------|------|
+| `web.accessTokenHash` | string | Web 访问口令的 PBKDF2-HMAC-SHA256 哈希：`pbkdf2-sha256$<iterations>$<salt-b64>$<derived-key-b64>`。在设置页修改口令时写入，明文口令永不落盘。 |
+
+无界面服务端按以下顺序解析访问口令：`SKILLFLOW_WEB_TOKEN` → `--token-file` → `web.accessTokenHash` → 无。环境变量或口令文件存在时，页面内的修改表单会被禁用。非 loopback 监听在没有任何口令时拒绝启动。`SKILLFLOW_WEB_LISTEN` 修改监听地址，`SKILLFLOW_WEB_TLS=1` 将 Cookie 标记为 Secure，`SKILLFLOW_DATA_DIR` 覆盖数据目录。

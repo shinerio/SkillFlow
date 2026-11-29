@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Github, FolderOpen, RefreshCw, FolderOpenDot, Copy, Check } from 'lucide-react'
 import ContextMenu from './ContextMenu'
-import { OpenPath } from '../../wailsjs/go/main/App'
+import { shell } from '../lib/shell'
 import { ReadSkillFileContent } from '../lib/backend'
 import { useLanguage } from '../contexts/LanguageContext'
 import { copyTextToClipboard } from '../lib/clipboard'
@@ -108,7 +108,7 @@ export default function SkillCard({
 
   const handleOpenFolder = (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (skill.path) OpenPath(skill.path)
+    if (skill.path) shell.OpenPath(skill.path)
   }
 
   const handleCopy = async (e: React.MouseEvent) => {

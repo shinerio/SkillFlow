@@ -273,8 +273,18 @@ func (a *App) ExportPrompts() (string, error) {
 	return a.ExportPromptsByNames(nil)
 }
 
+// exportPromptsJSON is shared by the desktop file export and the web byte
+// export. Both paths therefore serialize exactly the same bundle.
+func (a *App) exportPromptsJSON(names []string) ([]byte, error) {
+	service, _, err := a.promptService()
+	if err != nil {
+		return nil, err
+	}
+	return service.ExportPromptBundle(names)
+}
+
 func (a *App) ExportPromptsByNames(names []string) (string, error) {
-	service, root, err := a.promptService()
+	_, root, err := a.promptService()
 	if err != nil {
 		a.logErrorf("prompt export failed: load storage failed: %v", err)
 		return "", err
@@ -297,7 +307,7 @@ func (a *App) ExportPromptsByNames(names []string) (string, error) {
 		return "", nil
 	}
 	a.logInfof("prompt export started: file=%s promptCount=%d", filePath, len(names))
-	data, err := service.ExportPromptBundle(names)
+	data, err := a.exportPromptsJSON(names)
 	if err != nil {
 		a.logErrorf("prompt export failed: file=%s err=%v", filePath, err)
 		return "", err

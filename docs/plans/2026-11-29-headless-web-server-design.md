@@ -446,8 +446,12 @@ skillflow-server_<version>_linux_arm64.tar.gz
 | PR | 状态 | 说明 |
 |---|---|---|
 | PR1 后端入口与网关泛化 | 已完成（分支 `feat/headless-server-pr1`） | `go test -tags server ./cmd/skillflow` 通过；`CGO_ENABLED=0` 交叉编译 `linux/amd64`（约 28MB）与 `linux/arm64`（约 26MB）成功；用真实运行时冒烟：`/healthz` 200、SPA 深路由回退、同源 CORS、无 token 返回 401、非 loopback 且无口令时拒绝启动、`GetConfig` 经 `/invoke` 可用、日志不含 token。此时浏览器打开页面仍是 Wails 版前端，需等 PR5 的壳适配后才能在浏览器中操作 |
-| 临时浏览器垫片（PR1 测试专用） | 已实现并补齐全部前端壳调用，环境变量 `SKILLFLOW_WEB_DEV_SHIM=1` 开启 | 当前前端在 `useEffect` 中调用 `EventsOn`，浏览器缺少 `window.runtime` 会同步抛错并卸载整棵 React 树导致白屏。垫片注入 `/__skillflow_dev_shim.js`。首版只覆盖 7 个 App 方法且事件为 noop；审计后补齐事件流、剪贴板、目录/路径、提示词导入导出等全部壳方法（详见下方"垫片覆盖审计"）。默认关闭，桌面构建完全不含；PR2/PR5 落地后删除 |
-| PR2 – PR6 | 未开始 | 垫片只补齐当前前端已有的壳调用；浏览器中直接上传文件、服务端目录浏览、登录页与口令页内修改仍需 PR2 / PR3 / PR5 正式落地 |
+| 临时浏览器垫片（PR1 测试专用） | 已删除 | 当前前端在 `useEffect` 中调用 `EventsOn`，浏览器缺少 `window.runtime` 会同步抛错并卸载整棵 React 树导致白屏。垫片注入 `/__skillflow_dev_shim.js`。首版只覆盖 7 个 App 方法且事件为 noop；审计后补齐事件流、剪贴板、目录/路径、提示词导入导出等全部壳方法（详见下方"垫片覆盖审计"）。默认关闭，桌面构建完全不含；PR2/PR5 落地后删除 |
+| PR2 鉴权与口令 | 已完成 | PBKDF2 哈希写入 `config_local.json.web.accessTokenHash`；HttpOnly 会话 Cookie、登录限流、安全头、页内改口令与会话失效；非 loopback 无口令拒绝启动 |
+| PR3 文件桥接 | 已完成 | `/api/upload`（目录 / ZIP、256MB、zip-slip 防护）、`ListServerDirectory`、`PrepareImportPromptsFromUpload`、`ExportPromptsToBytes`、启动清理与导入后清理；桌面导入导出复用同一序列化 |
+| PR4 守护测试 | 已完成 | `TestEveryAppMethodIsClassifiedForWeb` 反射枚举全部 App 方法并要求显式暴露或拒绝；`TestFrontendWailsImportsAreCentralized` 限制 Wails 直引只在壳边界 |
+| PR5 前端适配 | 已完成 | `lib/shell.ts`、`createWebEventRegister`、`lib/upload.ts`、`ServerDirectoryPicker`、`Login`、Settings「Web 访问」区块；11 个直接引用 Wails 的页面已改走壳层；`npm run build` 与 117 个单测通过 |
+| PR6 打包与发布 | 进行中 | `docs/server/` 提供 systemd unit 与 README；`build-release-server.mjs` 打包双架构 tarball；随本次发布附加到 GitHub Release |
 
 ### 垫片覆盖审计（2026-11-29）
 

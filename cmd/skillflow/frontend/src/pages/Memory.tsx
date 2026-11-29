@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Brain, CheckSquare, ExternalLink, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react'
-import { OpenMemoryInEditor } from '../../wailsjs/go/main/App'
+import { shell } from '../lib/shell'
 import { domain, main } from '../../wailsjs/go/models'
-import { EventsOn } from '../../wailsjs/runtime/runtime'
+import { register } from '../lib/shell'
 import { useLanguage } from '../contexts/LanguageContext'
 import AnimatedDialog from '../components/ui/AnimatedDialog'
 import { buildModuleDeletePreview } from '../lib/memoryDeleteDialog'
@@ -153,7 +153,7 @@ export default function Memory() {
   }, [])
 
   useEffect(() => {
-    return subscribeToEvents(EventsOn, createMemoryEventSubscriptions(() => {
+    return subscribeToEvents(register, createMemoryEventSubscriptions(() => {
       void loadAllRef.current()
     }))
   }, [])
@@ -303,7 +303,7 @@ export default function Memory() {
     const memoryType = drawerState.type === 'main' ? 'main' : 'module'
     const memoryName = drawerState.type === 'module' ? drawerState.name : ''
     try {
-      await OpenMemoryInEditor(memoryType, memoryName)
+      await shell.OpenMemoryInEditor(memoryType, memoryName)
     } catch (error) {
       console.error('OpenMemoryInEditor failed', error)
     }

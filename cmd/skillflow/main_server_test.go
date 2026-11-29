@@ -199,9 +199,10 @@ func TestStartServerLoopbackWithoutTokenWritesRandomTokenToStateFile(t *testing.
 	assertGetBody(t, base+"/healthz", http.StatusOK, `"version":"`+Version+`"`)
 	assertGetBody(t, base+"/", http.StatusOK, "<body>server</body>")
 
-	// /invoke requires the token and exposes the same handlers as the desktop helper.
+	// Loopback without a configured token is explicitly allowed to work
+	// without login; non-loopback deployments require a token at startup.
 	status, _ := postServerInvoke(base, "", "GetConfig")
-	assert.Equal(t, http.StatusUnauthorized, status)
+	assert.Equal(t, http.StatusOK, status)
 	status, _ = postServerInvoke(base, token, "NoSuchMethod")
 	assert.Equal(t, http.StatusNotFound, status)
 }
@@ -325,64 +326,4 @@ func captureStdout(t *testing.T, fn func()) string {
 	require.NoError(t, write.Close())
 	os.Stdout = saved
 	return <-done
-}
-
-func TestDevShimFrontendFSIsOptInAndServesScript(t *testing.T) {
-	base := fstest.MapFS{
-		"index.html":    {Data: []byte("<html><head></head><body></body></html>")},
-		"assets/app.js": {Data: []byte("console.log(1)")},
-	}
-
-	plain, err := devShimFrontendFS(base, false, "/srv/skillflow")
-	require.NoError(t, err)
-	data, err := fs.ReadFile(plain, "index.html")
-	require.NoError(t, err)
-	assert.NotContains(t, string(data), devShimTag)
-	_, err = fs.ReadFile(plain, devShimScriptName)
-	assert.Error(t, err, "the shim must not exist when disabled")
-
-	shimmed, err := devShimFrontendFS(base, true, `/srv/skillflow`)
-	require.NoError(t, err)
-	data, err = fs.ReadFile(shimmed, "index.html")
-	require.NoError(t, err)
-	assert.Contains(t, string(data), devShimTag+"</head>")
-
-	script, err := fs.ReadFile(shimmed, devShimScriptName)
-	require.NoError(t, err)
-	assert.Contains(t, string(script), "window.runtime")
-	assert.Contains(t, string(script), "window.go")
-	assert.Contains(t, string(script), "GetBackendClientConfig")
-	assert.Contains(t, string(script), `dataDir: "/srv/skillflow"`)
-	assert.Contains(t, string(script), `logDir: "/srv/skillflow/logs"`)
-	assert.NotContains(t, string(script), devShimDataDirPlaceholder)
-	assert.Contains(t, string(script), "OpenURL")
-	assert.Contains(t, string(script), "GetAppVersion")
-	assert.Contains(t, string(script), "GetAppDataDir")
-	assert.Contains(t, string(script), "GetLogDir")
-
-	asset, err := fs.ReadFile(shimmed, "assets/app.js")
-	require.NoError(t, err)
-	assert.Equal(t, "console.log(1)", string(asset), "the shim must not alter other assets")
-
-	// Re-wrapping must not inject the script twice.
-	twice, err := devShimFrontendFS(shimmed, true, "/srv/skillflow")
-	require.NoError(t, err)
-	data, err = fs.ReadFile(twice, "index.html")
-	require.NoError(t, err)
-	assert.Equal(t, 1, strings.Count(string(data), devShimTag))
-}
-
-func TestStartServerServesDevShimWhenEnabled(t *testing.T) {
-	t.Setenv(appdata.EnvDataDir, "")
-	t.Setenv(devShimEnv, "1")
-	assert.True(t, devShimEnabled())
-	stubDaemonHostRoutes(t)
-
-	instance, err := startServer(serverConfig{listen: "127.0.0.1:0"})
-	require.NoError(t, err)
-	t.Cleanup(func() { instance.shutdown(context.Background()) })
-
-	base := "http://" + instance.addr
-	assertGetBody(t, base+"/", http.StatusOK, devShimTag)
-	assertGetBody(t, base+"/"+devShimScriptName, http.StatusOK, "window.runtime")
 }

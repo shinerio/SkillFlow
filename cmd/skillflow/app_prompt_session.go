@@ -15,7 +15,10 @@ type PromptImportPrepareResult struct {
 
 type promptImportSession struct {
 	FilePath string
-	Preview  *promptcatalogapp.ImportPreview
+	// Content is set by the web upload flow. Desktop sessions keep FilePath
+	// and leave this nil, so the existing path-based behavior is untouched.
+	Content []byte
+	Preview *promptcatalogapp.ImportPreview
 }
 
 type promptImportSessionStore struct {
@@ -31,6 +34,16 @@ func newPromptImportSessionStore() *promptImportSessionStore {
 }
 
 func (s *promptImportSessionStore) Create(filePath string, preview *promptcatalogapp.ImportPreview) string {
+	return s.create(filePath, nil, preview)
+}
+
+// CreateFromContent registers an uploaded prompt bundle without writing it to
+// a server-side file. It is only used by the web bridge.
+func (s *promptImportSessionStore) CreateFromContent(content []byte, preview *promptcatalogapp.ImportPreview) string {
+	return s.create("", append([]byte(nil), content...), preview)
+}
+
+func (s *promptImportSessionStore) create(filePath string, content []byte, preview *promptcatalogapp.ImportPreview) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -38,6 +51,7 @@ func (s *promptImportSessionStore) Create(filePath string, preview *promptcatalo
 	id := fmt.Sprintf("prompt-import-%d", s.nextID)
 	s.sessions[id] = &promptImportSession{
 		FilePath: filePath,
+		Content:  content,
 		Preview:  clonePromptImportPreview(preview),
 	}
 	return id
@@ -78,6 +92,7 @@ func clonePromptImportSession(session *promptImportSession) *promptImportSession
 	}
 	return &promptImportSession{
 		FilePath: session.FilePath,
+		Content:  append([]byte(nil), session.Content...),
 		Preview:  clonePromptImportPreview(session.Preview),
 	}
 }

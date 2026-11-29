@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { EventsOn } from '../../wailsjs/runtime/runtime'
+import { register } from '../lib/shell'
 import { Cloud, Download, RefreshCw, Upload } from 'lucide-react'
 import { useLanguage } from '../contexts/LanguageContext'
 import { subscribeToEvents } from '../lib/wailsEvents'
@@ -97,7 +97,7 @@ export default function Backup() {
         if (active) setLoading(false)
       })
 
-    const cleanup = subscribeToEvents(EventsOn, [
+    const cleanup = subscribeToEvents(register, [
       ['backup.progress', (data: string) => {
         try { setCurrentFile(JSON.parse(data).currentFile ?? '') } catch {}
       }],

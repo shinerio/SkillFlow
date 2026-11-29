@@ -15,9 +15,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/shinerio/skillflow/core/config"
 	"github.com/shinerio/skillflow/core/platform/appdata"
 	daemonruntime "github.com/shinerio/skillflow/core/platform/daemon"
 	"github.com/shinerio/skillflow/core/platform/logging"
+	"github.com/shinerio/skillflow/core/platform/websettings"
 )
 
 // The server build (-tags server) replaces the Wails shell with a plain HTTP
@@ -31,6 +33,7 @@ const (
 
 	envServerListen = "SKILLFLOW_WEB_LISTEN"
 	envServerToken  = "SKILLFLOW_WEB_TOKEN"
+	envServerTLS    = "SKILLFLOW_WEB_TLS"
 
 	serverInvokeBodyLimit   = 8 << 20
 	serverReadHeaderTimeout = 10 * time.Second
@@ -39,12 +42,15 @@ const (
 	serverFrontendFSRoot   = "frontend/dist"
 	serverRuntimeDirName   = "runtime"
 	serverServiceStateName = "daemon-service.json"
+	serverUploadDirName    = "uploads"
+	serverUploadLimit      = 256 << 20
 )
 
 const (
-	tokenSourceNone = ""
-	tokenSourceEnv  = "environment"
-	tokenSourceFile = "file"
+	tokenSourceNone   = ""
+	tokenSourceEnv    = "environment"
+	tokenSourceFile   = "file"
+	tokenSourceStored = "stored"
 )
 
 var (
@@ -222,13 +228,18 @@ func startServer(cfg serverConfig) (*serverInstance, error) {
 		return nil, err
 	}
 	dataDir := appdata.Dir()
+	configService := config.NewService(dataDir)
+	storedHash := configService.WebAccessTokenHash()
+	if cfg.token == "" && storedHash != "" {
+		cfg.tokenSource = tokenSourceStored
+	}
 
 	listener, err := net.Listen("tcp", cfg.listen)
 	if err != nil {
 		return nil, fmt.Errorf("listen %s failed: %w", cfg.listen, err)
 	}
 	loopback := isLoopbackListener(listener)
-	if !loopback && cfg.token == "" {
+	if !loopback && cfg.token == "" && storedHash == "" {
 		_ = listener.Close()
 		return nil, fmt.Errorf("refusing to start: --listen %s is reachable from other hosts and no access token is configured; set %s or pass --token-file: %w", cfg.listen, envServerToken, errServerTokenRequired)
 	}
@@ -238,14 +249,30 @@ func startServer(cfg serverConfig) (*serverInstance, error) {
 		_ = listener.Close()
 		return nil, fmt.Errorf("embedded frontend unavailable: %w", err)
 	}
-	// Opt-in compatibility bridge for PR1 browser testing only. Default
-	// deployments keep the untouched desktop frontend.
-	staticFS, err = devShimFrontendFS(staticFS, devShimEnabled(), dataDir)
-	if err != nil {
-		_ = listener.Close()
-		return nil, fmt.Errorf("dev shim setup failed: %w", err)
-	}
 	statePath := filepath.Join(dataDir, serverRuntimeDirName, serverServiceStateName)
+	uploadDir := filepath.Join(dataDir, serverRuntimeDirName, serverUploadDirName)
+	if err := daemonruntime.CleanStaleUploads(uploadDir); err != nil {
+		_ = listener.Close()
+		return nil, fmt.Errorf("prepare upload directory failed: %w", err)
+	}
+
+	sessions := daemonruntime.NewSessionStore()
+	tlsEnabled := strings.EqualFold(strings.TrimSpace(os.Getenv(envServerTLS)), "1")
+	webAuth := &daemonruntime.WebAuth{
+		Sessions: sessions,
+		Limiter:  daemonruntime.NewLoginLimiter(),
+		VerifyToken: func(token string) bool {
+			if token != "" && token == cfg.token {
+				return true
+			}
+			return websettings.VerifyToken(configService.WebAccessTokenHash(), token)
+		},
+		Source:       cfg.tokenSource,
+		LoopbackOnly: loopback,
+		TLS:          tlsEnabled,
+		AuthDisabled: loopback && cfg.token == "" && storedHash == "",
+	}
+	configureWebAccess(configService, sessions, webAuth.VerifyToken, cfg.tokenSource, loopback, tlsEnabled)
 
 	host, err := startDaemonHost(dataDir, statePath, &daemonruntime.ServiceOptions{
 		Listener: listener,
@@ -260,6 +287,10 @@ func startServer(cfg serverConfig) (*serverInstance, error) {
 		StaticFS:          staticFS,
 		BodyLimit:         serverInvokeBodyLimit,
 		ReadHeaderTimeout: serverReadHeaderTimeout,
+		WebAuth:           webAuth,
+		SecurityHeaders:   true,
+		UploadDir:         uploadDir,
+		UploadLimit:       serverUploadLimit,
 		Healthz: func() map[string]any {
 			return map[string]any{"version": Version}
 		},
@@ -293,6 +324,8 @@ func (in *serverInstance) reportStartup() {
 		access = "token from environment"
 	case in.cfg.tokenSource == tokenSourceFile:
 		access = "token from file"
+	case in.cfg.tokenSource == tokenSourceStored:
+		access = "token from config_local.json"
 	case in.loopback:
 		access = "none (loopback only; random token written to " + in.statePath + ")"
 	}

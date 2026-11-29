@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { OpenFolderDialog, GetAppVersion, GetLogDir, OpenLogDir, GetAppDataDir, OpenAppDataDir } from '../../wailsjs/go/main/App'
+import { isWeb, shell } from '../lib/shell'
+import { backendClient } from '../lib/backendClient'
 import { Plus, Trash2, Settings, Globe, FolderOpen, RefreshCw, Sun, Moon, Sparkles, Check, Activity } from 'lucide-react'
 import AnimatedDialog from '../components/ui/AnimatedDialog'
 import { ToolIcon } from '../config/toolIcons'
@@ -12,6 +13,66 @@ import { DEFAULT_PROXY_TEST_URL, buildProxyConnectionPayload } from '../lib/prox
 import { buildSettingsPathRows } from '../lib/settingsPaths'
 import { buildCustomAgentProfile, createEmptyCustomAgentDraft, validateCustomAgentDraft } from '../lib/agentSettings'
 import { GetConfig, SaveConfig, ListCloudProviders, CheckAppUpdateAndNotify, TestProxyConnection } from '../lib/backend'
+
+type WebAccessInfo = { source: string; configured: boolean; loopbackOnly: boolean; tls: boolean }
+
+function WebAccessSection() {
+  const { t } = useLanguage()
+  const [info, setInfo] = useState<WebAccessInfo | null>(null)
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    backendClient.invoke<WebAccessInfo>('GetWebAccessSettings').then(setInfo).catch(() => setInfo(null))
+  }, [])
+
+  const managed = info?.source === 'env' || info?.source === 'file'
+  const sourceKey = `web.access.source.${info?.source ?? 'none'}` as TranslationKey
+
+  const save = async () => {
+    if (next !== confirm) {
+      setMessage(t('web.access.confirm'))
+      return
+    }
+    setBusy(true)
+    setMessage('')
+    try {
+      await backendClient.invoke<void>('SetWebAccessToken', [current, next])
+      setMessage(t('web.access.updated'))
+      setCurrent('')
+      setNext('')
+      setConfirm('')
+    } catch (error) {
+      setMessage(String(error instanceof Error ? error.message : error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="rounded-lg p-4 space-y-3" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-base)' }}>
+      <p className="text-sm font-medium">{t('web.access.title')}</p>
+      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+        {t('web.access.source')}: {t(sourceKey)} · {info?.loopbackOnly ? t('web.access.loopback') : info?.tls ? 'HTTPS' : t('web.access.unencrypted')}
+      </p>
+      {!managed && (
+        <div className="flex flex-wrap gap-2">
+          <input type="password" value={current} onChange={e => setCurrent(e.target.value)} placeholder={t('web.access.current')} className="input-base flex-1 min-w-[140px] font-mono" />
+          <input type="password" value={next} onChange={e => setNext(e.target.value)} placeholder={t('web.access.new')} className="input-base flex-1 min-w-[140px] font-mono" />
+          <input type="password" value={confirm} onChange={e => setConfirm(e.target.value)} placeholder={t('web.access.confirm')} className="input-base flex-1 min-w-[140px] font-mono" />
+          <button onClick={() => { void save() }} disabled={busy || !next} className="btn-primary px-3 py-1.5 rounded-lg text-sm disabled:opacity-50">
+            {busy ? t('common.saving') : t('web.access.change')}
+          </button>
+        </div>
+      )}
+      {managed && <p className="text-xs" style={{ color: 'var(--color-warning)' }}>{t('web.access.managed')}</p>}
+      {message && <p className="text-xs">{message}</p>}
+    </div>
+  )
+}
 
 type Tab = 'agents' | 'cloud' | 'general' | 'network'
 type ProxyMode = 'none' | 'system' | 'manual'
@@ -443,7 +504,7 @@ export default function SettingsPage() {
   const repoCacheDirRow = settingsPathRows.find(row => row.key === 'repoCacheDir')
 
   useEffect(() => {
-    Promise.all([GetConfig(), ListCloudProviders(), GetAppVersion(), GetLogDir(), GetAppDataDir()]).then(([c, p, v, logPath, dataPath]) => {
+    Promise.all([GetConfig(), ListCloudProviders(), shell.GetAppVersion(), shell.GetLogDir(), shell.GetAppDataDir()]).then(([c, p, v, logPath, dataPath]) => {
       setCfg(syncActiveCloudProfile(c))
       setProviders(orderCloudProviders(p ?? []))
       setAppVersion(v as string)
@@ -622,7 +683,7 @@ export default function SettingsPage() {
   }
 
   const pickDir = async (onPick: (path: string) => void, currentPath = '') => {
-    const dir = await OpenFolderDialog(currentPath)
+    const dir = await shell.OpenFolderDialog(currentPath)
     if (dir) onPick(dir)
   }
 
@@ -1278,6 +1339,7 @@ export default function SettingsPage() {
       {/* General tab */}
       {tab === 'general' && (
         <div className="space-y-4">
+          {isWeb && <WebAccessSection />}
           {/* Language */}
           <div>
             <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.language')}</p>
@@ -1365,7 +1427,7 @@ export default function SettingsPage() {
             <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.logDir')}</p>
             <div className="flex items-center gap-2">
               <button
-                onClick={async () => { await OpenLogDir() }}
+                onClick={async () => { await shell.OpenLogDir() }}
                 className="btn-secondary px-3 py-1.5 rounded-lg text-sm"
               >
                 {t('settings.openLogDir')}
@@ -1379,7 +1441,7 @@ export default function SettingsPage() {
               <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.appDataDir')}</p>
               <div className="flex items-center gap-2">
                 <button
-                  onClick={async () => { await OpenAppDataDir() }}
+                  onClick={async () => { await shell.OpenAppDataDir() }}
                   className="btn-secondary px-3 py-1.5 rounded-lg text-sm"
                 >
                   {t('settings.openAppDataDir')}

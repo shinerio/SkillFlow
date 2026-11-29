@@ -3,8 +3,9 @@ import { BrowserRouter, Navigate, Route, Routes, NavLink, useLocation } from 're
 import { AnimatePresence, motion } from 'framer-motion'
 import { Package, Cloud, Settings, Star, X, Download, FolderOpen, RefreshCw, AlertTriangle, GitMerge, MessageSquareWarning, ExternalLink, Wrench, Palette, Languages, FileText, Brain, Bot } from 'lucide-react'
 import wordmarkIcon from './assets/branding/skillflow-wordmark-icon.png'
-import { EventsOn } from '../wailsjs/runtime/runtime'
-import { DownloadAppUpdate, ApplyAppUpdate, OpenGitBackupDir, OpenURL } from '../wailsjs/go/main/App'
+import { isWeb, register, shell } from './lib/shell'
+import Login from './pages/Login'
+import ServerDirectoryPicker from './components/ServerDirectoryPicker'
 import { main } from '../wailsjs/go/models'
 import { ThemeProvider, useThemeContext } from './contexts/ThemeContext'
 import { LanguageProvider, useLanguage } from './contexts/LanguageContext'
@@ -53,6 +54,8 @@ function parseAppUpdatePayload(data: unknown): main.AppUpdateInfo {
 function AppContent() {
   const { t, lang, setLang } = useLanguage()
   const { theme, cycleTheme } = useThemeContext()
+  const [authenticated, setAuthenticated] = useState(!isWeb)
+  const [noTokenBanner, setNoTokenBanner] = useState(false)
   const [dialogState, setDialogState] = useState<UpdateDialogState>('idle')
   const [updateInfo, setUpdateInfo] = useState<main.AppUpdateInfo | null>(null)
 
@@ -61,6 +64,24 @@ function AppContent() {
   const [resolving, setResolving] = useState(false)
   const [resolveError, setResolveError] = useState('')
   const nextTheme = getNextTheme(theme)
+
+  useEffect(() => {
+    if (!isWeb) return
+    const checkSession = async () => {
+      try {
+        const response = await fetch('/api/session', { credentials: 'same-origin' })
+        const payload = await response.json()
+        setAuthenticated(Boolean(payload?.authenticated))
+        setNoTokenBanner(payload?.source === 'none' && payload?.loopbackOnly)
+      } catch {
+        setAuthenticated(false)
+      }
+    }
+    void checkSession()
+    const onUnauthorized = () => setAuthenticated(false)
+    window.addEventListener('skillflow:unauthorized', onUnauthorized)
+    return () => window.removeEventListener('skillflow:unauthorized', onUnauthorized)
+  }, [])
 
   const handleResolve = async (useLocal: boolean) => {
     setResolving(true)
@@ -78,14 +99,14 @@ function AppContent() {
   const handleOpenBackupDir = async () => {
     setResolveError('')
     try {
-      await OpenGitBackupDir()
+      await shell.OpenGitBackupDir()
     } catch (e: any) {
       setResolveError(String(e?.message ?? e ?? t('common.confirm')))
     }
   }
 
   useEffect(() => {
-    const cleanup = subscribeToEvents(EventsOn, [
+    const cleanup = subscribeToEvents(register, [
       ['app.update.available', (data: unknown) => {
         setUpdateInfo(parseAppUpdatePayload(data))
         setDialogState('available')
@@ -110,11 +131,11 @@ function AppContent() {
   const handleDownload = () => {
     if (!updateInfo?.downloadUrl) return
     setDialogState('downloading')
-    DownloadAppUpdate(updateInfo.downloadUrl)
+    void shell.DownloadAppUpdate(updateInfo.downloadUrl)
   }
 
   const handleRestart = () => {
-    ApplyAppUpdate()
+    void shell.ApplyAppUpdate()
   }
 
   const handleSkip = async () => {
@@ -127,16 +148,24 @@ function AppContent() {
   const handleOpenRelease = () => {
     const releaseURL = updateInfo?.releaseUrl || 'https://github.com/shinerio/SkillFlow/releases/latest'
     if (releaseURL) {
-      OpenURL(releaseURL)
+      void shell.OpenURL(releaseURL)
     }
     setDialogState('idle')
   }
+
+  if (isWeb && !authenticated) return <Login />
 
   return (
     <div
       className="flex h-screen flex-col relative"
       style={{ background: 'var(--app-shell)', color: 'var(--text-primary)' }}
     >
+      {isWeb && <ServerDirectoryPicker />}
+      {noTokenBanner && (
+        <div className="px-4 py-1.5 text-center text-xs" style={{ background: 'var(--bg-surface)', color: 'var(--color-warning)' }}>
+          {t('web.banner.noToken')}
+        </div>
+      )}
       {/* Git conflict dialog */}
       <AnimatedDialog open={conflictOpen} width="w-[560px]" zIndex={50}>
         <div className="flex items-center gap-2 mb-3">
@@ -281,7 +310,7 @@ function AppContent() {
             <NavItem to="/backup" icon={<Cloud size={16} />} label={t('nav.backup')} />
             <NavItem to="/settings" icon={<Settings size={16} />} label={t('nav.settings')} />
             <button
-              onClick={() => OpenURL(feedbackIssueURL)}
+              onClick={() => { void shell.OpenURL(feedbackIssueURL) }}
               className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors"
               style={{ color: 'var(--text-muted)' }}
               onMouseEnter={e => {

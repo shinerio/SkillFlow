@@ -62,21 +62,47 @@ type ServiceOptions struct {
 	BodyLimit int64
 	// ReadHeaderTimeout is applied to the http.Server. Zero keeps the Go default.
 	ReadHeaderTimeout time.Duration
+	// WebAuth enables cookie sessions and /api/session for the headless
+	// server. Nil keeps the desktop helper's token-only behaviour.
+	WebAuth *WebAuth
+	// SecurityHeaders adds browser hardening headers to every response.
+	SecurityHeaders bool
+	// UploadDir enables /api/upload and stores uploads below this directory.
+	UploadDir string
+	// UploadLimit caps /api/upload request bodies. Zero means no explicit cap.
+	UploadLimit int64
+}
+
+// WebAuth describes the headless server's browser authentication policy.
+type WebAuth struct {
+	Sessions     *SessionStore
+	Limiter      *LoginLimiter
+	VerifyToken  func(string) bool
+	Source       string // none | env | file | stored
+	LoopbackOnly bool
+	TLS          bool
+	// AuthDisabled allows loopback access without a token, as documented in
+	// the server design. The gateway still generates a token for IPC parity.
+	AuthDisabled bool
 }
 
 type Service struct {
-	statePath      string
-	token          string
-	listener       net.Listener
-	server         *http.Server
-	connCtx        context.Context
-	connCancel     context.CancelFunc
-	closeOnce      sync.Once
-	done           chan struct{}
-	eventHub       atomic.Pointer[eventbus.Hub]
-	writeEndpoint  bool
-	allowedOrigins []string
-	bodyLimit      int64
+	statePath       string
+	token           string
+	listener        net.Listener
+	server          *http.Server
+	connCtx         context.Context
+	connCancel      context.CancelFunc
+	closeOnce       sync.Once
+	done            chan struct{}
+	eventHub        atomic.Pointer[eventbus.Hub]
+	writeEndpoint   bool
+	allowedOrigins  []string
+	bodyLimit       int64
+	webAuth         *WebAuth
+	securityHeaders bool
+	uploadDir       string
+	uploadLimit     int64
 }
 
 type ServiceRequest struct {
@@ -138,27 +164,41 @@ func StartServiceWithOptions(opts ServiceOptions, handlers map[string]ServiceHan
 
 	connCtx, connCancel := context.WithCancel(context.Background())
 	svc := &Service{
-		statePath:      opts.StatePath,
-		token:          token,
-		listener:       listener,
-		done:           make(chan struct{}),
-		connCtx:        connCtx,
-		connCancel:     connCancel,
-		writeEndpoint:  opts.WriteEndpoint,
-		allowedOrigins: opts.AllowedOrigins,
-		bodyLimit:      opts.BodyLimit,
+		statePath:       opts.StatePath,
+		token:           token,
+		listener:        listener,
+		done:            make(chan struct{}),
+		connCtx:         connCtx,
+		connCancel:      connCancel,
+		writeEndpoint:   opts.WriteEndpoint,
+		allowedOrigins:  opts.AllowedOrigins,
+		bodyLimit:       opts.BodyLimit,
+		webAuth:         opts.WebAuth,
+		securityHeaders: opts.SecurityHeaders,
+		uploadDir:       opts.UploadDir,
+		uploadLimit:     opts.UploadLimit,
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/invoke", svc.handleInvoke(handlers))
 	mux.HandleFunc("/events", svc.handleEvents())
+	if opts.WebAuth != nil {
+		mux.HandleFunc("/api/session", svc.handleSession())
+	}
+	if opts.UploadDir != "" {
+		mux.HandleFunc("/api/upload", svc.handleUpload())
+	}
 	if opts.Healthz != nil {
 		mux.HandleFunc("/healthz", svc.handleHealthz(opts.Healthz))
 	}
 	if opts.StaticFS != nil {
 		mux.HandleFunc("/", svc.handleStatic(opts.StaticFS))
 	}
+	var root http.Handler = mux
+	if opts.SecurityHeaders {
+		root = withSecurityHeaders(root)
+	}
 	svc.server = &http.Server{
-		Handler:           mux,
+		Handler:           root,
 		BaseContext:       func(net.Listener) context.Context { return svc.connCtx },
 		ReadHeaderTimeout: opts.ReadHeaderTimeout,
 	}
@@ -267,6 +307,13 @@ func (s *Service) handleInvoke(handlers map[string]ServiceHandler) http.HandlerF
 			s.writeResponse(w, r, http.StatusOK, ServiceResponse{OK: false, Error: err.Error()})
 			return
 		}
+		// A password change invalidates other browser sessions but keeps the
+		// operator's current one alive.
+		if strings.TrimSpace(req.Method) == "SetWebAccessToken" && s.webAuth != nil {
+			if cookie, cookieErr := r.Cookie(SessionCookieName); cookieErr == nil {
+				s.webAuth.Sessions.InvalidateAllExcept(cookie.Value)
+			}
+		}
 
 		var payload json.RawMessage
 		if result != nil {
@@ -339,6 +386,92 @@ func (s *Service) handleEvents() http.HandlerFunc {
 	}
 }
 
+// handleSession implements the browser login endpoint. The desktop daemon
+// never registers this route.
+func (s *Service) handleSession() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		s.writeCORSHeaders(w, r)
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		auth := s.webAuth
+		fail := func(status int, message string) {
+			s.writeResponse(w, r, status, ServiceResponse{OK: false, Error: message})
+		}
+		switch r.Method {
+		case http.MethodPost:
+			if auth.AuthDisabled {
+				s.writeResponse(w, r, http.StatusOK, ServiceResponse{OK: true})
+				return
+			}
+			if !auth.Limiter.Allow(clientIP(r)) {
+				fail(http.StatusTooManyRequests, "too many login attempts")
+				return
+			}
+			var req struct {
+				Token string `json:"token"`
+			}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
+				fail(http.StatusBadRequest, err.Error())
+				return
+			}
+			token := strings.TrimSpace(req.Token)
+			valid := token != "" && ((auth.VerifyToken != nil && auth.VerifyToken(token)) || token == s.token)
+			if !valid {
+				fail(http.StatusUnauthorized, "invalid access token")
+				return
+			}
+			auth.Limiter.Reset(clientIP(r))
+			sessionID, err := auth.Sessions.Create()
+			if err != nil {
+				fail(http.StatusInternalServerError, "session creation failed")
+				return
+			}
+			http.SetCookie(w, &http.Cookie{
+				Name:     SessionCookieName,
+				Value:    sessionID,
+				Path:     "/",
+				HttpOnly: true,
+				SameSite: http.SameSiteStrictMode,
+				Secure:   auth.TLS || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https"),
+				MaxAge:   int(sessionTTL.Seconds()),
+			})
+			s.writeResponse(w, r, http.StatusOK, ServiceResponse{OK: true})
+		case http.MethodGet:
+			authenticated := auth.AuthDisabled
+			if cookie, err := r.Cookie(SessionCookieName); err == nil {
+				authenticated = authenticated || auth.Sessions.Valid(cookie.Value)
+			}
+			result, _ := json.Marshal(map[string]any{
+				"authenticated": authenticated, "source": auth.Source,
+				"loopbackOnly": auth.LoopbackOnly, "tls": auth.TLS,
+			})
+			s.writeResponse(w, r, http.StatusOK, ServiceResponse{OK: true, Result: result})
+		case http.MethodDelete:
+			if cookie, err := r.Cookie(SessionCookieName); err == nil {
+				auth.Sessions.Delete(cookie.Value)
+			}
+			http.SetCookie(w, &http.Cookie{Name: SessionCookieName, Value: "", Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+			s.writeResponse(w, r, http.StatusOK, ServiceResponse{OK: true})
+		default:
+			w.Header().Set("Allow", "GET, POST, DELETE, OPTIONS")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		}
+	}
+}
+
+func withSecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
+}
+
 func (s *Service) handleHealthz(payload func() map[string]any) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -379,8 +512,21 @@ func (s *Service) handleStatic(fsys fs.FS) http.HandlerFunc {
 	}
 }
 
-// authorize accepts the shared secret through the X-SkillFlow-Token header.
+// authorize accepts either a browser session cookie, the shared token header
+// used by the desktop helper, or a token matching the stored web hash.
 func (s *Service) authorize(r *http.Request) bool {
+	if s.webAuth != nil {
+		if s.webAuth.AuthDisabled {
+			return true
+		}
+		if cookie, err := r.Cookie(SessionCookieName); err == nil && s.webAuth.Sessions.Valid(cookie.Value) {
+			return true
+		}
+		token := strings.TrimSpace(r.Header.Get("X-SkillFlow-Token"))
+		if token != "" && s.webAuth.VerifyToken != nil && s.webAuth.VerifyToken(token) {
+			return true
+		}
+	}
 	return strings.TrimSpace(r.Header.Get("X-SkillFlow-Token")) == strings.TrimSpace(s.token)
 }
 

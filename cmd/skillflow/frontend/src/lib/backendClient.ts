@@ -24,13 +24,18 @@ type CreateBackendClientOptions = {
 function normalizeClientConfig(input: BackendClientConfig): BackendClientConfig {
   const baseUrl = typeof input?.baseUrl === 'string' ? input.baseUrl.trim().replace(/\/+$/, '') : ''
   const token = typeof input?.token === 'string' ? input.token.trim() : ''
-  if (!baseUrl || !token) {
+  if (!baseUrl) {
     throw new BackendClientError('backend client config unavailable')
   }
   return { baseUrl, token }
 }
 
 function defaultGetConfig(): Promise<BackendClientConfig> {
+  // Browsers authenticate with an HttpOnly session cookie; no token is
+  // exposed to JavaScript in web mode.
+  if (!(window as any).go?.main?.App) {
+    return Promise.resolve({ baseUrl: window.location.origin, token: '' })
+  }
   return (window as any).go.main.App.GetBackendClientConfig()
 }
 
@@ -50,9 +55,10 @@ export function createBackendClient(options: CreateBackendClientOptions = {}) {
     const config = await loadConfig()
     const response = await fetchImpl(`${config.baseUrl}/invoke`, {
       method: 'POST',
+      credentials: 'same-origin',
       headers: {
         'Content-Type': 'application/json',
-        'X-SkillFlow-Token': config.token,
+        ...(config.token ? { 'X-SkillFlow-Token': config.token } : {}),
       },
       body: JSON.stringify({
         method,
@@ -70,6 +76,9 @@ export function createBackendClient(options: CreateBackendClientOptions = {}) {
       }
     }
 
+    if (response.status === 401 && !config.token) {
+      window.dispatchEvent(new Event('skillflow:unauthorized'))
+    }
     if (!response.ok) {
       throw new BackendClientError(payload?.error?.trim() || `backend status ${response.status}`, response.status)
     }

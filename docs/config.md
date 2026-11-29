@@ -498,3 +498,12 @@ Local-only memory configuration. Excluded from cloud backup and git sync.
 - `moduleStates` is local-only UI/distribution state. When a module has no stored entry yet, SkillFlow treats it as enabled by default for backward compatibility.
 - Disabling a module removes it from auto-sync pushes and from the default full-agent push set, but manual batch push can still select it explicitly.
 - A partial batch push stores the pushed snapshot hash, so the same agent can still show `pendingPush` when the current local library contains more modules than the last pushed selection.
+
+
+### `web.accessTokenHash` (headless server only)
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `web.accessTokenHash` | string | PBKDF2-HMAC-SHA256 hash of the web access token: `pbkdf2-sha256$<iterations>$<salt-b64>$<derived-key-b64>`. Written when the token is changed in Settings; the raw token is never persisted. |
+
+The headless server resolves its access token in this order: `SKILLFLOW_WEB_TOKEN` → `--token-file` → `web.accessTokenHash` → none. When an environment variable or token file is present, the in-page token form is disabled. A non-loopback listener refuses to start without any token. `SKILLFLOW_WEB_LISTEN` changes the listen address, `SKILLFLOW_WEB_TLS=1` marks cookies as Secure, and `SKILLFLOW_DATA_DIR` overrides the data directory.

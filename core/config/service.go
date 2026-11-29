@@ -55,12 +55,19 @@ type localConfig struct {
 	CloudCredentials           map[string]string            `json:"cloudCredentials,omitempty"`
 	Proxy                      ProxyConfig                  `json:"proxy"`
 	Window                     *WindowState                 `json:"window,omitempty"`
+	Web                        *WebLocalSettings            `json:"web,omitempty"`
+}
+
+// WebLocalSettings holds headless-server-only settings. It lives in
+// config_local.json so it is never synced or exposed through GetConfig.
+type WebLocalSettings struct {
+	AccessTokenHash string `json:"accessTokenHash,omitempty"`
 }
 
 type localAgentSkillManagement struct {
-	Groups      []string                          `json:"groups,omitempty"`
-	Assignments []AgentSkillGroupAssignment       `json:"assignments,omitempty"`
-	AgentStates []localAgentSkillManagementState  `json:"agentStates,omitempty"`
+	Groups      []string                         `json:"groups,omitempty"`
+	Assignments []AgentSkillGroupAssignment      `json:"assignments,omitempty"`
+	AgentStates []localAgentSkillManagementState `json:"agentStates,omitempty"`
 }
 
 type localAgentSkillManagementState struct {
@@ -174,6 +181,9 @@ func (s *Service) Save(cfg AppConfig) error {
 	}
 	nextLocal := s.splitLocal(cfg)
 	nextLocal.Window = local.Window
+	// The web namespace is shell-owned and must survive a frontend-driven
+	// SaveConfig round-trip; otherwise saving settings would clear the token.
+	nextLocal.Web = local.Web
 	return s.saveLocal(nextLocal)
 }
 

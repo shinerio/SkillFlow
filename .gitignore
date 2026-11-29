@@ -12,6 +12,7 @@
 
 # Current Wails app outputs
 /cmd/skillflow/build/bin/
+/build/release/
 /cmd/skillflow/.build-cache/
 /cmd/skillflow/frontend/dist/
 /cmd/skillflow/frontend/.cache/

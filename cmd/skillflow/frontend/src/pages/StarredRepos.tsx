@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { OpenURL } from '../../wailsjs/go/main/App'
+import { shell } from '../lib/shell'
 import {
   ListStarredRepos, AddStarredRepo, AddStarredRepoWithCredentials, RemoveStarredRepo,
   UpdateStarredRepo, UpdateAllStarredRepos,
@@ -9,7 +9,7 @@ import {
   ImportStarSkills, ListCategories,
   GetEnabledAgents, PushStarSkillsToAgents, PushStarSkillsToAgentsForce, CheckMissingAgentPushDirs,
 } from '../lib/backend'
-import { EventsOn } from '../../wailsjs/runtime/runtime'
+import { register } from '../lib/shell'
 import {
   Star, RefreshCw, Plus, Trash2, LayoutGrid, Folder,
   ChevronLeft, CheckSquare, Download, AlertCircle, X, ExternalLink, ArrowUpToLine, Lock, KeyRound, FolderPlus, CheckCircle,
@@ -92,8 +92,8 @@ export default function StarredRepos() {
       if (c && c.length > 0) setImportCategory(c[0])
     })
     GetEnabledAgents().then(a => setAgents(a ?? []))
-    const off1 = EventsOn('star.sync.progress', () => loadRepos())
-    const off2 = EventsOn('star.sync.done', () => { loadRepos(); loadAllSkills(); setSyncing(false) })
+    const off1 = register('star.sync.progress', () => loadRepos())
+    const off2 = register('star.sync.done', () => { loadRepos(); loadAllSkills(); setSyncing(false) })
     return () => { off1?.(); off2?.() }
   }, [])
 
@@ -796,7 +796,7 @@ function RepoGrid({ repos, loading, repoSkillCounts, updatingRepoURLs, onEnter, 
             </div>
             <div className="flex gap-1 shrink-0" onClick={e => e.stopPropagation()}>
               <button
-                onClick={() => OpenURL(r.source ? `https://${r.source}` : r.url)}
+                onClick={() => { void shell.OpenURL(r.source ? `https://${r.source}` : r.url) }}
                 className="p-1 rounded transition-colors"
                 style={{ color: 'var(--text-muted)' }}
                 onMouseEnter={e => { e.currentTarget.style.color = 'var(--accent-primary)' }}
