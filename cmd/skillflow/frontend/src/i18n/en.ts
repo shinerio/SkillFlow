@@ -427,7 +427,7 @@ export const en = {
   'settings.cloudFieldServiceUrl': 'Service URL',
   'settings.cloudFieldBucketUrl': 'Bucket URL',
   'settings.cloudFieldRepoUrl': 'Repository URL',
-  'settings.cloudFieldBranch': 'Branch (defaults to main if empty)',
+  'settings.cloudFieldBranch': 'Branch (auto-detects remote default if empty, otherwise main)',
   'settings.cloudFieldUsernameOptional': 'Username (optional for HTTPS auth)',
   'settings.cloudFieldTokenOptional': 'Access Token (optional for HTTPS auth)',
   'settings.theme': 'Appearance Theme',

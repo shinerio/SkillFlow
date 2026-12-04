@@ -409,7 +409,7 @@ When the **git** provider is selected:
 - **Remote binding self-heal** — if `origin` is missing or changed, SkillFlow auto-adds/updates it before pull/push.
 - **Startup pull** — on every app launch, SkillFlow runs `git pull` on the Git backup root directory to fetch the latest remote changes.
 - **Staggered startup background work** — the startup pull is still automatic, but it no longer starts in the same burst as every other startup check; SkillFlow spreads those jobs out after the UI becomes interactive.
-- **Missing branch tolerance** — if the configured remote branch does not exist yet (first-time setup), startup pull is skipped without failing the backup page.
+- **Default branch detection & missing branch handling** — when the Branch field is left empty, SkillFlow detects the remote repository's default branch (`HEAD`, falling back to `main` for empty repositories). If the remote repository is completely empty (first-time setup), pull is skipped without failing; if the remote has other branches while the configured branch does not exist, pull returns an error listing the available remote branches and surfaces the error details on the Backup page (on both desktop and Web).
 - **Auto-push after mutations** — same post-mutation trigger as object storage; runs `git add -A && git commit && git push`.
 - **Excluded-path cleanup** — on every Git backup push, local-only excluded directories such as `cache/` and `runtime/` are removed from the Git index if an older version ever tracked them.
 - **Periodic auto-sync** — controlled by the "Auto-sync interval" setting (in minutes, 0 = disabled). A background timer fires `autoBackup()` on the configured interval.
@@ -417,7 +417,7 @@ When the **git** provider is selected:
 - **Conflict resolution dialog** — if `git pull` or `git push` detects a conflict or diverged history, a modal appears:
   - The dialog includes a conflict file list when available.
   - **"Keep Local"** — aborts the merge, force-pushes local state to remote. Calls `ResolveGitConflict(true)`.
-  - **"Keep Remote"** — aborts the merge, resets local to `origin/<branch>`. Calls `ResolveGitConflict(false)`.
+  - **"Keep Remote"** — aborts the merge, fetches the configured/detected remote branch, switches and resets local state to `origin/<branch>`, reloads disk state, and runs post-restore compensation (auto-pushing restored skills and cloning newly restored starred repos). Calls `ResolveGitConflict(false)`.
   - **"Resolve Manually"** — opens the Git backup root in the system file manager so the user can inspect and fix conflicted files directly.
   - The keep-local and keep-remote actions both reload app state from disk (skills/meta/config) and emit `git.sync.completed` on success.
 - **State refresh after pull** — after successful startup pull or manual pull, app state is immediately reloaded from disk so changed `meta/` and config files take effect.
@@ -1012,4 +1012,4 @@ Browse, search, and distribute reusable agent persona definitions (subagents) ac
 
 ---
 
-*Last updated: 2026-11-29*
+*Last updated: 2026-12-04*

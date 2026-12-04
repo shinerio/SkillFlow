@@ -58,6 +58,7 @@ export default function Backup() {
   const { t, lang } = useLanguage()
   const [files, setFiles] = useState<BackupChange[]>([])
   const [resultStatus, setResultStatus] = useState<'idle' | 'done' | 'error'>('idle')
+  const [errorMessage, setErrorMessage] = useState('')
   const [pushing, setPushing] = useState(false)
   const [pulling, setPulling] = useState(false)
   const [currentFile, setCurrentFile] = useState('')
@@ -104,19 +105,31 @@ export default function Backup() {
       ['backup.completed', (data: string) => {
         const payload = parseCompletedPayload(data)
         setResultStatus('done')
+        setErrorMessage('')
         setFiles(payload.files)
         setLastCompletedAt(payload.completedAt)
         setCurrentFile('')
       }],
-      ['backup.failed', () => setResultStatus('error')],
+      ['backup.failed', (data?: string) => {
+        setResultStatus('error')
+        if (typeof data === 'string' && data.trim()) {
+          setErrorMessage(data.trim())
+        }
+      }],
       ['git.sync.completed', (data: string) => {
         const payload = parseCompletedPayload(data)
         setResultStatus('done')
+        setErrorMessage('')
         setFiles(payload.files)
         setLastCompletedAt(payload.completedAt)
         setCurrentFile('')
       }],
-      ['git.sync.failed', () => setResultStatus('error')],
+      ['git.sync.failed', (data?: string) => {
+        setResultStatus('error')
+        if (typeof data === 'string' && data.trim()) {
+          setErrorMessage(data.trim())
+        }
+      }],
     ])
 
     return () => {
@@ -155,11 +168,14 @@ export default function Backup() {
           onClick={async () => {
             setPushing(true)
             setResultStatus('idle')
+            setErrorMessage('')
             setCurrentFile('')
             try {
               await BackupNow()
-            } catch {
+            } catch (err: any) {
               setResultStatus('error')
+              const msg = typeof err === 'string' ? err : (err?.message ?? '')
+              if (msg) setErrorMessage(msg)
             } finally {
               setPushing(false)
             }
@@ -174,12 +190,15 @@ export default function Backup() {
           onClick={async () => {
             setPulling(true)
             setResultStatus('idle')
+            setErrorMessage('')
             try {
               await RestoreFromCloud()
               await loadLastChanges()
               setResultStatus('done')
-            } catch {
+            } catch (err: any) {
               setResultStatus('error')
+              const msg = typeof err === 'string' ? err : (err?.message ?? '')
+              if (msg) setErrorMessage(msg)
             } finally {
               setPulling(false)
             }
@@ -207,9 +226,12 @@ export default function Backup() {
         </p>
       )}
       {resultStatus === 'error' && (
-        <p className="mb-4 text-sm" style={{ color: 'var(--color-error)' }}>
-          {isGit ? t('backup.gitFailed') : t('backup.failed')}
-        </p>
+        <div className="mb-4 text-sm" style={{ color: 'var(--color-error)' }}>
+          <p>{isGit ? t('backup.gitFailed') : t('backup.failed')}</p>
+          {errorMessage && (
+            <p className="mt-1 text-xs break-all opacity-90">{errorMessage}</p>
+          )}
+        </div>
       )}
 
       {lastCompletedAt && (

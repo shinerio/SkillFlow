@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	backupdomain "github.com/shinerio/skillflow/core/backup/domain"
 	"github.com/shinerio/skillflow/core/config"
 	"github.com/shinerio/skillflow/core/platform/appdata"
 	platformgit "github.com/shinerio/skillflow/core/platform/git"
@@ -96,6 +97,89 @@ func TestHandleRestoredCloudStateClonesNewlyRestoredStarredRepos(t *testing.T) {
 	require.Len(t, repos, 1)
 	assert.Empty(t, repos[0].SyncError)
 	assert.False(t, repos[0].LastSync.IsZero())
+}
+
+func TestResolveGitConflictUseRemoteRunsRestoreCompensationAndHonorsConfiguredBranch(t *testing.T) {
+	if err := platformgit.CheckGitInstalled(); err != nil {
+		t.Skip("git not installed")
+	}
+
+	registerProviders()
+	prevCloneOrUpdateRepo := cloneOrUpdateRepo
+	cloneOrUpdateRepo = func(ctx context.Context, gotRepoURL, dir, proxyURL string) error {
+		return nil
+	}
+	t.Cleanup(func() {
+		cloneOrUpdateRepo = prevCloneOrUpdateRepo
+	})
+
+	app, pushDir, _, _ := newRestoreTestApp(t, []string{"codex"})
+	dataDir := app.dataDir()
+
+	// Create a bare remote repo with the real backup on "master" (including a skill).
+	remoteDir := filepath.Join(t.TempDir(), "remote.git")
+	runGit(t, "", "init", "--bare", remoteDir)
+
+	seedDir := t.TempDir()
+	seedStorage := skillcatalogapp.NewService(skillrepo.NewFilesystemStorage(appdata.SkillsDir(seedDir)))
+	srcSkill := writeTestSkillDir(t, t.TempDir(), "remote-skill", "# Remote Skill\nFrom master\n")
+	_, err := seedStorage.Import(srcSkill, defaultCategoryName, skilldomain.SourceManual, "", "")
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(seedDir, "star_repos.json"), []byte("[]\n"), 0644))
+	seedCfgSvc := config.NewService(seedDir)
+	seedCfg := config.DefaultConfig(seedDir)
+	seedCfg.Cloud.Enabled = true
+	seedCfg.Cloud.Provider = backupdomain.GitProviderName
+	seedCfg.Cloud.Credentials = map[string]string{
+		"repo_url": remoteDir,
+		"branch":   "master",
+	}
+	require.NoError(t, seedCfgSvc.Save(seedCfg))
+
+	runGit(t, seedDir, "init")
+	runGit(t, seedDir, "config", "user.email", "test@test.com")
+	runGit(t, seedDir, "config", "user.name", "Test")
+	runGit(t, seedDir, "checkout", "-b", "master")
+	runGit(t, seedDir, "add", "skills", "meta", "config.json", "star_repos.json")
+	runGit(t, seedDir, "commit", "-m", "seed master")
+	runGit(t, seedDir, "remote", "add", "origin", remoteDir)
+	runGit(t, seedDir, "push", "-u", "origin", "master")
+	runGit(t, "", "--git-dir", remoteDir, "symbolic-ref", "HEAD", "refs/heads/master")
+
+	// Simulate local repo initially on "main" with conflicting config.json, then configured to pull "master".
+	cfg, err := app.config.Load()
+	require.NoError(t, err)
+	cfg.Cloud.Enabled = true
+	cfg.Cloud.Provider = backupdomain.GitProviderName
+	cfg.Cloud.Credentials = map[string]string{
+		"repo_url": remoteDir,
+		"branch":   "master",
+	}
+	require.NoError(t, app.config.Save(cfg))
+
+	runGit(t, dataDir, "init")
+	runGit(t, dataDir, "config", "user.email", "test@test.com")
+	runGit(t, dataDir, "config", "user.name", "Test")
+	runGit(t, dataDir, "checkout", "-b", "main")
+	runGit(t, dataDir, "remote", "add", "origin", remoteDir)
+	runGit(t, dataDir, "add", "config.json", "star_repos.json")
+	runGit(t, dataDir, "commit", "-m", "local main")
+	runGit(t, dataDir, "push", "-u", "origin", "main")
+
+	err = app.RestoreFromCloud()
+	require.Error(t, err)
+	assert.True(t, app.GetGitConflictPending())
+
+	require.NoError(t, app.ResolveGitConflict(false))
+	assert.False(t, app.GetGitConflictPending())
+
+	skills, err := app.storage.ListAll()
+	require.NoError(t, err)
+	require.Len(t, skills, 1)
+	assert.Equal(t, "remote-skill", skills[0].Name)
+
+	pushedPath := filepath.Join(pushDir, "remote-skill", "skill.md")
+	assertFileContentEquals(t, pushedPath, "# Remote Skill\nFrom master\n")
 }
 
 func newRestoreTestApp(t *testing.T, autoPushAgents []string) (*App, string, string, string) {

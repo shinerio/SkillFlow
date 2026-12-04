@@ -517,6 +517,10 @@ func (a *App) ResolveGitConflict(useLocal bool) error {
 		a.logErrorf("git conflict resolution failed: strategy=%s load config failed: %v", action, err)
 		return err
 	}
+	var beforeRestore cloudRestoreState
+	if !useLocal {
+		beforeRestore = a.captureCloudRestoreState()
+	}
 	backupDir := a.newBackupService().BackupRootDir(a.backupProfile(cfg))
 	a.logInfof("git conflict resolution started: strategy=%s, backupDir=%s", action, backupDir)
 	result, err := a.newBackupService().ResolveGitConflict(a.backupProfile(cfg), useLocal)
@@ -528,7 +532,14 @@ func (a *App) ResolveGitConflict(useLocal bool) error {
 	a.gitConflictPending = false
 	a.gitConflictMu.Unlock()
 	a.recordBackupResult(result.Files, result.Snapshot)
-	a.reloadStateFromDisk()
+	if !useLocal {
+		if err := a.handleRestoredCloudState(beforeRestore, "git.conflict.use_remote"); err != nil {
+			a.logErrorf("git conflict resolution failed: strategy=%s, backupDir=%s, restore compensation failed: %v", action, backupDir, err)
+			return err
+		}
+	} else {
+		a.reloadStateFromDisk()
+	}
 	a.hub.Publish(eventbus.Event{Type: eventbus.EventGitSyncCompleted, Payload: eventbus.BackupCompletedPayload{Files: result.Files, CompletedAt: a.GetLastBackupCompletedAt()}})
 	a.logInfof("git conflict resolution completed: strategy=%s, backupDir=%s", action, backupDir)
 	return nil
