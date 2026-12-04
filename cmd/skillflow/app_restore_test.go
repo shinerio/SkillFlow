@@ -114,7 +114,6 @@ func TestResolveGitConflictUseRemoteRunsRestoreCompensationAndHonorsConfiguredBr
 	})
 
 	app, pushDir, _, _ := newRestoreTestApp(t, []string{"codex"})
-	app.ctx = context.Background()
 	dataDir := app.dataDir()
 
 	// Create a bare remote repo with the real backup on "master" (including a skill).
