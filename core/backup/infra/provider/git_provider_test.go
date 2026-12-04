@@ -2,11 +2,14 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	backupdomain "github.com/shinerio/skillflow/core/backup/domain"
 )
 
 func newGitTestCommand(args ...string) *exec.Cmd {
@@ -276,5 +279,239 @@ func TestGitProviderResolveConflictUseRemoteWithoutInit(t *testing.T) {
 	p := NewGitProvider()
 	if err := p.ResolveConflictUseRemote(localDir); err != nil {
 		t.Fatalf("ResolveConflictUseRemote() failed: %v", err)
+	}
+}
+
+func seedBareRepoBranch(t *testing.T, remoteDir, branch string, files map[string]string, setHead bool) {
+	t.Helper()
+	seedDir := t.TempDir()
+	runGit(t, seedDir, "init")
+	runGit(t, seedDir, "config", "user.email", "skillflow@test")
+	runGit(t, seedDir, "config", "user.name", "SkillFlow Test")
+	runGit(t, seedDir, "checkout", "-b", branch)
+	writeRepoFiles(t, seedDir, files)
+	runGit(t, seedDir, "add", "-A")
+	runGit(t, seedDir, "commit", "-m", "seed "+branch)
+	runGit(t, seedDir, "remote", "add", "origin", remoteDir)
+	runGit(t, seedDir, "push", "-u", "origin", branch)
+	if setHead {
+		runGit(t, "", "--git-dir", remoteDir, "symbolic-ref", "HEAD", "refs/heads/"+branch)
+	}
+}
+
+func TestGitProviderRestoreAutoDetectsRemoteDefaultMasterBranch(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+
+	base := t.TempDir()
+	remoteDir := filepath.Join(base, "remote.git")
+	runGit(t, "", "init", "--bare", remoteDir)
+	seedBareRepoBranch(t, remoteDir, "master", map[string]string{
+		"skills/demo/skill.md": "# Restored from master\n",
+	}, true)
+
+	localDir := filepath.Join(base, "local")
+	p := NewGitProvider()
+	if err := p.Init(map[string]string{
+		"repo_url": remoteDir,
+	}); err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+	if err := p.Restore(context.Background(), "", "", localDir); err != nil {
+		t.Fatalf("Restore failed: %v", err)
+	}
+
+	content, err := os.ReadFile(filepath.Join(localDir, "skills", "demo", "skill.md"))
+	if err != nil {
+		t.Fatalf("expected restored skill file: %v", err)
+	}
+	if string(content) != "# Restored from master\n" {
+		t.Fatalf("unexpected skill content: %q", string(content))
+	}
+}
+
+func TestGitProviderRestoreErrorsWhenConfiguredBranchMissingOnNonEmptyRemote(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+
+	base := t.TempDir()
+	remoteDir := filepath.Join(base, "remote.git")
+	runGit(t, "", "init", "--bare", remoteDir)
+	seedBareRepoBranch(t, remoteDir, "master", map[string]string{
+		"skills/demo/skill.md": "# Master data\n",
+	}, true)
+
+	localDir := filepath.Join(base, "local")
+	p := NewGitProvider()
+	if err := p.Init(map[string]string{
+		"repo_url": remoteDir,
+		"branch":   "main",
+	}); err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+
+	err := p.Restore(context.Background(), "", "", localDir)
+	if err == nil {
+		t.Fatal("expected error when configured branch is missing on non-empty remote")
+	}
+	if !strings.Contains(err.Error(), "main") || !strings.Contains(err.Error(), "master") {
+		t.Fatalf("expected error to mention configured and available branches, got: %v", err)
+	}
+}
+
+func TestGitProviderResolveConflictUseRemoteHonorsConfiguredBranchOverLocalBranch(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+
+	base := t.TempDir()
+	remoteDir := filepath.Join(base, "remote.git")
+	runGit(t, "", "init", "--bare", remoteDir)
+	seedBareRepoBranch(t, remoteDir, "master", map[string]string{
+		"config.json":          "{\n  \"source\": \"master\"\n}\n",
+		"skills/demo/skill.md": "# Real master skill\n",
+	}, true)
+	seedBareRepoBranch(t, remoteDir, "main", map[string]string{
+		"config.json": "{\n  \"source\": \"main\"\n}\n",
+	}, false)
+
+	localDir := filepath.Join(base, "local")
+	runGit(t, "", "clone", "-b", "main", remoteDir, localDir)
+	runGit(t, localDir, "config", "user.email", "skillflow@test")
+	runGit(t, localDir, "config", "user.name", "SkillFlow Test")
+	writeRepoFiles(t, localDir, map[string]string{
+		"config_local.json": "{\"localOnly\":true}\n",
+	})
+
+	p := NewGitProvider()
+	if err := p.Init(map[string]string{
+		"repo_url": remoteDir,
+		"branch":   "master",
+	}); err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+
+	err := p.Restore(context.Background(), "", "", localDir)
+	var conflictErr *backupdomain.GitConflictError
+	if !errors.As(err, &conflictErr) {
+		t.Fatalf("expected GitConflictError when pulling unrelated master into main, got: %v", err)
+	}
+
+	if err := p.ResolveConflictUseRemote(localDir); err != nil {
+		t.Fatalf("ResolveConflictUseRemote failed: %v", err)
+	}
+
+	cfgBytes, err := os.ReadFile(filepath.Join(localDir, "config.json"))
+	if err != nil {
+		t.Fatalf("read config.json: %v", err)
+	}
+	if !strings.Contains(string(cfgBytes), `"source": "master"`) {
+		t.Fatalf("expected config.json from master, got: %s", string(cfgBytes))
+	}
+	skillBytes, err := os.ReadFile(filepath.Join(localDir, "skills", "demo", "skill.md"))
+	if err != nil {
+		t.Fatalf("expected master skill file after ResolveConflictUseRemote: %v", err)
+	}
+	if string(skillBytes) != "# Real master skill\n" {
+		t.Fatalf("unexpected skill content: %q", string(skillBytes))
+	}
+	currentBranch := strings.TrimSpace(runGit(t, localDir, "branch", "--show-current"))
+	if currentBranch != "master" {
+		t.Fatalf("expected local branch to be aligned to master, got %q", currentBranch)
+	}
+	if _, err := os.Stat(filepath.Join(localDir, "config_local.json")); err != nil {
+		t.Fatalf("expected ignored local-only file to be preserved: %v", err)
+	}
+}
+
+func TestGitProviderSyncAutoDetectsRemoteDefaultMasterBranch(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+
+	base := t.TempDir()
+	remoteDir := filepath.Join(base, "remote.git")
+	runGit(t, "", "init", "--bare", remoteDir)
+	seedBareRepoBranch(t, remoteDir, "master", map[string]string{
+		"config.json": "{\"v\":1}\n",
+	}, true)
+
+	localDir := filepath.Join(base, "local")
+	runGit(t, "", "clone", remoteDir, localDir)
+	writeRepoFiles(t, localDir, map[string]string{
+		"config.json": "{\"v\":2}\n",
+	})
+
+	p := NewGitProvider()
+	if err := p.Init(map[string]string{
+		"repo_url": remoteDir,
+	}); err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+	if err := p.Sync(context.Background(), localDir, "", "", func(string) {}); err != nil {
+		t.Fatalf("Sync failed: %v", err)
+	}
+
+	heads := runGit(t, "", "--git-dir", remoteDir, "for-each-ref", "--format=%(refname:short)", "refs/heads/")
+	if strings.TrimSpace(heads) != "master" {
+		t.Fatalf("expected only master branch on remote, got: %q", strings.TrimSpace(heads))
+	}
+	masterCfg := runGit(t, "", "--git-dir", remoteDir, "show", "master:config.json")
+	if !strings.Contains(masterCfg, `"v":2`) {
+		t.Fatalf("expected updated config on master, got: %s", masterCfg)
+	}
+}
+
+func TestGitProviderResolveConflictUseLocalHonorsConfiguredBranchAndExcludesLocalFiles(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+
+	base := t.TempDir()
+	remoteDir := filepath.Join(base, "remote.git")
+	runGit(t, "", "init", "--bare", remoteDir)
+	seedBareRepoBranch(t, remoteDir, "master", map[string]string{
+		"config.json": "{\"source\":\"remote-master\"}\n",
+	}, true)
+	seedBareRepoBranch(t, remoteDir, "main", map[string]string{
+		"config.json": "{\"source\":\"local-main\"}\n",
+	}, false)
+
+	localDir := filepath.Join(base, "local")
+	runGit(t, "", "clone", "-b", "main", remoteDir, localDir)
+	runGit(t, localDir, "config", "user.email", "skillflow@test")
+	runGit(t, localDir, "config", "user.name", "SkillFlow Test")
+	writeRepoFiles(t, localDir, map[string]string{
+		"config_local.json": "{\"secret\":\"do-not-push\"}\n",
+		"cache/tmp.txt":     "temp",
+	})
+
+	p := NewGitProvider()
+	if err := p.Init(map[string]string{
+		"repo_url": remoteDir,
+		"branch":   "master",
+	}); err != nil {
+		t.Fatalf("Init failed: %v", err)
+	}
+
+	err := p.Restore(context.Background(), "", "", localDir)
+	var conflictErr *backupdomain.GitConflictError
+	if !errors.As(err, &conflictErr) {
+		t.Fatalf("expected GitConflictError, got: %v", err)
+	}
+
+	if err := p.ResolveConflictUseLocal(localDir); err != nil {
+		t.Fatalf("ResolveConflictUseLocal failed: %v", err)
+	}
+
+	masterCfg := runGit(t, "", "--git-dir", remoteDir, "show", "master:config.json")
+	if !strings.Contains(masterCfg, `"source":"local-main"`) {
+		t.Fatalf("expected local content force-pushed to master, got: %s", masterCfg)
+	}
+	masterFiles := runGit(t, "", "--git-dir", remoteDir, "ls-tree", "-r", "--name-only", "master")
+	if strings.Contains(masterFiles, "config_local.json") || strings.Contains(masterFiles, "cache/") {
+		t.Fatalf("excluded files should not be pushed to master: %s", masterFiles)
 	}
 }

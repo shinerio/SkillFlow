@@ -14,11 +14,12 @@ import (
 )
 
 type GitProvider struct {
-	repoURL  string
-	branch   string
-	username string
-	token    string
-	localDir string
+	repoURL        string
+	branch         string
+	branchExplicit bool
+	username       string
+	token          string
+	localDir       string
 }
 
 func NewGitProvider() *GitProvider { return &GitProvider{} }
@@ -32,7 +33,7 @@ func (p *GitProvider) Name() string { return backupdomain.GitProviderName }
 func (p *GitProvider) RequiredCredentials() []backupdomain.CredentialField {
 	return []backupdomain.CredentialField{
 		{Key: "repo_url", Label: "Git 仓库地址", Placeholder: "https://github.com/user/my-backup.git"},
-		{Key: "branch", Label: "分支（留空默认 main）", Placeholder: "main"},
+		{Key: "branch", Label: "分支（留空自动检测远端默认分支，否则 main）", Placeholder: "main"},
 		{Key: "username", Label: "用户名（HTTPS 认证，可选）", Placeholder: "your-username"},
 		{Key: "token", Label: "访问令牌（HTTPS 认证，可选）", Placeholder: "ghp_xxxx", Secret: true},
 	}
@@ -44,9 +45,7 @@ func (p *GitProvider) Init(credentials map[string]string) error {
 		return fmt.Errorf("git 仓库地址不能为空")
 	}
 	p.branch = strings.TrimSpace(credentials["branch"])
-	if p.branch == "" {
-		p.branch = "main"
-	}
+	p.branchExplicit = p.branch != ""
 	p.username = strings.TrimSpace(credentials["username"])
 	p.token = strings.TrimSpace(credentials["token"])
 	return nil
@@ -104,18 +103,116 @@ func (p *GitProvider) ensureExistingRepo(localDir string) error {
 	return nil
 }
 
-func (p *GitProvider) resolveRepoBranch(localDir string) (string, error) {
-	if out, err := p.run(localDir, "branch", "--show-current"); err == nil {
-		branch := strings.TrimSpace(out)
+func parseSymrefDefaultBranch(out string) string {
+	for _, line := range strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "ref:") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) >= 3 && fields[2] == "HEAD" && strings.HasPrefix(fields[1], "refs/heads/") {
+			branch := strings.TrimPrefix(fields[1], "refs/heads/")
+			if branch != "" {
+				return branch
+			}
+		}
+	}
+	return ""
+}
+
+func parseRemoteBranches(out string) []string {
+	branches := make([]string, 0)
+	for _, line := range strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) < 2 || !strings.HasPrefix(fields[1], "refs/heads/") {
+			continue
+		}
+		branch := strings.TrimPrefix(fields[1], "refs/heads/")
 		if branch != "" {
-			return branch, nil
+			branches = append(branches, branch)
+		}
+	}
+	sort.Strings(branches)
+	return uniqueStrings(branches)
+}
+
+func containsString(items []string, target string) bool {
+	for _, item := range items {
+		if item == target {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *GitProvider) listRemoteBranches(localDir string) ([]string, error) {
+	out, err := p.run(localDir, "ls-remote", "--heads", "origin")
+	if err != nil {
+		return nil, err
+	}
+	return parseRemoteBranches(out), nil
+}
+
+func (p *GitProvider) detectRemoteDefaultBranch(localDir string) string {
+	branches, err := p.listRemoteBranches(localDir)
+	if err != nil || len(branches) == 0 {
+		return ""
+	}
+	if out, err := p.run(localDir, "ls-remote", "--symref", "origin", "HEAD"); err == nil {
+		if symref := parseSymrefDefaultBranch(out); symref != "" && containsString(branches, symref) {
+			return symref
+		}
+	}
+	if len(branches) == 1 {
+		return branches[0]
+	}
+	if containsString(branches, "main") {
+		return "main"
+	}
+	if containsString(branches, "master") {
+		return "master"
+	}
+	return branches[0]
+}
+
+func (p *GitProvider) localCurrentBranch(localDir string) string {
+	if out, err := p.run(localDir, "branch", "--show-current"); err == nil {
+		if branch := strings.TrimSpace(out); branch != "" {
+			return branch
 		}
 	}
 	if out, err := p.run(localDir, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
 		branch := strings.TrimSpace(out)
 		if branch != "" && branch != "HEAD" {
-			return branch, nil
+			return branch
 		}
+	}
+	return ""
+}
+
+func (p *GitProvider) resolveTargetBranch(localDir string) string {
+	if p.branchExplicit && p.branch != "" {
+		return p.branch
+	}
+	if remote := p.detectRemoteDefaultBranch(localDir); remote != "" {
+		return remote
+	}
+	return "main"
+}
+
+func (p *GitProvider) resolveRepoBranch(localDir string) (string, error) {
+	if p.branchExplicit && p.branch != "" {
+		return p.branch, nil
+	}
+	if remote := p.detectRemoteDefaultBranch(localDir); remote != "" {
+		return remote, nil
+	}
+	if local := p.localCurrentBranch(localDir); local != "" {
+		return local, nil
 	}
 	if p.branch != "" {
 		return p.branch, nil
@@ -208,7 +305,8 @@ func (p *GitProvider) collectConflictFiles(localDir, branch, output string) []st
 	if out, err := p.run(localDir, "diff", "--name-only", "--diff-filter=U"); err == nil {
 		files = append(files, parseNameOnlyOutput(out)...)
 	}
-	p.run(localDir, "fetch", "origin", branch) //nolint
+	refspec := fmt.Sprintf("+refs/heads/%s:refs/remotes/origin/%s", branch, branch)
+	p.run(localDir, "fetch", "origin", refspec) //nolint
 	if _, err := p.run(localDir, "rev-parse", "--verify", "HEAD"); err == nil {
 		if out, err := p.run(localDir, "diff", "--name-only", "HEAD..origin/"+branch); err == nil {
 			files = append(files, parseNameOnlyOutput(out)...)
@@ -223,15 +321,9 @@ func (p *GitProvider) collectConflictFiles(localDir, branch, output string) []st
 	return uniqueStrings(files)
 }
 
-func (p *GitProvider) ensureRepo(localDir string) error {
-	if err := os.MkdirAll(localDir, 0755); err != nil {
-		return fmt.Errorf("创建本地目录失败: %w", err)
-	}
-	gitDir := filepath.Join(localDir, ".git")
-	if _, err := os.Stat(gitDir); os.IsNotExist(err) || !p.isGitRepo(localDir) {
-		if out, err := p.run(localDir, "init"); err != nil {
-			return fmt.Errorf("git init 失败: %s", out)
-		}
+func (p *GitProvider) syncOriginURL(localDir string) error {
+	if p.repoURL == "" {
+		return nil
 	}
 	authURL := p.authenticatedURL()
 	remoteOut, remoteErr := p.run(localDir, "remote", "get-url", "origin")
@@ -243,6 +335,22 @@ func (p *GitProvider) ensureRepo(localDir string) error {
 		if out, err := p.run(localDir, "remote", "set-url", "origin", authURL); err != nil {
 			return fmt.Errorf("git remote set-url 失败: %s", out)
 		}
+	}
+	return nil
+}
+
+func (p *GitProvider) ensureRepo(localDir string) error {
+	if err := os.MkdirAll(localDir, 0755); err != nil {
+		return fmt.Errorf("创建本地目录失败: %w", err)
+	}
+	gitDir := filepath.Join(localDir, ".git")
+	if _, err := os.Stat(gitDir); os.IsNotExist(err) || !p.isGitRepo(localDir) {
+		if out, err := p.run(localDir, "init"); err != nil {
+			return fmt.Errorf("git init 失败: %s", out)
+		}
+	}
+	if err := p.syncOriginURL(localDir); err != nil {
+		return err
 	}
 	if out, err := p.run(localDir, "config", "user.email", "skillflow@local"); err != nil {
 		return fmt.Errorf("git config user.email 失败: %s", out)
@@ -314,14 +422,15 @@ func (p *GitProvider) Sync(_ context.Context, localDir, _, _ string, onProgress 
 			return fmt.Errorf("git commit 失败: %s", out)
 		}
 	}
+	branch := p.resolveTargetBranch(localDir)
 	onProgress("git push")
-	out, err := p.run(localDir, "push", "origin", "HEAD:"+p.branch)
+	out, err := p.run(localDir, "push", "origin", "HEAD:"+branch)
 	if err != nil {
-		if out2, err2 := p.run(localDir, "push", "--set-upstream", "origin", "HEAD:"+p.branch); err2 != nil {
+		if out2, err2 := p.run(localDir, "push", "--set-upstream", "origin", "HEAD:"+branch); err2 != nil {
 			if isGitConflictOutput(out) || isGitConflictOutput(out2) {
 				return &backupdomain.GitConflictError{
 					Output: out + out2,
-					Files:  p.collectConflictFiles(localDir, p.branch, out+out2),
+					Files:  p.collectConflictFiles(localDir, branch, out+out2),
 				}
 			}
 			return fmt.Errorf("git push 失败: %s %s", out, out2)
@@ -347,16 +456,24 @@ func (p *GitProvider) Restore(_ context.Context, _, _, localDir string) error {
 	if err := p.ensureRepo(localDir); err != nil {
 		return err
 	}
+	branch := p.resolveTargetBranch(localDir)
 	p.autoCommitLocal(localDir)
-	out, err := p.run(localDir, "pull", "origin", p.branch, "--allow-unrelated-histories")
+	out, err := p.run(localDir, "pull", "--no-rebase", "origin", branch, "--allow-unrelated-histories")
 	if err != nil {
 		if isMissingRemoteRef(out) {
-			return nil
+			remoteBranches, listErr := p.listRemoteBranches(localDir)
+			if listErr == nil && len(remoteBranches) == 0 {
+				return nil
+			}
+			if listErr == nil && len(remoteBranches) > 0 {
+				return fmt.Errorf("远端分支 %q 不存在（远端已有分支: %s），请检查云端备份分支配置", branch, strings.Join(remoteBranches, ", "))
+			}
+			return fmt.Errorf("git pull 失败: %s", out)
 		}
 		if isGitConflictOutput(out) || strings.Contains(out, "Automatic merge failed") {
 			return &backupdomain.GitConflictError{
 				Output: out,
-				Files:  p.collectConflictFiles(localDir, p.branch, out),
+				Files:  p.collectConflictFiles(localDir, branch, out),
 			}
 		}
 		return fmt.Errorf("git pull 失败: %s", out)
@@ -404,13 +521,23 @@ func (p *GitProvider) ResolveConflictUseLocal(localDir string) error {
 	if err := p.ensureExistingRepo(localDir); err != nil {
 		return err
 	}
+	if err := p.syncOriginURL(localDir); err != nil {
+		return err
+	}
 	branch, err := p.resolveRepoBranch(localDir)
 	if err != nil {
 		return err
 	}
-	p.run(localDir, "merge", "--abort")                                        //nolint
-	p.run(localDir, "add", "-A")                                               //nolint
-	p.run(localDir, "commit", "-m", "SkillFlow: resolve conflict (use local)") //nolint
+	p.run(localDir, "merge", "--abort") //nolint
+	p.run(localDir, "add", "-A")        //nolint
+	for _, dir := range snapshotinfra.ExcludedDirectories() {
+		p.run(localDir, "rm", "-r", "--cached", "--ignore-unmatch", dir) //nolint
+	}
+	p.removeExcludedFromCache(localDir)
+	statusOut, _ := p.run(localDir, "status", "--porcelain")
+	if strings.TrimSpace(statusOut) != "" {
+		p.run(localDir, "commit", "-m", "SkillFlow: resolve conflict (use local)") //nolint
+	}
 	out, err := p.run(localDir, "push", "origin", "HEAD:"+branch, "--force-with-lease")
 	if err != nil {
 		if out2, err2 := p.run(localDir, "push", "origin", "HEAD:"+branch, "--force"); err2 != nil {
@@ -424,15 +551,19 @@ func (p *GitProvider) ResolveConflictUseRemote(localDir string) error {
 	if err := p.ensureExistingRepo(localDir); err != nil {
 		return err
 	}
+	if err := p.syncOriginURL(localDir); err != nil {
+		return err
+	}
 	branch, err := p.resolveRepoBranch(localDir)
 	if err != nil {
 		return err
 	}
 	p.run(localDir, "merge", "--abort") //nolint
-	if out, err := p.run(localDir, "fetch", "origin", branch); err != nil {
+	refspec := fmt.Sprintf("+refs/heads/%s:refs/remotes/origin/%s", branch, branch)
+	if out, err := p.run(localDir, "fetch", "origin", refspec); err != nil {
 		return fmt.Errorf("git fetch 失败: %s", out)
 	}
-	if out, err := p.run(localDir, "reset", "--hard", "origin/"+branch); err != nil {
+	if out, err := p.run(localDir, "checkout", "-f", "-B", branch, "origin/"+branch); err != nil {
 		return fmt.Errorf("git reset 失败: %s", out)
 	}
 	return nil

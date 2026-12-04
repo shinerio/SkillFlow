@@ -418,7 +418,7 @@ export const zh = {
   'settings.cloudFieldEndpoint': 'Endpoint',
   'settings.cloudFieldBucketUrl': 'Bucket URL',
   'settings.cloudFieldRepoUrl': '仓库地址',
-  'settings.cloudFieldBranch': '分支（留空默认 main）',
+  'settings.cloudFieldBranch': '分支（留空自动检测远端默认分支，否则 main）',
   'settings.cloudFieldUsernameOptional': '用户名（HTTPS 认证，可选）',
   'settings.cloudFieldTokenOptional': '访问令牌（HTTPS 认证，可选）',
   'settings.theme': '外观主题',
