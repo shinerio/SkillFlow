@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { register } from '../lib/shell'
 import { Cloud, Download, RefreshCw, Upload } from 'lucide-react'
+import { GlassButton } from '@/components/liquid-glass'
+import { toast } from '@/components/liquid-glass/glass-toast'
 import { useLanguage } from '../contexts/LanguageContext'
 import { subscribeToEvents } from '../lib/wailsEvents'
 import { BackupNow, GetConfig, GetLastBackupChanges, GetLastBackupCompletedAt, RestoreFromCloud } from '../lib/backend'
@@ -58,7 +60,6 @@ export default function Backup() {
   const { t, lang } = useLanguage()
   const [files, setFiles] = useState<BackupChange[]>([])
   const [resultStatus, setResultStatus] = useState<'idle' | 'done' | 'error'>('idle')
-  const [errorMessage, setErrorMessage] = useState('')
   const [pushing, setPushing] = useState(false)
   const [pulling, setPulling] = useState(false)
   const [currentFile, setCurrentFile] = useState('')
@@ -66,6 +67,23 @@ export default function Backup() {
   const [isGit, setIsGit] = useState(false)
   const [lastCompletedAt, setLastCompletedAt] = useState('')
   const [loading, setLoading] = useState(true)
+
+  // Latest provider/language for the event handlers, which subscribe once on mount.
+  const notifyContextRef = useRef({ isGit, t })
+  useEffect(() => { notifyContextRef.current = { isGit, t } }, [isGit, t])
+
+  const noticeToastID = useRef<string | null>(null)
+  const dismissNotice = useCallback(() => {
+    if (noticeToastID.current) {
+      toast.dismiss(noticeToastID.current)
+      noticeToastID.current = null
+    }
+  }, [])
+  const showNotice = useCallback((tone: 'success' | 'error', message: string, description?: string) => {
+    dismissNotice()
+    const options = description ? { description } : undefined
+    noticeToastID.current = tone === 'success' ? toast.success(message, options) : toast.error(message, options)
+  }, [dismissNotice])
 
   const formatCompletedAt = (value: string) => {
     if (!value) return ''
@@ -105,30 +123,30 @@ export default function Backup() {
       ['backup.completed', (data: string) => {
         const payload = parseCompletedPayload(data)
         setResultStatus('done')
-        setErrorMessage('')
         setFiles(payload.files)
         setLastCompletedAt(payload.completedAt)
         setCurrentFile('')
+        const { isGit: git, t: tt } = notifyContextRef.current
+        showNotice('success', git ? tt('backup.gitDone') : tt('backup.done'))
       }],
       ['backup.failed', (data?: string) => {
         setResultStatus('error')
-        if (typeof data === 'string' && data.trim()) {
-          setErrorMessage(data.trim())
-        }
+        const { isGit: git, t: tt } = notifyContextRef.current
+        showNotice('error', git ? tt('backup.gitFailed') : tt('backup.failed'), typeof data === 'string' && data.trim() ? data.trim() : undefined)
       }],
       ['git.sync.completed', (data: string) => {
         const payload = parseCompletedPayload(data)
         setResultStatus('done')
-        setErrorMessage('')
         setFiles(payload.files)
         setLastCompletedAt(payload.completedAt)
         setCurrentFile('')
+        const { isGit: git, t: tt } = notifyContextRef.current
+        showNotice('success', git ? tt('backup.gitDone') : tt('backup.done'))
       }],
       ['git.sync.failed', (data?: string) => {
         setResultStatus('error')
-        if (typeof data === 'string' && data.trim()) {
-          setErrorMessage(data.trim())
-        }
+        const { isGit: git, t: tt } = notifyContextRef.current
+        showNotice('error', git ? tt('backup.gitFailed') : tt('backup.failed'), typeof data === 'string' && data.trim() ? data.trim() : undefined)
       }],
     ])
 
@@ -163,76 +181,64 @@ export default function Backup() {
         </div>
       )}
 
-      <div className="flex gap-3 mb-8">
-        <button
+      <div className="flex flex-wrap gap-3 mb-8">
+        <GlassButton
+          size="md"
+          material="tinted"
+          className="bg-[var(--btn-primary-bg)] text-white"
+          icon={pushing ? <RefreshCw className="animate-spin" /> : <Upload />}
+          iconPosition="start"
           onClick={async () => {
             setPushing(true)
             setResultStatus('idle')
-            setErrorMessage('')
             setCurrentFile('')
             try {
               await BackupNow()
             } catch (err: any) {
               setResultStatus('error')
               const msg = typeof err === 'string' ? err : (err?.message ?? '')
-              if (msg) setErrorMessage(msg)
+              showNotice('error', isGit ? t('backup.gitFailed') : t('backup.failed'), msg || undefined)
             } finally {
               setPushing(false)
             }
           }}
           disabled={!cloudEnabled || pushing || pulling}
-          className="btn-primary flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm"
         >
-          {pushing ? <RefreshCw size={14} className="animate-spin" /> : <Upload size={14} />}
           {pushing ? t('backup.backingUp', { file: currentFile }) : t('backup.backupNow')}
-        </button>
-        <button
+        </GlassButton>
+        <GlassButton
+          size="md"
+          icon={pulling ? <RefreshCw className="animate-spin" /> : <Download />}
+          iconPosition="start"
           onClick={async () => {
             setPulling(true)
             setResultStatus('idle')
-            setErrorMessage('')
             try {
               await RestoreFromCloud()
               await loadLastChanges()
               setResultStatus('done')
+              showNotice('success', isGit ? t('backup.gitDone') : t('backup.done'))
             } catch (err: any) {
               setResultStatus('error')
               const msg = typeof err === 'string' ? err : (err?.message ?? '')
-              if (msg) setErrorMessage(msg)
+              showNotice('error', isGit ? t('backup.gitFailed') : t('backup.failed'), msg || undefined)
             } finally {
               setPulling(false)
             }
           }}
           disabled={!cloudEnabled || pushing || pulling}
-          className="btn-secondary flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm"
         >
-          {pulling ? <RefreshCw size={14} className="animate-spin" /> : <Download size={14} />}
           {pulling ? t('backup.pulling') : (isGit ? t('backup.pullRemote') : t('backup.restore'))}
-        </button>
-        <button
+        </GlassButton>
+        <GlassButton
+          size="md"
+          icon={<RefreshCw />}
+          iconPosition="start"
           onClick={loadLastChanges}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm transition-colors"
-          style={{ color: 'var(--text-muted)' }}
-          onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'var(--bg-hover)'; e.currentTarget.style.color = 'var(--text-primary)' }}
-          onMouseLeave={e => { e.currentTarget.style.backgroundColor = ''; e.currentTarget.style.color = 'var(--text-muted)' }}
         >
-          <RefreshCw size={14} /> {t('backup.refresh')}
-        </button>
+          {t('backup.refresh')}
+        </GlassButton>
       </div>
-
-      {resultStatus === 'done' && (
-        <p className="mb-4 text-sm" style={{ color: 'var(--color-success)' }}>
-          {isGit ? t('backup.gitDone') : t('backup.done')}
-        </p>
-      )}
-      {resultStatus === 'error' && (
-        <div className="mb-4 text-sm" style={{ color: 'var(--color-error)' }}>
-          <p>{isGit ? t('backup.gitFailed') : t('backup.failed')}</p>
-          {errorMessage && (
-            <p className="mt-1 text-xs break-all opacity-90">{errorMessage}</p>
-          )}
-        </div>
-      )}
 
       {lastCompletedAt && (
         <p className="mb-4 text-sm" style={{ color: 'var(--text-muted)' }}>

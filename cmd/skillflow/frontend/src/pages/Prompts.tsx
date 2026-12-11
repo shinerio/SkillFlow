@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Copy, Download, FileText, Plus, Trash2, Upload } from 'lucide-react'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem } from '@/components/liquid-glass'
+import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
+import { toast } from '@/components/liquid-glass/glass-toast'
 import { shell } from '../lib/shell'
 import PromptEditorDialog, { type PromptDraft } from '../components/PromptEditorDialog'
 import PromptCategoryPanel from '../components/PromptCategoryPanel'
 import ConflictDialog from '../components/ConflictDialog'
-import AnimatedDialog from '../components/ui/AnimatedDialog'
 import SkillListControls from '../components/SkillListControls'
 import { useLanguage } from '../contexts/LanguageContext'
 import { copyTextToClipboard } from '../lib/clipboard'
@@ -45,11 +48,6 @@ type ImportPromptItem = {
   imageURLs?: string[]
   webLinks?: PromptWebLink[]
 }
-
-type StatusState = {
-  type: 'success' | 'error'
-  message: string
-} | null
 
 const defaultCategoryName = 'Default'
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
@@ -100,10 +98,26 @@ export default function Prompts() {
   const [deleteTarget, setDeleteTarget] = useState<PromptItem | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [saveError, setSaveError] = useState('')
-  const [status, setStatus] = useState<StatusState>(null)
   const [copiedName, setCopiedName] = useState<string | null>(null)
   const [draggingPromptName, setDraggingPromptName] = useState<string | null>(null)
   const [categoryDragActive, setCategoryDragActive] = useState(false)
+  const noticeToastID = useRef<string | null>(null)
+
+  const dismissNotice = useCallback(() => {
+    if (noticeToastID.current) {
+      toast.dismiss(noticeToastID.current)
+      noticeToastID.current = null
+    }
+  }, [])
+
+  const showNotice = useCallback((tone: 'success' | 'error', message: string) => {
+    dismissNotice()
+    if (tone === 'success') {
+      toast.success(message)
+    } else {
+      toast.error(message)
+    }
+  }, [dismissNotice])
 
   const load = async () => {
     setLoading(true)
@@ -248,7 +262,7 @@ export default function Prompts() {
 
   const handleImport = async () => {
     setImporting(true)
-    setStatus(null)
+    dismissNotice()
     try {
       const result = await shell.PrepareImportPrompts()
       if (!result?.sessionId) {
@@ -260,7 +274,7 @@ export default function Prompts() {
         if (count > 0) {
           await load()
         }
-        setStatus({ type: 'success', message: t('prompts.importedN', { count }) })
+        showNotice('success', t('prompts.importedN', { count }))
         return
       }
       setImportSessionID(result.sessionId)
@@ -268,14 +282,14 @@ export default function Prompts() {
       setImportOverwriteNames([])
       setImportApplyToRemaining(false)
     } catch (error) {
-      setStatus({ type: 'error', message: formatPromptError(error) })
+      showNotice('error', formatPromptError(error))
     } finally {
       setImporting(false)
     }
   }
 
   const handleExport = async () => {
-    setStatus(null)
+    dismissNotice()
     if (exportBarOpen) {
       closeExportBar()
       return
@@ -291,20 +305,20 @@ export default function Prompts() {
 
   const runExport = async (mode: PromptExportMode) => {
     if (!canExportPromptSelection(mode, selectedExportNames)) {
-      setStatus({ type: 'error', message: t('prompts.exportSelectAtLeastOne') })
+      showNotice('error', t('prompts.exportSelectAtLeastOne'))
       return
     }
     setExporting(true)
-    setStatus(null)
+    dismissNotice()
     try {
       const names = resolvePromptExportNames(mode, prompts, selectedCat, selectedExportNames)
       const path = await shell.ExportPromptsByNames(mode === 'all' ? [] : names)
       if (path) {
-        setStatus({ type: 'success', message: t('prompts.exportedTo', { path }) })
+        showNotice('success', t('prompts.exportedTo', { path }))
         closeExportBar()
       }
     } catch (error) {
-      setStatus({ type: 'error', message: formatPromptError(error) })
+      showNotice('error', formatPromptError(error))
     } finally {
       setExporting(false)
     }
@@ -324,10 +338,10 @@ export default function Prompts() {
       if (count > 0) {
         await load()
       }
-      setStatus({ type: 'success', message: t('prompts.importedN', { count }) })
+      showNotice('success', t('prompts.importedN', { count }))
       resetImportConflictState()
     } catch (error) {
-      setStatus({ type: 'error', message: formatPromptError(error) })
+      showNotice('error', formatPromptError(error))
     } finally {
       setImporting(false)
     }
@@ -342,7 +356,7 @@ export default function Prompts() {
     try {
       await CancelImportPrompts(sessionID)
     } catch (error) {
-      setStatus({ type: 'error', message: formatPromptError(error) })
+      showNotice('error', formatPromptError(error))
     }
   }
 
@@ -378,25 +392,34 @@ export default function Prompts() {
               <FileText size={14} /> {t('prompts.title')}
             </h2>
             <div className="flex-1" />
-            <button
+            <GlassButton
+              size="md"
+              icon={<Upload />}
+              iconPosition="start"
               onClick={handleImport}
               disabled={importing || exporting}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg transition-colors disabled:opacity-50"
-              style={{ color: 'var(--text-muted)' }}
             >
-              <Upload size={14} /> {importing ? t('prompts.importing') : t('prompts.import')}
-            </button>
-            <button
+              {importing ? t('prompts.importing') : t('prompts.import')}
+            </GlassButton>
+            <GlassButton
+              size="md"
+              icon={<Download />}
+              iconPosition="start"
               onClick={handleExport}
               disabled={importing || exporting}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg transition-colors disabled:opacity-50"
-              style={{ color: 'var(--text-muted)' }}
             >
-              <Download size={14} /> {exporting ? t('prompts.exporting') : t('prompts.export')}
-            </button>
-            <button onClick={openCreateDialog} className="btn-primary flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg whitespace-nowrap">
-              <Plus size={14} /> {t('prompts.add')}
-            </button>
+              {exporting ? t('prompts.exporting') : t('prompts.export')}
+            </GlassButton>
+            <GlassButton
+              size="md"
+              material="tinted"
+              className="bg-[var(--btn-primary-bg)] text-white"
+              icon={<Plus />}
+              iconPosition="start"
+              onClick={openCreateDialog}
+            >
+              {t('prompts.add')}
+            </GlassButton>
           </div>
 
           <SkillListControls
@@ -411,30 +434,37 @@ export default function Prompts() {
           {exportBarOpen && (
             <div className="rounded-2xl px-3 py-3 flex flex-col gap-3" style={{ border: '1px solid var(--border-base)', background: 'var(--bg-base)' }}>
               <div className="flex flex-wrap items-center gap-2">
-                {exportActions.map((action) => (
-                  <button
-                    key={action.key}
-                    type="button"
-                    disabled={exporting}
-                    onClick={() => {
-                      if (action.key === 'selected') {
-                        setExportMode('selected')
-                        return
-                      }
-                      void runExport(action.key)
-                    }}
-                    className="px-3 py-1.5 rounded-lg text-sm transition-colors disabled:opacity-50"
-                    style={exportMode === action.key
-                      ? { background: 'var(--active-surface)', color: 'var(--active-text)', border: '1px solid var(--active-border)' }
-                      : { color: 'var(--text-muted)', border: '1px solid var(--border-base)' }}
-                  >
-                    {action.label}
-                  </button>
-                ))}
+                <GlassButtonGroup
+                  aria-label={t('prompts.export')}
+                  disabled={exporting}
+                  className="bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                >
+                  {exportActions.map((action) => (
+                    <GlassButtonGroupItem
+                      key={action.key}
+                      onClick={() => {
+                        if (action.key === 'selected') {
+                          setExportMode('selected')
+                          return
+                        }
+                        void runExport(action.key)
+                      }}
+                      className={exportMode === action.key ? 'font-semibold text-[var(--text-primary)]' : ''}
+                    >
+                      {action.label}
+                    </GlassButtonGroupItem>
+                  ))}
+                </GlassButtonGroup>
                 <div className="flex-1" />
-                <button type="button" onClick={closeExportBar} disabled={exporting} className="btn-secondary text-sm">
+                <GlassButton
+                  size="md"
+                  material="tinted"
+                  className="bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                  onClick={closeExportBar}
+                  disabled={exporting}
+                >
                   {t('common.cancel')}
-                </button>
+                </GlassButton>
               </div>
 
               {exportMode === 'selected' && (
@@ -451,12 +481,13 @@ export default function Prompts() {
                           className="flex items-center gap-3 px-3 py-2 text-sm cursor-pointer"
                           style={{ color: 'var(--text-primary)', borderBottom: '1px solid var(--border-base)' }}
                         >
-                          <input
-                            type="checkbox"
+                          <Checkbox
+                            size="sm"
+                            label=""
                             checked={checked}
-                            onChange={(event) => {
+                            onChange={(nextChecked) => {
                               const next = new Set(selectedExportNames)
-                              if (event.target.checked) next.add(item.name)
+                              if (nextChecked) next.add(item.name)
                               else next.delete(item.name)
                               setSelectedExportNames(next)
                             }}
@@ -468,28 +499,18 @@ export default function Prompts() {
                     })}
                   </div>
                   <div className="flex items-center justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void runExport('selected')}
+                    <GlassButton
+                      size="md"
+                      material="tinted"
+                      className="bg-[var(--btn-primary-bg)] text-white"
+                      onClick={() => runExport('selected')}
                       disabled={exporting || !canExportPromptSelection('selected', selectedExportNames)}
-                      className="btn-primary text-sm disabled:opacity-50"
                     >
                       {exporting ? t('prompts.exporting') : t('prompts.export')}
-                    </button>
+                    </GlassButton>
                   </div>
                 </>
               )}
-            </div>
-          )}
-
-          {status && (
-            <div
-              className="rounded-xl px-3 py-2 text-sm"
-              style={status.type === 'success'
-                ? { background: 'rgba(64, 181, 138, 0.12)', color: 'var(--color-success)', border: '1px solid rgba(64, 181, 138, 0.24)' }
-                : { background: 'rgba(224, 123, 123, 0.12)', color: 'var(--color-error)', border: '1px solid rgba(224, 123, 123, 0.24)' }}
-            >
-              {status.message}
             </div>
           )}
         </div>
@@ -540,30 +561,43 @@ export default function Prompts() {
         onSave={handleSave}
       />
 
-      <AnimatedDialog open={deleteTarget !== null} onClose={deleting ? undefined : () => setDeleteTarget(null)} width="w-[420px]" zIndex={65}>
-        <div className="flex items-center gap-2 mb-3">
-          <Trash2 size={18} style={{ color: 'var(--color-error)' }} />
-          <span className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>{t('prompts.deleteConfirmTitle')}</span>
-        </div>
-        <p className="text-sm leading-6" style={{ color: 'var(--text-secondary)' }}>{t('prompts.deleteConfirmDesc')}</p>
-        {deleteTarget && (
-          <div className="mt-4 rounded-xl px-3 py-3 text-sm" style={{ background: 'var(--bg-base)', color: 'var(--text-primary)', border: '1px solid var(--border-base)' }}>
-            <div className="font-medium mb-1">{deleteTarget.name}</div>
-            {deleteTarget.description && (
-              <div className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>{deleteTarget.description}</div>
-            )}
-            <div className="whitespace-pre-line">{getPromptPreview(deleteTarget.content).preview}</div>
-          </div>
-        )}
-        <div className="mt-6 flex items-center justify-end gap-3">
-          <button onClick={() => setDeleteTarget(null)} disabled={deleting} className="btn-secondary">
-            {t('common.cancel')}
-          </button>
-          <button onClick={handleDelete} disabled={deleting} className="btn-primary" style={{ background: 'var(--color-error)' }}>
-            {deleting ? t('common.delete') : t('common.confirm')}
-          </button>
-        </div>
-      </AnimatedDialog>
+      <GlassDialog
+        open={deleteTarget !== null}
+        dismissible={!deleting}
+        onOpenChange={(open, details) => {
+          if (open) return
+          if (deleting) {
+            details.cancel()
+            return
+          }
+          setDeleteTarget(null)
+        }}
+      >
+        <GlassDialogContent className="w-[min(26.25rem,calc(100%-2rem))]">
+          <GlassDialogIcon>
+            <Trash2 style={{ color: 'var(--color-error)' }} />
+          </GlassDialogIcon>
+          <GlassDialogTitle>{t('prompts.deleteConfirmTitle')}</GlassDialogTitle>
+          <GlassDialogDescription>{t('prompts.deleteConfirmDesc')}</GlassDialogDescription>
+          {deleteTarget && (
+            <div className="min-h-0 max-h-48 overflow-y-auto rounded-xl px-3 py-3 text-sm" style={{ background: 'var(--bg-base)', color: 'var(--text-primary)', border: '1px solid var(--border-base)' }}>
+              <div className="font-medium mb-1">{deleteTarget.name}</div>
+              {deleteTarget.description && (
+                <div className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>{deleteTarget.description}</div>
+              )}
+              <div className="whitespace-pre-line">{getPromptPreview(deleteTarget.content).preview}</div>
+            </div>
+          )}
+          <GlassDialogFooter>
+            <GlassDialogClose onClick={() => setDeleteTarget(null)} disabled={deleting}>
+              {t('common.cancel')}
+            </GlassDialogClose>
+            <GlassDialogClose variant="solid" action={handleDelete} disabled={deleting}>
+              {deleting ? t('common.delete') : t('common.confirm')}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
       <ConflictDialog
         conflicts={importConflicts}

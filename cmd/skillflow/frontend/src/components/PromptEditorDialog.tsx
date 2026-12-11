@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FileText, Image as ImageIcon, Link2, Sparkles, Trash2, X } from 'lucide-react'
+import { Field, FieldLabel } from '@ui-sdk/react/field'
+import { GlassButton } from '@/components/liquid-glass'
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
+import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { shell } from '../lib/shell'
-import AnimatedDialog from './ui/AnimatedDialog'
 import { useLanguage } from '../contexts/LanguageContext'
 import { appendPromptImageURL, normalizePromptImageURLs, normalizePromptPreviewImageURL, parsePromptWebLinkLine, type PromptWebLink } from '../lib/promptRichContent'
 
@@ -94,185 +98,190 @@ export default function PromptEditorDialog({
 
   return (
     <>
-      <AnimatedDialog open={open} onClose={saving ? undefined : onClose} width="w-[820px] max-w-[calc(100vw-2rem)]" zIndex={60}>
-        <div className="flex max-h-[min(82vh,760px)] flex-col">
-        <div className="mb-5 flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-medium uppercase tracking-[0.16em]" style={{ background: 'var(--accent-glow)', color: 'var(--accent-primary)', border: '1px solid var(--border-accent)' }}>
+      <GlassDialog
+        open={open}
+        dismissible={!saving}
+        onOpenChange={(next, details) => {
+          if (next) return
+          // The pane is fully controlled by the parent: Save keeps it open until the
+          // parent finishes (success closes it, failure shows the error below).
+          if (details.reason === 'close-press') {
+            details.cancel()
+            return
+          }
+          if (!saving) onClose()
+        }}
+      >
+        <GlassDialogContent className="w-[min(51rem,calc(100%-2rem))]">
+          <GlassDialogIcon>
+            <FileText style={{ color: 'var(--accent-primary)' }} />
+          </GlassDialogIcon>
+          <GlassDialogTitle>
+            {mode === 'create' ? t('prompts.editorCreateTitle') : t('prompts.editorEditTitle')}
+          </GlassDialogTitle>
+          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-medium uppercase tracking-[0.16em]" style={{ background: 'var(--accent-glow)', color: 'var(--accent-primary)', border: '1px solid var(--border-accent)' }}>
               <Sparkles size={12} />
               {t('prompts.systemFile')}
             </div>
-            <div className="mb-1 flex items-center gap-2">
-              <FileText size={18} style={{ color: 'var(--accent-primary)' }} />
-              <h3 className="text-lg font-semibold" style={{ color: 'var(--text-primary)' }}>
-                {mode === 'create' ? t('prompts.editorCreateTitle') : t('prompts.editorEditTitle')}
-              </h3>
-            </div>
-          </div>
 
-          <button onClick={onClose} disabled={saving} className="shrink-0 rounded-lg p-1.5 transition-colors disabled:opacity-40" style={{ color: 'var(--text-muted)' }}>
-            <X size={16} />
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-          <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div>
-              <label className="mb-2 block text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{t('prompts.editorNameLabel')}</label>
-              <input
-                value={form.name}
-                onChange={(event) => setForm(current => ({ ...current, name: event.target.value }))}
-                placeholder={t('prompts.editorNamePlaceholder')}
-                className="input-base"
+            <div className="mb-4 grid grid-cols-1 items-end gap-4 md:grid-cols-2">
+              <Field name="prompt-name">
+                <FieldLabel className="mb-2 block text-xs font-medium opacity-60">{t('prompts.editorNameLabel')}</FieldLabel>
+                <GlassInput
+                  size="lg"
+                  value={form.name}
+                  onValueChange={value => setForm(current => ({ ...current, name: value }))}
+                  placeholder={t('prompts.editorNamePlaceholder')}
+                  clearLabel={t('common.clear')}
+                  className="w-full"
+                />
+              </Field>
+              <GlassSelect
+                label={<span className="text-xs font-medium opacity-60">{t('prompts.editorCategoryLabel')}</span>}
+                className="w-full"
+                value={form.category || 'Default'}
+                onValueChange={value => setForm(current => ({ ...current, category: value ?? 'Default' }))}
+                options={categoryOptions.map(category => ({ value: category, label: category }))}
               />
             </div>
-            <div>
-              <label className="mb-2 block text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{t('prompts.editorCategoryLabel')}</label>
-              <select
-                value={form.category || 'Default'}
-                onChange={(event) => setForm(current => ({ ...current, category: event.target.value }))}
-                className="select-base"
-              >
-                {categoryOptions.map((category) => (
-                  <option key={category} value={category}>{category}</option>
-                ))}
-              </select>
-            </div>
-          </div>
 
-          <div className="mb-4">
-            <label className="mb-2 block text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{t('prompts.editorDescriptionLabel')}</label>
-            <input
-              value={form.description}
-              onChange={(event) => setForm(current => ({ ...current, description: event.target.value }))}
-              placeholder={t('prompts.editorDescriptionPlaceholder')}
-              className="input-base"
-            />
-          </div>
-
-          <div className="mb-4">
-            <div className="mb-2 flex items-center justify-between gap-3 text-xs" style={{ color: 'var(--text-muted)' }}>
-              <span className="inline-flex items-center gap-2">
-                <ImageIcon size={13} />
-                {t('prompts.editorImageLabel')}
-              </span>
-              <span>{t('prompts.editorImageCount', { count: previewImages.length, max: 3 })}</span>
+            <div className="mb-4">
+              <Field name="prompt-description">
+                <FieldLabel className="mb-2 block text-xs font-medium opacity-60">{t('prompts.editorDescriptionLabel')}</FieldLabel>
+                <GlassInput
+                  size="lg"
+                  value={form.description}
+                  onValueChange={value => setForm(current => ({ ...current, description: value }))}
+                  placeholder={t('prompts.editorDescriptionPlaceholder')}
+                  clearLabel={t('common.clear')}
+                  className="w-full"
+                />
+              </Field>
             </div>
 
-            <div className="space-y-2">
-              {form.imageURLs.length === 0 && (
-                <div className="rounded-2xl border border-dashed px-3 py-3 text-sm" style={{ borderColor: 'var(--border-base)', color: 'var(--text-muted)', background: 'var(--bg-base)' }}>
-                  {t('prompts.editorImageEmpty')}
+            <div className="mb-4">
+              <div className="mb-2 flex items-center justify-between gap-3 text-xs opacity-60">
+                <span className="inline-flex items-center gap-2">
+                  <ImageIcon size={13} />
+                  {t('prompts.editorImageLabel')}
+                </span>
+                <span>{t('prompts.editorImageCount', { count: previewImages.length, max: 3 })}</span>
+              </div>
+
+              <div className="space-y-2">
+                {form.imageURLs.length === 0 && (
+                  <div className="rounded-2xl border border-dashed px-3 py-3 text-sm opacity-60" style={{ borderColor: 'var(--border-base)', background: 'var(--bg-base)' }}>
+                    {t('prompts.editorImageEmpty')}
+                  </div>
+                )}
+              </div>
+
+              {previewImages.length > 0 && (
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  {previewImages.map((imageURL, index) => (
+                    <div
+                      key={imageURL}
+                      className="group relative overflow-hidden rounded-2xl transition-transform hover:scale-[1.01]"
+                      style={{ border: '1px solid var(--border-base)', background: 'var(--bg-base)' }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setPreviewImageURL(normalizePromptPreviewImageURL(imageURL))}
+                        className="block w-full"
+                        title={imageURL}
+                      >
+                        <img src={imageURL} alt={t('prompts.editorImagePreviewAlt')} className="h-28 w-full cursor-zoom-in object-cover" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setForm((current) => ({
+                          ...current,
+                          imageURLs: current.imageURLs.filter((_, imageIndex) => imageIndex !== index),
+                        }))}
+                        className="absolute right-2 top-2 rounded-full p-1.5 opacity-0 pointer-events-none transition-all duration-150 group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus:opacity-100 focus:pointer-events-auto"
+                        style={{ color: 'white', background: 'rgba(15, 23, 42, 0.72)' }}
+                        title={t('common.delete')}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
 
-            {previewImages.length > 0 && (
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                {previewImages.map((imageURL, index) => (
-                  <div
-                    key={imageURL}
-                    className="group relative overflow-hidden rounded-2xl transition-transform hover:scale-[1.01]"
-                    style={{ border: '1px solid var(--border-base)', background: 'var(--bg-base)' }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setPreviewImageURL(normalizePromptPreviewImageURL(imageURL))}
-                      className="block w-full"
-                      title={imageURL}
-                    >
-                      <img src={imageURL} alt={t('prompts.editorImagePreviewAlt')} className="h-28 w-full cursor-zoom-in object-cover" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setForm((current) => ({
-                        ...current,
-                        imageURLs: current.imageURLs.filter((_, imageIndex) => imageIndex !== index),
-                      }))}
-                      className="absolute right-2 top-2 rounded-full p-1.5 opacity-0 pointer-events-none transition-all duration-150 group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus:opacity-100 focus:pointer-events-auto"
-                      style={{ color: 'white', background: 'rgba(15, 23, 42, 0.72)' }}
-                      title={t('common.delete')}
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                ))}
+            <div className="mb-4">
+              <div className="mb-2 flex items-center justify-between gap-3 text-xs opacity-60">
+                <span className="inline-flex items-center gap-2">
+                  <Link2 size={13} />
+                  {t('prompts.editorLinkLabel')}
+                </span>
+                <span>{t('prompts.editorLinkHint')}</span>
               </div>
-            )}
-          </div>
 
-          <div className="mb-4">
-            <div className="mb-2 flex items-center justify-between gap-3 text-xs" style={{ color: 'var(--text-muted)' }}>
-              <span className="inline-flex items-center gap-2">
-                <Link2 size={13} />
-                {t('prompts.editorLinkLabel')}
-              </span>
-              <span>{t('prompts.editorLinkHint')}</span>
+              {form.webLinks.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {form.webLinks.map((link, index) => (
+                    <div
+                      key={`${link.label}-${link.url}-${index}`}
+                      className="inline-flex max-w-full items-center overflow-hidden rounded-full"
+                      style={{ color: 'var(--accent-primary)', background: 'var(--accent-glow)', border: '1px solid var(--border-accent)' }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => { void shell.OpenURL(link.url) }}
+                        className="inline-flex min-w-0 items-center gap-2 px-3 py-1.5 text-xs transition-colors"
+                        title={link.url}
+                      >
+                        <Link2 size={12} />
+                        <span className="truncate">{link.label}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setForm((current) => ({
+                          ...current,
+                          webLinks: current.webLinks.filter((_, linkIndex) => linkIndex !== index),
+                        }))}
+                        className="border-l px-2 py-1.5 transition-colors"
+                        style={{ borderColor: 'var(--border-accent)' }}
+                        title={t('common.delete')}
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {form.webLinks.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {form.webLinks.map((link, index) => (
-                  <div
-                    key={`${link.label}-${link.url}-${index}`}
-                    className="inline-flex max-w-full items-center overflow-hidden rounded-full"
-                    style={{ color: 'var(--accent-primary)', background: 'var(--accent-glow)', border: '1px solid var(--border-accent)' }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => { void shell.OpenURL(link.url) }}
-                      className="inline-flex min-w-0 items-center gap-2 px-3 py-1.5 text-xs transition-colors"
-                      title={link.url}
-                    >
-                      <Link2 size={12} />
-                      <span className="truncate">{link.label}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setForm((current) => ({
-                        ...current,
-                        webLinks: current.webLinks.filter((_, linkIndex) => linkIndex !== index),
-                      }))}
-                      className="border-l px-2 py-1.5 transition-colors"
-                      style={{ borderColor: 'var(--border-accent)' }}
-                      title={t('common.delete')}
-                    >
-                      <X size={12} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+            <div className="mb-2 flex items-center justify-between gap-3 text-xs opacity-60">
+              <span>{t('prompts.editorContentLabel')}</span>
+              <span>{t('prompts.editorStats', { count: form.content.length, lines: lineCount })}</span>
+            </div>
+            <div className="rounded-2xl p-3" style={{ background: 'var(--bg-base)', border: '1px solid var(--border-base)' }}>
+              <textarea
+                value={form.content}
+                onChange={(event) => setForm(current => ({ ...current, content: event.target.value }))}
+                placeholder={t('prompts.editorPlaceholder')}
+                className="input-base min-h-[220px] max-h-[340px] resize-y overflow-y-auto border-0 bg-transparent p-3 font-mono text-sm leading-6"
+                style={{ boxShadow: 'none' }}
+              />
+            </div>
 
-          <div className="mb-2 flex items-center justify-between gap-3 text-xs" style={{ color: 'var(--text-muted)' }}>
-            <span>{t('prompts.editorContentLabel')}</span>
-            <span>{t('prompts.editorStats', { count: form.content.length, lines: lineCount })}</span>
-          </div>
-          <div className="rounded-2xl p-3" style={{ background: 'var(--bg-base)', border: '1px solid var(--border-base)' }}>
-            <textarea
-              value={form.content}
-              onChange={(event) => setForm(current => ({ ...current, content: event.target.value }))}
-              placeholder={t('prompts.editorPlaceholder')}
-              className="input-base min-h-[220px] max-h-[340px] resize-y overflow-y-auto border-0 bg-transparent p-3 font-mono text-sm leading-6"
-              style={{ boxShadow: 'none' }}
-            />
-          </div>
-
-          <div className="mt-4 space-y-4">
-            <div>
-              <div className="mb-2 flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
-                <ImageIcon size={13} />
-                <span>{t('prompts.editorImageLabel')}</span>
-              </div>
-              <div className="rounded-2xl p-3" style={{ background: 'var(--bg-base)', border: '1px solid var(--border-base)' }}>
+            <div className="mt-4 space-y-4">
+              <div>
+                <div className="mb-2 flex items-center gap-2 text-xs opacity-60">
+                  <ImageIcon size={13} />
+                  <span>{t('prompts.editorImageLabel')}</span>
+                </div>
                 <div className="flex items-center gap-2">
-                  <input
+                  <GlassInput
+                    size="md"
                     value={imageURLInput}
-                    onChange={(event) => {
-                      setImageURLInput(event.target.value)
-                      if (imageError) {
-                        setImageError('')
-                      }
+                    onValueChange={value => {
+                      setImageURLInput(value)
+                      if (imageError) setImageError('')
                     }}
                     onKeyDown={(event) => {
                       if (event.key !== 'Enter') return
@@ -280,41 +289,40 @@ export default function PromptEditorDialog({
                       addImageURL()
                     }}
                     placeholder={t('prompts.editorImagePlaceholder')}
-                    className="input-base border-0 bg-transparent text-sm"
-                    style={{ boxShadow: 'none' }}
+                    clearLabel={t('common.clear')}
+                    clearable={false}
+                    className="min-w-0 flex-1 w-auto"
                   />
-                  <button
-                    type="button"
+                  <GlassButton
+                    size="md"
+                    material="tinted"
+                    className="shrink-0 bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
                     onClick={addImageURL}
                     disabled={!imageURLInput.trim()}
-                    className="btn-secondary shrink-0 text-sm disabled:opacity-50"
                   >
                     {t('common.add')}
-                  </button>
+                  </GlassButton>
                 </div>
+
+                {imageError && (
+                  <div className="mt-2 rounded-xl px-3 py-2 text-sm" style={{ background: 'rgba(224, 123, 123, 0.12)', color: 'var(--color-error)', border: '1px solid rgba(224, 123, 123, 0.24)' }}>
+                    {imageError}
+                  </div>
+                )}
               </div>
 
-              {imageError && (
-                <div className="mt-2 rounded-xl px-3 py-2 text-sm" style={{ background: 'rgba(224, 123, 123, 0.12)', color: 'var(--color-error)', border: '1px solid rgba(224, 123, 123, 0.24)' }}>
-                  {imageError}
+              <div>
+                <div className="mb-2 flex items-center gap-2 text-xs opacity-60">
+                  <Link2 size={13} />
+                  <span>{t('prompts.editorLinkLabel')}</span>
                 </div>
-              )}
-            </div>
-
-            <div>
-              <div className="mb-2 flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
-                <Link2 size={13} />
-                <span>{t('prompts.editorLinkLabel')}</span>
-              </div>
-              <div className="rounded-2xl p-3" style={{ background: 'var(--bg-base)', border: '1px solid var(--border-base)' }}>
                 <div className="flex items-center gap-2">
-                  <input
+                  <GlassInput
+                    size="md"
                     value={webLinkInput}
-                    onChange={(event) => {
-                      setWebLinkInput(event.target.value)
-                      if (webLinkError) {
-                        setWebLinkError('')
-                      }
+                    onValueChange={value => {
+                      setWebLinkInput(value)
+                      if (webLinkError) setWebLinkError('')
                     }}
                     onKeyDown={(event) => {
                       if (event.key !== 'Enter') return
@@ -322,63 +330,49 @@ export default function PromptEditorDialog({
                       addWebLink()
                     }}
                     placeholder={t('prompts.editorLinkPlaceholder')}
-                    className="input-base border-0 bg-transparent font-mono text-sm"
-                    style={{ boxShadow: 'none' }}
+                    clearLabel={t('common.clear')}
+                    clearable={false}
+                    className="min-w-0 flex-1 w-auto"
+                    inputClassName="font-mono"
                   />
-                  <button
-                    type="button"
+                  <GlassButton
+                    size="md"
+                    material="tinted"
+                    className="shrink-0 bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
                     onClick={addWebLink}
                     disabled={!webLinkInput.trim()}
-                    className="btn-secondary shrink-0 text-sm disabled:opacity-50"
                   >
                     {t('common.add')}
-                  </button>
+                  </GlassButton>
                 </div>
-              </div>
 
-              {webLinkError && (
-                <div className="mt-2 rounded-xl px-3 py-2 text-sm" style={{ background: 'rgba(224, 123, 123, 0.12)', color: 'var(--color-error)', border: '1px solid rgba(224, 123, 123, 0.24)' }}>
-                  {webLinkError}
-                </div>
-              )}
+                {webLinkError && (
+                  <div className="mt-2 rounded-xl px-3 py-2 text-sm" style={{ background: 'rgba(224, 123, 123, 0.12)', color: 'var(--color-error)', border: '1px solid rgba(224, 123, 123, 0.24)' }}>
+                    {webLinkError}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-        </div>
 
           {error && (
-            <div className="mt-4 rounded-xl px-3 py-2 text-sm" style={{ background: 'rgba(224, 123, 123, 0.12)', color: 'var(--color-error)', border: '1px solid rgba(224, 123, 123, 0.24)' }}>
+            <div className="rounded-xl px-3 py-2 text-sm" style={{ background: 'rgba(224, 123, 123, 0.12)', color: 'var(--color-error)', border: '1px solid rgba(224, 123, 123, 0.24)' }}>
               {error}
             </div>
           )}
 
-          <div className="mt-6 flex items-center justify-end gap-3">
-            <button onClick={onClose} disabled={saving} className="btn-secondary">
-              {t('common.cancel')}
-            </button>
-            <button onClick={() => onSave(form)} disabled={saving} className="btn-primary min-w-[120px]">
+          <GlassDialogFooter>
+            <GlassDialogClose onClick={onClose} disabled={saving}>{t('common.cancel')}</GlassDialogClose>
+            <GlassDialogClose variant="solid" onClick={() => onSave(form)} disabled={saving}>
               {saving ? t('common.saving') : mode === 'create' ? t('prompts.createAction') : t('common.save')}
-            </button>
-          </div>
-        </div>
-      </AnimatedDialog>
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
-      <AnimatedDialog open={previewImageURL !== null} onClose={() => setPreviewImageURL(null)} width="w-[min(92vw,1080px)]" zIndex={70}>
-        <div className="flex max-h-[82vh] flex-col">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-              {t('prompts.editorImageLabel')}
-            </span>
-            <button
-              type="button"
-              onClick={() => setPreviewImageURL(null)}
-              className="rounded-lg p-1.5 transition-colors"
-              style={{ color: 'var(--text-muted)' }}
-              title={t('common.close')}
-            >
-              <X size={16} />
-            </button>
-          </div>
-
+      <GlassDialog open={previewImageURL !== null} onOpenChange={next => { if (!next) setPreviewImageURL(null) }}>
+        <GlassDialogContent className="w-[min(92vw,67.5rem)]">
+          <GlassDialogTitle>{t('prompts.editorImageLabel')}</GlassDialogTitle>
           {previewImageURL && (
             <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl" style={{ background: 'var(--bg-base)', border: '1px solid var(--border-base)' }}>
               <img
@@ -388,8 +382,11 @@ export default function PromptEditorDialog({
               />
             </div>
           )}
-        </div>
-      </AnimatedDialog>
+          <GlassDialogFooter>
+            <GlassDialogClose>{t('common.close')}</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </>
   )
 }

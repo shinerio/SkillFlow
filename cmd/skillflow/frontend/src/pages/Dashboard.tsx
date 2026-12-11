@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState, useCallback, useMemo, type CSSProperties } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
+import { motion } from 'framer-motion'
 import { isWeb, register, shell } from '../lib/shell'
 import { pickFiles, uploadFiles } from '../lib/upload'
 import CategoryPanel from '../components/CategoryPanel'
 import SkillCard from '../components/SkillCard'
 import SkillTooltip from '../components/SkillTooltip'
 import ConflictDialog from '../components/ConflictDialog'
-import AnimatedDialog from '../components/ui/AnimatedDialog'
-import { FolderOpen, RefreshCw, Trash2, CheckSquare, ArrowUpFromLine, AlertCircle, CheckCircle2, ToggleLeft, ToggleRight, X, FolderPlus } from 'lucide-react'
+import { GlassButton } from '@/components/liquid-glass'
+import { Switch } from '@/components/liquid-glass/controls/Switch'
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
+import { toast } from '@/components/liquid-glass/glass-toast'
+import { FolderOpen, RefreshCw, Trash2, CheckSquare, ArrowUpFromLine, FolderPlus } from 'lucide-react'
 import {
   gridContainerVariants,
   cardVariants,
@@ -19,7 +22,6 @@ import { getListLoadState } from '../lib/listLoadState'
 import { SkillSortOrder, filterAndSortSkills } from '../lib/skillList'
 import {
   createDashboardSkillEventSubscriptions,
-  getDashboardAutoUpdateActionState,
   listDashboardToolbarActionKeys,
   readDashboardSkillSettings,
   toggleDashboardAutoPushAgent,
@@ -42,11 +44,6 @@ import {
   GetSkillMeta, GetConfig, SaveConfig,
   CheckMissingAgentPushDirs, PushToAgents, PushToAgentsForce,
 } from '../lib/backend'
-
-type SkillUpdateNotice = {
-  tone: 'progress' | 'success' | 'error'
-  message: string
-}
 
 export default function Dashboard() {
   const { t } = useLanguage()
@@ -71,7 +68,6 @@ export default function Dashboard() {
   const [savingAutoPush, setSavingAutoPush] = useState(false)
   const [savingAutoUpdate, setSavingAutoUpdate] = useState(false)
   const [updatingSkillIDs, setUpdatingSkillIDs] = useState<Set<string>>(new Set())
-  const [updateNotice, setUpdateNotice] = useState<SkillUpdateNotice | null>(null)
   const [pushing, setPushing] = useState(false)
   const [pendingPush, setPendingPush] = useState(false)
   const [missingDirs, setMissingDirs] = useState<{ name: string; dir: string }[]>([])
@@ -81,8 +77,26 @@ export default function Dashboard() {
   const [hoveredSkill, setHoveredSkill] = useState<{ skill: any; rect: DOMRect } | null>(null)
   const [hoveredMeta, setHoveredMeta] = useState<any | null>(null)
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const updateNoticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const noticeToastID = useRef<string | null>(null)
   const hasRenderedSkillGrid = useRef(false)
+
+  const dismissNotice = useCallback(() => {
+    if (noticeToastID.current) {
+      toast.dismiss(noticeToastID.current)
+      noticeToastID.current = null
+    }
+  }, [])
+
+  const showNotice = useCallback((tone: 'progress' | 'success' | 'error', message: string) => {
+    dismissNotice()
+    if (tone === 'progress') {
+      noticeToastID.current = toast.loading(message)
+    } else if (tone === 'success') {
+      toast.success(message)
+    } else {
+      toast.error(message)
+    }
+  }, [dismissNotice])
 
   const syncDashboardConfigState = useCallback((cfg: any) => {
     const settings = readDashboardSkillSettings(cfg)
@@ -110,24 +124,6 @@ export default function Dashboard() {
     return subscribeToEvents(register, createDashboardSkillEventSubscriptions(load))
   }, [load])
 
-  useEffect(() => {
-    if (updateNoticeTimer.current) {
-      clearTimeout(updateNoticeTimer.current)
-      updateNoticeTimer.current = null
-    }
-
-    if (updateNotice && updateNotice.tone !== 'progress') {
-      updateNoticeTimer.current = setTimeout(() => setUpdateNotice(null), 4200)
-    }
-
-    return () => {
-      if (updateNoticeTimer.current) {
-        clearTimeout(updateNoticeTimer.current)
-        updateNoticeTimer.current = null
-      }
-    }
-  }, [updateNotice])
-
   const filtered = useMemo(
     () => filterAndSortSkills(
       skills.filter(sk => selectedCat === null || sk.category === selectedCat),
@@ -140,7 +136,6 @@ export default function Dashboard() {
   const listState = getListLoadState({ isLoading: loading, itemCount: filtered.length })
   const animateCards = shouldAnimateSkillCards(filtered.length)
   const animateGridIntro = shouldAnimateSkillGridIntro(filtered.length, hasRenderedSkillGrid.current)
-  const autoUpdateAction = getDashboardAutoUpdateActionState(autoUpdateSkills)
   const savingDashboardSettings = savingAutoPush || savingAutoUpdate
   const manualPushReady = isDashboardManualPushReady(manualPushState)
 
@@ -302,91 +297,59 @@ export default function Dashboard() {
   const allSelected = filtered.length > 0 && filtered.every(sk => selectedIDs.has(sk.id))
   const allPushSelected = filtered.length > 0 && filtered.every(sk => manualPushState.selectedSkillIDs.includes(sk.id))
 
-  const toolbarButtons = useMemo(() => listDashboardToolbarActionKeys().map((key) => {
-    switch (key) {
-      case 'update':
-        return {
-          key,
-          icon: <RefreshCw size={14} />,
-          label: t('dashboard.update'),
-          onClick: async (): Promise<void> => { await CheckUpdates(); load() },
-          disabled: false,
-          className: 'flex h-10 items-center justify-center gap-1.5 px-2.5 py-1.5 text-sm rounded-lg whitespace-nowrap transition-colors',
-          style: { color: 'var(--text-muted)' },
-          title: undefined as string | undefined,
-        }
-      case 'manualPush':
-        return {
-          key,
-          icon: <ArrowUpFromLine size={14} />,
-          label: t('dashboard.manualPush'),
-          onClick: enterManualPushMode,
-          disabled: false,
-          className: 'flex h-10 items-center justify-center gap-1.5 px-2.5 py-1.5 text-sm rounded-lg whitespace-nowrap transition-colors',
-          style: { color: 'var(--text-muted)' },
-          title: undefined as string | undefined,
-        }
-      case 'batchDelete':
-        return {
-          key,
-          icon: <CheckSquare size={14} />,
-          label: t('dashboard.batchDelete'),
-          onClick: toggleSelectMode,
-          disabled: false,
-          className: 'flex h-10 items-center justify-center gap-1.5 px-2.5 py-1.5 text-sm rounded-lg whitespace-nowrap transition-colors',
-          style: { color: 'var(--text-muted)' },
-          title: undefined as string | undefined,
-        }
-      case 'import':
-        return {
-          key,
-          icon: <FolderOpen size={14} />,
-          label: t('dashboard.import'),
-          onClick: handleImportButton,
-          disabled: false,
-          className: 'flex h-10 items-center justify-center gap-1.5 px-2.5 py-1.5 text-sm rounded-lg whitespace-nowrap transition-colors',
-          style: { color: 'var(--text-muted)' },
-          title: undefined as string | undefined,
-        }
-      case 'autoUpdate':
-        return {
-          key,
-          icon: savingAutoUpdate
-            ? <RefreshCw size={14} className="animate-spin" />
-            : autoUpdateAction.visualState === 'enabled'
-              ? <ToggleRight size={16} style={{ color: 'var(--color-success)' }} />
-              : <ToggleLeft size={16} style={{ color: 'var(--text-disabled)' }} />,
-          label: t('dashboard.autoUpdateTitle'),
-          onClick: (): void => { void toggleAutoUpdateSetting() },
-          disabled: savingDashboardSettings,
-          className: `${autoUpdateAction.buttonTone === 'primary' ? 'btn-primary' : 'btn-secondary'} flex h-10 items-center justify-center gap-1.5 px-3 py-1.5 text-sm rounded-lg whitespace-nowrap transition-all disabled:cursor-not-allowed disabled:opacity-60`,
-          style: undefined as CSSProperties | undefined,
-          title: t('dashboard.autoUpdateDesc'),
-        }
-    }
-  }), [autoUpdateAction, load, savingAutoUpdate, savingDashboardSettings, t])
+  const toolbarButtons = useMemo(() => listDashboardToolbarActionKeys()
+    .filter(key => key !== 'autoUpdate')
+    .map((key) => {
+      switch (key) {
+        case 'update':
+          return {
+            key,
+            icon: <RefreshCw />,
+            label: t('dashboard.update'),
+            onClick: async (): Promise<void> => { await CheckUpdates(); load() },
+          }
+        case 'manualPush':
+          return {
+            key,
+            icon: <ArrowUpFromLine />,
+            label: t('dashboard.manualPush'),
+            onClick: enterManualPushMode,
+          }
+        case 'batchDelete':
+          return {
+            key,
+            icon: <CheckSquare />,
+            label: t('dashboard.batchDelete'),
+            onClick: toggleSelectMode,
+          }
+        case 'import':
+          return {
+            key,
+            icon: <FolderOpen />,
+            label: t('dashboard.import'),
+            onClick: handleImportButton,
+          }
+        default:
+          return null
+      }
+    })
+    .filter((btn): btn is NonNullable<typeof btn> => btn !== null), [load, t])
 
   const finishManualPush = useCallback((message: string) => {
     exitManualPushMode()
     void load({ silent: true })
-    setUpdateNotice({
-      tone: 'success',
-      message,
-    })
-  }, [load])
+    showNotice('success', message)
+  }, [load, showNotice])
 
   const doManualPush = useCallback(async () => {
     setPushing(true)
-    setUpdateNotice({
-      tone: 'progress',
-      message: t('dashboard.manualPushRunning', { count: manualPushState.selectedSkillIDs.length }),
-    })
+    showNotice('progress', t('dashboard.manualPushRunning', { count: manualPushState.selectedSkillIDs.length }))
 
     try {
       const conflicts = await PushToAgents(manualPushState.selectedSkillIDs, manualPushState.selectedAgents)
       if (conflicts && conflicts.length > 0) {
         setPushConflicts(conflicts)
-        setUpdateNotice(null)
+        dismissNotice()
         return
       }
       finishManualPush(t('dashboard.manualPushSuccess', {
@@ -394,16 +357,13 @@ export default function Dashboard() {
         agents: manualPushState.selectedAgents.length,
       }))
     } catch (error) {
-      setUpdateNotice({
-        tone: 'error',
-        message: t('dashboard.manualPushFailed', {
-          msg: String(error instanceof Error ? error.message : error),
-        }),
-      })
+      showNotice('error', t('dashboard.manualPushFailed', {
+        msg: String(error instanceof Error ? error.message : error),
+      }))
     } finally {
       setPushing(false)
     }
-  }, [finishManualPush, manualPushState.selectedAgents, manualPushState.selectedSkillIDs, t])
+  }, [dismissNotice, finishManualPush, manualPushState.selectedAgents, manualPushState.selectedSkillIDs, showNotice, t])
 
   const startManualPush = async () => {
     if (!manualPushReady) return
@@ -465,20 +425,14 @@ export default function Dashboard() {
     try {
       await SaveConfig(nextCfg)
       await load()
-      setUpdateNotice({
-        tone: 'success',
-        message: t(nextAutoUpdateSkills ? 'dashboard.autoUpdateEnabledNotice' : 'dashboard.autoUpdateDisabledNotice'),
-      })
+      showNotice('success', t(nextAutoUpdateSkills ? 'dashboard.autoUpdateEnabledNotice' : 'dashboard.autoUpdateDisabledNotice'))
     } catch (error) {
       console.error('Save auto update skills failed:', error)
       const latestCfg = await GetConfig()
       syncDashboardConfigState(latestCfg)
-      setUpdateNotice({
-        tone: 'error',
-        message: t('dashboard.autoUpdateToggleFailed', {
-          msg: String(error instanceof Error ? error.message : error),
-        }),
-      })
+      showNotice('error', t('dashboard.autoUpdateToggleFailed', {
+        msg: String(error instanceof Error ? error.message : error),
+      }))
     } finally {
       setSavingAutoUpdate(false)
     }
@@ -521,26 +475,17 @@ export default function Dashboard() {
       next.add(sk.id)
       return next
     })
-    setUpdateNotice({
-      tone: 'progress',
-      message: t('dashboard.skillUpdateRunning', { name: sk.name }),
-    })
+    showNotice('progress', t('dashboard.skillUpdateRunning', { name: sk.name }))
 
     try {
       await UpdateSkill(sk.id)
       await load({ silent: true })
-      setUpdateNotice({
-        tone: 'success',
-        message: t('dashboard.skillUpdateSuccess', { name: sk.name }),
-      })
+      showNotice('success', t('dashboard.skillUpdateSuccess', { name: sk.name }))
     } catch (error: any) {
-      setUpdateNotice({
-        tone: 'error',
-        message: t('dashboard.skillUpdateFailed', {
-          name: sk.name,
-          msg: String(error?.message ?? error ?? t('common.confirm')),
-        }),
-      })
+      showNotice('error', t('dashboard.skillUpdateFailed', {
+        name: sk.name,
+        msg: String(error?.message ?? error ?? t('common.confirm')),
+      }))
     } finally {
       setUpdatingSkillIDs(prev => {
         const next = new Set(prev)
@@ -594,157 +539,88 @@ export default function Dashboard() {
           />
 
           {isWeb && (
-            <button
+            <GlassButton
+              size="md"
+              icon={<FolderOpen />}
+              iconPosition="start"
               onClick={() => { void handleUploadFolder() }}
-              className="flex h-10 items-center gap-1.5 px-2.5 py-1.5 text-sm rounded-lg whitespace-nowrap"
-              style={{ color: 'var(--text-muted)', border: '1px solid var(--border-base)' }}
               title={t('web.upload.directory')}
             >
-              <FolderOpen size={14} /> {t('web.upload.directory')}
-            </button>
+              {t('web.upload.directory')}
+            </GlassButton>
           )}
 
           {selectMode ? (
             <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <button
-                onClick={toggleSelectAll}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm rounded-lg transition-colors"
-                style={{ color: 'var(--text-muted)' }}
-                onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'var(--bg-hover)'; e.currentTarget.style.color = 'var(--text-primary)' }}
-                onMouseLeave={e => { e.currentTarget.style.backgroundColor = ''; e.currentTarget.style.color = 'var(--text-muted)' }}
-              >
-                <CheckSquare size={14} />
+              <GlassButton size="md" icon={<CheckSquare />} iconPosition="start" onClick={toggleSelectAll}>
                 {allSelected ? t('common.deselectAll') : t('common.selectAll')}
-              </button>
-              <button
+              </GlassButton>
+              <GlassButton
+                size="md"
+                material="tinted"
+                className="bg-[var(--color-error)] text-white"
+                icon={<Trash2 />}
+                iconPosition="start"
                 onClick={handleBatchDelete}
                 disabled={selectedIDs.size === 0}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm rounded-lg disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                style={{ backgroundColor: 'var(--color-error)', color: 'white' }}
               >
-                <Trash2 size={14} /> {t('common.delete')} {selectedIDs.size > 0 ? `(${selectedIDs.size})` : ''}
-              </button>
-              <button
-                onClick={toggleSelectMode}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm rounded-lg transition-colors"
-                style={{ color: 'var(--text-muted)' }}
-                onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'var(--bg-hover)'; e.currentTarget.style.color = 'var(--text-primary)' }}
-                onMouseLeave={e => { e.currentTarget.style.backgroundColor = ''; e.currentTarget.style.color = 'var(--text-muted)' }}
-              >
+                {t('common.delete')} {selectedIDs.size > 0 ? `(${selectedIDs.size})` : ''}
+              </GlassButton>
+              <GlassButton size="md" onClick={toggleSelectMode}>
                 {t('common.cancel')}
-              </button>
+              </GlassButton>
             </div>
           ) : manualPushMode ? (
             <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <button
+              <GlassButton
+                size="md"
+                icon={<CheckSquare />}
+                iconPosition="start"
                 onClick={() => setManualPushState(prev => ({
                   ...prev,
                   selectedSkillIDs: toggleDashboardManualPushAllVisible(prev.selectedSkillIDs, filtered.map(sk => sk.id)),
                 }))}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm rounded-lg transition-colors"
-                style={{ color: 'var(--text-muted)' }}
-                onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'var(--bg-hover)'; e.currentTarget.style.color = 'var(--text-primary)' }}
-                onMouseLeave={e => { e.currentTarget.style.backgroundColor = ''; e.currentTarget.style.color = 'var(--text-muted)' }}
               >
-                <CheckSquare size={14} />
                 {allPushSelected ? t('common.deselectAll') : t('common.selectAll')}
-              </button>
-              <button
+              </GlassButton>
+              <GlassButton
+                size="md"
+                material="tinted"
+                className="bg-[var(--btn-primary-bg)] text-white"
+                icon={pushing ? <RefreshCw className="animate-spin" /> : <ArrowUpFromLine />}
+                iconPosition="start"
                 onClick={() => void startManualPush()}
                 disabled={!manualPushReady || pushing}
-                className="btn-primary flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg whitespace-nowrap transition-all disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {pushing ? <RefreshCw size={14} className="animate-spin" /> : <ArrowUpFromLine size={14} />}
                 {t('dashboard.manualPushStart', { count: manualPushState.selectedSkillIDs.length })}
-              </button>
-              <button
-                onClick={exitManualPushMode}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm rounded-lg transition-colors"
-                style={{ color: 'var(--text-muted)' }}
-                onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'var(--bg-hover)'; e.currentTarget.style.color = 'var(--text-primary)' }}
-                onMouseLeave={e => { e.currentTarget.style.backgroundColor = ''; e.currentTarget.style.color = 'var(--text-muted)' }}
-              >
+              </GlassButton>
+              <GlassButton size="md" onClick={exitManualPushMode}>
                 {t('common.cancel')}
-              </button>
+              </GlassButton>
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               {toolbarButtons.map(btn => (
-                <button
+                <GlassButton
                   key={btn.key}
+                  size="md"
+                  icon={btn.icon}
+                  iconPosition="start"
                   onClick={btn.onClick}
-                  disabled={btn.disabled}
-                  className={btn.className}
-                  style={btn.style}
-                  title={btn.title}
-                  onMouseEnter={btn.style ? e => { e.currentTarget.style.backgroundColor = 'var(--bg-hover)'; e.currentTarget.style.color = 'var(--text-primary)' } : undefined}
-                  onMouseLeave={btn.style ? e => { e.currentTarget.style.backgroundColor = ''; e.currentTarget.style.color = 'var(--text-muted)' } : undefined}
                 >
-                  {btn.icon} {btn.label}
-                </button>
+                  {btn.label}
+                </GlassButton>
               ))}
+              <Switch
+                size="sm"
+                label={t('dashboard.autoUpdateTitle')}
+                checked={autoUpdateSkills}
+                disabled={savingDashboardSettings}
+                onChange={() => { void toggleAutoUpdateSetting() }}
+              />
             </div>
           )}
         </div>
-
-        <AnimatePresence initial={false}>
-          {updateNotice && (
-            <motion.div
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
-              className="mx-6 mt-4 rounded-xl border px-4 py-3"
-              style={updateNotice.tone === 'success' ? {
-                background: 'color-mix(in srgb, var(--color-success) 14%, var(--bg-elevated) 86%)',
-                borderColor: 'color-mix(in srgb, var(--color-success) 34%, transparent)',
-              } : updateNotice.tone === 'error' ? {
-                background: 'color-mix(in srgb, var(--color-error) 14%, var(--bg-elevated) 86%)',
-                borderColor: 'color-mix(in srgb, var(--color-error) 34%, transparent)',
-              } : {
-                background: 'color-mix(in srgb, var(--accent-primary) 12%, var(--bg-elevated) 88%)',
-                borderColor: 'color-mix(in srgb, var(--accent-primary) 28%, transparent)',
-              }}
-            >
-              <div className="flex items-start gap-3">
-                <div className="mt-0.5 shrink-0" style={updateNotice.tone === 'success' ? {
-                  color: 'var(--color-success)',
-                } : updateNotice.tone === 'error' ? {
-                  color: 'var(--color-error)',
-                } : {
-                  color: 'var(--accent-primary)',
-                }}>
-                  {updateNotice.tone === 'success'
-                    ? <CheckCircle2 size={16} />
-                    : updateNotice.tone === 'error'
-                      ? <AlertCircle size={16} />
-                      : <RefreshCw size={16} className="animate-spin" />}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium break-words" style={{ color: 'var(--text-primary)' }}>
-                    {updateNotice.message}
-                  </p>
-                </div>
-                <button
-                  onClick={() => setUpdateNotice(null)}
-                  className="shrink-0 rounded-md p-1 transition-colors"
-                  style={{ color: 'var(--text-muted)' }}
-                  title={t('common.close')}
-                  onMouseEnter={e => {
-                    e.currentTarget.style.backgroundColor = 'var(--bg-hover)'
-                    e.currentTarget.style.color = 'var(--text-primary)'
-                  }}
-                  onMouseLeave={e => {
-                    e.currentTarget.style.backgroundColor = ''
-                    e.currentTarget.style.color = 'var(--text-muted)'
-                  }}
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         <div
           className="px-6 py-3 flex flex-col gap-3"
@@ -910,43 +786,31 @@ export default function Dashboard() {
         onDone={() => finishManualPush(t('dashboard.manualPushCompleted'))}
       />
 
-      <AnimatedDialog open={pendingPush} width="w-[460px]" zIndex={50}>
-        <div className="flex justify-between items-center mb-1">
-          <h3 className="font-semibold flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
-            <FolderPlus size={16} /> {t('syncPush.mkdirTitle')}
-          </h3>
-          <button
-            onClick={() => { setMissingDirs([]); setPendingPush(false) }}
-            style={{ color: 'var(--text-muted)' }}
-          >
-            <X size={16} />
-          </button>
-        </div>
-        <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>{t('syncPush.mkdirDesc')}</p>
-        <ul className="space-y-1.5 mb-4 max-h-40 overflow-y-auto">
-          {missingDirs.map(dir => (
-            <li
-              key={dir.name}
-              className="text-sm rounded-lg px-3 py-2"
-              style={{ background: 'var(--bg-surface)' }}
-            >
-              <span className="font-medium" style={{ color: 'var(--text-primary)' }}>{dir.name}</span>
-              <span className="text-xs block truncate" style={{ color: 'var(--text-muted)' }} title={dir.dir}>{dir.dir}</span>
-            </li>
-          ))}
-        </ul>
-        <div className="flex gap-3">
-          <button onClick={() => void confirmMkdirAndPush()} className="btn-primary flex-1 py-2 rounded-lg text-sm">
-            {t('syncPush.createAndPush')}
-          </button>
-          <button
-            onClick={() => { setMissingDirs([]); setPendingPush(false) }}
-            className="btn-secondary flex-1 py-2 rounded-lg text-sm"
-          >
-            {t('common.cancel')}
-          </button>
-        </div>
-      </AnimatedDialog>
+      <GlassDialog open={pendingPush} onOpenChange={open => { if (!open) { setMissingDirs([]); setPendingPush(false) } }}>
+        <GlassDialogContent>
+          <GlassDialogIcon>
+            <FolderPlus style={{ color: 'var(--accent-primary)' }} />
+          </GlassDialogIcon>
+          <GlassDialogTitle>{t('syncPush.mkdirTitle')}</GlassDialogTitle>
+          <GlassDialogDescription>{t('syncPush.mkdirDesc')}</GlassDialogDescription>
+          <ul className="min-h-0 space-y-1.5 max-h-40 overflow-y-auto">
+            {missingDirs.map(dir => (
+              <li
+                key={dir.name}
+                className="text-sm rounded-lg px-3 py-2"
+                style={{ background: 'var(--bg-surface)' }}
+              >
+                <span className="font-medium">{dir.name}</span>
+                <span className="text-xs block truncate opacity-60" title={dir.dir}>{dir.dir}</span>
+              </li>
+            ))}
+          </ul>
+          <GlassDialogFooter>
+            <GlassDialogClose onClick={() => { setMissingDirs([]); setPendingPush(false) }}>{t('common.cancel')}</GlassDialogClose>
+            <GlassDialogClose variant="solid" action={() => confirmMkdirAndPush()}>{t('syncPush.createAndPush')}</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   )
 }

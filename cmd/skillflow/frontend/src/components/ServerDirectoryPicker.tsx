@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Folder, FolderOpen, ArrowUp, Check, X } from 'lucide-react'
+import { Folder, FolderOpen, ArrowUp } from 'lucide-react'
+import { GlassButton } from '@/components/liquid-glass'
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { listServerDirectory, onDirectoryRequest, type DirectoryRequest } from '../lib/shell'
 import { useLanguage } from '../contexts/LanguageContext'
 
@@ -33,35 +36,36 @@ export default function ServerDirectoryPicker() {
     return () => { active = false }
   }, [path, request])
 
-  if (!request) return null
-
   const close = (value: string) => {
-    request.resolve(value)
+    request?.resolve(value)
     setRequest(null)
   }
   const parent = path.replace(/\/+$/, '').split('/').slice(0, -1).join('/') || '/'
 
   return (
-    <div className="fixed inset-0 z-[10000] flex items-center justify-center" style={{ background: 'rgba(0,0,0,.45)' }}>
-      <div className="w-[min(620px,92vw)] rounded-xl p-5 shadow-2xl" style={{ background: 'var(--bg-elevated)', color: 'var(--text-primary)' }}>
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-base font-semibold">{t('web.directoryPicker.title')}</h3>
-          <button onClick={() => close('')} className="p-1 rounded hover:opacity-70" aria-label="close"><X size={18} /></button>
-        </div>
-        <div className="flex gap-2 mb-3">
-          <input
+    <GlassDialog open={request !== null} onOpenChange={open => { if (!open) close('') }}>
+      <GlassDialogContent className="w-[min(38.75rem,calc(100%-2rem))]">
+        <GlassDialogTitle>{t('web.directoryPicker.title')}</GlassDialogTitle>
+        <div className="flex items-center gap-2">
+          <GlassInput
+            size="md"
             value={path}
-            onChange={(event) => setPath(event.target.value)}
+            onValueChange={value => setPath(value)}
             onKeyDown={(event) => { if (event.key === 'Enter') setPath(path) }}
-            className="flex-1 rounded-lg px-3 py-2 text-sm outline-none"
-            style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)' }}
+            className="min-w-0 flex-1 w-auto"
             placeholder="/home/user/skills"
+            clearLabel={t('common.clear')}
+            clearable={false}
           />
-          <button onClick={() => setPath(parent)} className="px-3 py-2 rounded-lg text-sm" style={{ background: 'var(--bg-surface)' }}>
-            <ArrowUp size={16} />
-          </button>
+          <GlassButton
+            size="md"
+            className="w-10 !px-0"
+            aria-label={t('web.directoryPicker.parent')}
+            onClick={() => setPath(parent)}
+            icon={<ArrowUp />}
+          />
         </div>
-        <div className="rounded-lg overflow-auto max-h-64" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
+        <div className="min-h-0 rounded-lg overflow-auto max-h-64" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}>
           {loading && <div className="p-4 text-sm" style={{ color: 'var(--text-muted)' }}>{t('common.loading')}</div>}
           {!loading && entries.length === 0 && <div className="p-4 text-sm" style={{ color: 'var(--text-muted)' }}>{t('web.directoryPicker.empty')}</div>}
           {entries.map((entry) => (
@@ -75,14 +79,12 @@ export default function ServerDirectoryPicker() {
             </button>
           ))}
         </div>
-        <p className="text-xs mt-3" style={{ color: 'var(--text-muted)' }}>{t('web.directoryPicker.hint')}</p>
-        <div className="flex justify-end gap-2 mt-4">
-          <button onClick={() => close('')} className="px-4 py-2 rounded-lg text-sm" style={{ background: 'var(--bg-surface)' }}>{t('common.cancel')}</button>
-          <button onClick={() => close(path)} className="px-4 py-2 rounded-lg text-sm flex items-center gap-1" style={{ background: 'var(--accent)', color: '#fff' }}>
-            <Check size={15} /> {t('web.directoryPicker.select')}
-          </button>
-        </div>
-      </div>
-    </div>
+        <p className="text-xs opacity-60">{t('web.directoryPicker.hint')}</p>
+        <GlassDialogFooter>
+          <GlassDialogClose onClick={() => close('')}>{t('common.cancel')}</GlassDialogClose>
+          <GlassDialogClose variant="solid" onClick={() => close(path)}>{t('web.directoryPicker.select')}</GlassDialogClose>
+        </GlassDialogFooter>
+      </GlassDialogContent>
+    </GlassDialog>
   )
 }

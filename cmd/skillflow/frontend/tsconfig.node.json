@@ -3,7 +3,7 @@
     "composite": true,
     "incremental": true,
     "module": "ESNext",
-    "moduleResolution": "Node",
+    "moduleResolution": "Bundler",
     "allowSyntheticDefaultImports": true,
     "tsBuildInfoFile": ".cache/tsconfig.node.tsbuildinfo"
   },

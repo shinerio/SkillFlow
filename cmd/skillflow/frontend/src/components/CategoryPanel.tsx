@@ -3,7 +3,7 @@ import { AlertCircle, Plus } from 'lucide-react'
 import ContextMenu from './ContextMenu'
 import { CreateCategory, RenameCategory, DeleteCategory } from '../lib/backend'
 import { useLanguage } from '../contexts/LanguageContext'
-import AnimatedDialog from './ui/AnimatedDialog'
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 
 interface Props {
   categories: string[]
@@ -202,29 +202,35 @@ export default function CategoryPanel({
         />
       )}
 
-      <AnimatedDialog open={deleteBlocked !== null} onClose={() => setDeleteBlocked(null)} width="w-[420px]" zIndex={50}>
-        <h3 className="font-semibold mb-2 flex items-center gap-2" style={{ color: 'var(--color-warning)' }}>
-          <AlertCircle size={16} /> {t('category.cannotDelete')}
-        </h3>
-        <p className="text-sm mb-4" style={{ color: 'var(--text-secondary)' }}>
-          {(deleteBlocked?.count ?? 0) > 0
-            ? t('category.hasSkills', { cat: deleteBlocked?.cat ?? '', count: deleteBlocked?.count ?? 0 })
-            : t('category.hasSkillsGeneric', { cat: deleteBlocked?.cat ?? '' })}
-        </p>
-        <button onClick={() => setDeleteBlocked(null)} className="btn-secondary w-full py-2 rounded-lg text-sm">
-          {t('common.gotIt')}
-        </button>
-      </AnimatedDialog>
+      <GlassDialog open={deleteBlocked !== null} onOpenChange={open => { if (!open) setDeleteBlocked(null) }}>
+        <GlassDialogContent>
+          <GlassDialogIcon>
+            <AlertCircle style={{ color: 'var(--color-warning)' }} />
+          </GlassDialogIcon>
+          <GlassDialogTitle>{t('category.cannotDelete')}</GlassDialogTitle>
+          <GlassDialogDescription>
+            {(deleteBlocked?.count ?? 0) > 0
+              ? t('category.hasSkills', { cat: deleteBlocked?.cat ?? '', count: deleteBlocked?.count ?? 0 })
+              : t('category.hasSkillsGeneric', { cat: deleteBlocked?.cat ?? '' })}
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>{t('common.gotIt')}</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
-      <AnimatedDialog open={deleteError !== null} onClose={() => setDeleteError(null)} width="w-[420px]" zIndex={50}>
-        <h3 className="font-semibold mb-2 flex items-center gap-2" style={{ color: 'var(--color-error)' }}>
-          <AlertCircle size={16} /> {t('category.deleteFailed')}
-        </h3>
-        <p className="text-sm mb-4" style={{ color: 'var(--text-secondary)' }}>{deleteError}</p>
-        <button onClick={() => setDeleteError(null)} className="btn-secondary w-full py-2 rounded-lg text-sm">
-          {t('common.close')}
-        </button>
-      </AnimatedDialog>
+      <GlassDialog open={deleteError !== null} onOpenChange={open => { if (!open) setDeleteError(null) }}>
+        <GlassDialogContent>
+          <GlassDialogIcon>
+            <AlertCircle style={{ color: 'var(--color-error)' }} />
+          </GlassDialogIcon>
+          <GlassDialogTitle>{t('category.deleteFailed')}</GlassDialogTitle>
+          <GlassDialogDescription>{deleteError}</GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>{t('common.close')}</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   )
 }

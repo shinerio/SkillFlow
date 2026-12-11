@@ -1,8 +1,15 @@
+import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
   build: {
     rollupOptions: {
       output: {
@@ -21,6 +28,9 @@ export default defineConfig({
           }
           if (id.includes('lucide-react')) {
             return 'icons-vendor'
+          }
+          if (id.includes('@ui-sdk') || id.includes('liquid-glass')) {
+            return 'glass-vendor'
           }
         },
       },

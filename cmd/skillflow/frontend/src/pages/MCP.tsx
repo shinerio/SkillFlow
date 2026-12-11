@@ -17,10 +17,14 @@ import {
   Share2,
   Trash2,
   Unlock,
-  X,
 } from 'lucide-react'
 import SkillListControls from '../components/SkillListControls'
-import AnimatedDialog from '../components/ui/AnimatedDialog'
+import { Field, FieldLabel } from '@ui-sdk/react/field'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from '@/components/liquid-glass'
+import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
+import { toast } from '@/components/liquid-glass/glass-toast'
 import { ToolIcon } from '../config/toolIcons'
 import { useLanguage } from '../contexts/LanguageContext'
 import {
@@ -149,7 +153,6 @@ export default function MCP() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [sortOrder, setSortOrder] = useState<SkillSortOrder>('asc')
-  const [banner, setBanner] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
 
   // Batch push inline mode
   const [batchMode, setBatchMode] = useState(false)
@@ -200,7 +203,11 @@ export default function MCP() {
   const [scanError, setScanError] = useState('')
 
   const showBanner = useCallback((tone: 'success' | 'error', text: string) => {
-    setBanner({ tone, text })
+    if (tone === 'success') {
+      toast.success(text)
+    } else {
+      toast.error(text)
+    }
   }, [])
 
   const reloadAll = useCallback(async () => {
@@ -663,70 +670,69 @@ export default function MCP() {
           <div className="flex flex-wrap items-center gap-2">
             {batchMode ? (
               <>
-                <button
-                  type="button"
+                <GlassButton
+                  size="md"
+                  icon={<CheckSquare />}
+                  iconPosition="start"
                   onClick={() =>
                     setSelectedServers(allReadySelected ? [] : allReadyVisibleNames)
                   }
                   disabled={allReadyVisibleNames.length === 0}
-                  className="btn-secondary flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm disabled:opacity-40"
                 >
-                  <CheckSquare size={14} />
                   {allReadySelected ? t('mcp.deselectAll') : t('mcp.selectAllReady')}
-                </button>
-                <button
-                  type="button"
+                </GlassButton>
+                <GlassButton
+                  size="md"
+                  material="tinted"
+                  className="bg-[var(--btn-primary-bg)] text-white"
+                  icon={pushing ? <RefreshCw className="animate-spin" /> : <ArrowUpFromLine />}
+                  iconPosition="start"
                   onClick={() => void handleStartBatchPush()}
                   disabled={!batchCanPush || pushing}
-                  className="btn-primary flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm disabled:opacity-50"
                 >
-                  {pushing ? <RefreshCw size={14} className="animate-spin" /> : <ArrowUpFromLine size={14} />}
                   {t('mcp.startPush', { count: selectedServers.length })}
-                </button>
-                <button
-                  type="button"
-                  onClick={exitBatchMode}
-                  className="px-3 py-1.5 rounded-lg text-sm"
-                  style={{ color: 'var(--text-muted)' }}
-                >
+                </GlassButton>
+                <GlassButton size="md" onClick={exitBatchMode}>
                   {t('common.cancel')}
-                </button>
+                </GlassButton>
               </>
             ) : (
               <>
-                <button
-                  type="button"
+                <GlassButton
+                  size="md"
+                  icon={<FileCode2 />}
+                  iconPosition="start"
                   onClick={openPasteDialog}
-                  className="btn-secondary flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm"
                 >
-                  <FileCode2 size={14} />
                   {t('mcp.pasteJson')}
-                </button>
-                <button
-                  type="button"
+                </GlassButton>
+                <GlassButton
+                  size="md"
+                  icon={<Download />}
+                  iconPosition="start"
                   onClick={() => void openScanDialog()}
-                  className="btn-secondary flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm"
                 >
-                  <Download size={14} />
                   {t('mcp.importFromAgent')}
-                </button>
-                <button
-                  type="button"
+                </GlassButton>
+                <GlassButton
+                  size="md"
+                  icon={<ArrowUpFromLine />}
+                  iconPosition="start"
                   onClick={enterBatchMode}
                   disabled={servers.length === 0 || targets.length === 0}
-                  className="btn-secondary flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm disabled:opacity-40"
                 >
-                  <ArrowUpFromLine size={14} />
                   {t('mcp.batchPush')}
-                </button>
-                <button
-                  type="button"
+                </GlassButton>
+                <GlassButton
+                  size="md"
+                  material="tinted"
+                  className="bg-[var(--btn-primary-bg)] text-white"
+                  icon={<Plus />}
+                  iconPosition="start"
                   onClick={openCreateDrawer}
-                  className="btn-primary flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm"
                 >
-                  <Plus size={14} />
                   {t('mcp.newServer')}
-                </button>
+                </GlassButton>
               </>
             )}
           </div>
@@ -757,27 +763,19 @@ export default function MCP() {
                     {t('mcp.batchHint', { servers: selectedServers.length, agents: selectedAgents.length })}
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5 text-xs">
+                <div className="flex items-center gap-2 text-xs">
                   <span style={{ color: 'var(--text-muted)' }}>{t('mcp.pushModeLabel')}:</span>
-                  {(['merge', 'takeover'] as const).map(m => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setBatchPushMode(m)}
-                      className="px-2.5 py-1 rounded-lg transition-all"
-                      style={batchPushMode === m ? {
-                        background: 'var(--active-surface)',
-                        color: 'var(--active-text)',
-                        border: '1px solid var(--active-border)',
-                      } : {
-                        background: 'var(--bg-surface)',
-                        color: 'var(--text-muted)',
-                        border: '1px solid var(--border-base)',
-                      }}
-                    >
-                      {m === 'merge' ? t('mcp.pushModeMerge') : t('mcp.pushModeTakeover')}
-                    </button>
-                  ))}
+                  <GlassTabs
+                    aria-label={t('mcp.pushModeLabel')}
+                    size="sm"
+                    value={batchPushMode}
+                    onValueChange={value => setBatchPushMode(value as 'merge' | 'takeover')}
+                    highlightClassName="bg-[var(--bg-elevated)]"
+                    options={[
+                      { value: 'merge', label: t('mcp.pushModeMerge') },
+                      { value: 'takeover', label: t('mcp.pushModeTakeover') },
+                    ]}
+                  />
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -842,28 +840,18 @@ export default function MCP() {
                           {target.agentName}
                         </span>
                         {renderSyncStatusBadge(target.status)}
-                        <div className="flex items-center rounded-lg p-0.5" style={{ background: 'var(--bg-elevated)' }}>
-                          {([
-                            ['off', t('mcp.modeOff')],
-                            ['merge', t('mcp.modeMerge')],
-                            ['takeover', t('mcp.modeTakeover')],
-                          ] as const).map(([val, label]) => (
-                            <button
-                              key={val}
-                              type="button"
-                              onClick={() => void handleAutoSyncChange(target.agentName, val)}
-                              className="px-2 py-0.5 rounded-md text-[11px] transition-colors"
-                              style={currentChoice === val ? {
-                                background: val === 'off' ? 'var(--bg-overlay)' : 'var(--active-surface)',
-                                color: val === 'off' ? 'var(--text-primary)' : 'var(--active-text)',
-                              } : {
-                                color: 'var(--text-muted)',
-                              }}
-                            >
-                              {label}
-                            </button>
-                          ))}
-                        </div>
+                        <GlassTabs
+                          aria-label={`${t('mcp.autoSyncTitle')} (${target.agentName})`}
+                          size="sm"
+                          value={currentChoice}
+                          onValueChange={value => void handleAutoSyncChange(target.agentName, value as 'off' | 'merge' | 'takeover')}
+                          highlightClassName="bg-[var(--bg-elevated)]"
+                          options={[
+                            { value: 'off', label: t('mcp.modeOff') },
+                            { value: 'merge', label: t('mcp.modeMerge') },
+                            { value: 'takeover', label: t('mcp.modeTakeover') },
+                          ]}
+                        />
                       </div>
                     )
                   })}
@@ -873,25 +861,6 @@ export default function MCP() {
           )}
         </div>
 
-        {banner && (
-          <div
-            className="flex items-center justify-between rounded-xl px-3 py-2 text-xs"
-            style={banner.tone === 'success' ? {
-              background: 'rgba(52,211,153,0.12)',
-              border: '1px solid rgba(52,211,153,0.35)',
-              color: 'var(--color-success)',
-            } : {
-              background: 'rgba(248,113,113,0.12)',
-              border: '1px solid rgba(248,113,113,0.35)',
-              color: 'var(--color-error)',
-            }}
-          >
-            <span className="break-all">{banner.text}</span>
-            <button type="button" onClick={() => setBanner(null)} className="ml-2 opacity-70 hover:opacity-100">
-              <X size={13} />
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Main Grid */}
@@ -1072,60 +1041,65 @@ export default function MCP() {
                       onClick={e => e.stopPropagation()}
                     >
                       {!srv.readyToPush ? (
-                        <button
-                          type="button"
+                        <GlassButton
+                          size="md"
+                          material="tinted"
+                          className="bg-[rgba(251,191,36,0.16)] text-[var(--color-warning)]"
+                          icon={<KeyRound />}
+                          iconPosition="start"
                           onClick={() => void openEditDrawer(srv.name)}
-                          className="flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg"
-                          style={{ background: 'rgba(251,191,36,0.16)', color: 'var(--color-warning)' }}
                         >
-                          <KeyRound size={12} />
                           {t('mcp.configureSecretsNow')}
-                        </button>
+                        </GlassButton>
                       ) : (
-                        <button
-                          type="button"
+                        <GlassButton
+                          size="md"
+                          material="tinted"
+                          className="bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                          icon={<Share2 />}
+                          iconPosition="start"
                           onClick={() => openDistributeDialog(srv)}
-                          className="btn-secondary flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg"
                         >
-                          <Share2 size={12} />
                           {t('mcp.manageDistribute')}
-                        </button>
+                        </GlassButton>
                       )}
 
-                      <div className="flex items-center gap-1">
+                      <GlassButtonGroup
+                        aria-label={srv.name}
+                        size="md"
+                        material="tinted"
+                        className="bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                      >
                         {!srv.readyToPush && (srv.pushedAgents ?? []).length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => openDistributeDialog(srv)}
-                            className="p-1.5 rounded-lg transition-colors"
-                            style={{ color: 'var(--text-muted)' }}
+                          <GlassButtonGroupItem
+                            aria-label={t('mcp.manageDistribute')}
                             title={t('mcp.manageDistribute')}
+                            className="px-0"
+                            onClick={() => openDistributeDialog(srv)}
                           >
-                            <Share2 size={13} />
-                          </button>
+                            <Share2 />
+                          </GlassButtonGroupItem>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => void handleToggleEnabled(srv)}
-                          className="p-1.5 rounded-lg transition-colors"
-                          style={{ color: srv.enabled ? 'var(--color-success)' : 'var(--text-muted)' }}
+                        <GlassButtonGroupItem
+                          aria-label={srv.enabled ? t('mcp.disableServer') : t('mcp.enableServer')}
                           title={srv.enabled ? t('mcp.disableServer') : t('mcp.enableServer')}
+                          className={`px-0 ${srv.enabled ? 'text-[var(--color-success)]' : 'text-[var(--text-muted)]'}`}
+                          onClick={() => void handleToggleEnabled(srv)}
                         >
-                          <Power size={13} />
-                        </button>
-                        <button
-                          type="button"
+                          <Power />
+                        </GlassButtonGroupItem>
+                        <GlassButtonGroupItem
+                          aria-label={t('common.delete')}
+                          title={t('common.delete')}
+                          className="px-0 text-[var(--color-error)]"
                           onClick={() => {
                             setDeleteTarget(srv)
                             setDeleteAlsoAgents(true)
                           }}
-                          className="p-1.5 rounded-lg transition-colors"
-                          style={{ color: 'var(--color-error)' }}
-                          title={t('common.delete')}
                         >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
+                          <Trash2 />
+                        </GlassButtonGroupItem>
+                      </GlassButtonGroup>
                     </div>
                   )}
                 </div>
@@ -1135,503 +1109,352 @@ export default function MCP() {
         )}
       </div>
 
-      {/* Right-Side Editor Drawer */}
-      {drawerOpen && (
-        <div
-          className="fixed inset-0 z-40 flex justify-end"
-          style={{ background: 'rgba(0,0,0,0.45)' }}
-          onClick={() => !drawerSaving && setDrawerOpen(false)}
-        >
-          <div
-            className="h-full w-full max-w-2xl flex flex-col shadow-2xl"
-            style={{ background: 'var(--bg-surface)', borderLeft: '1px solid var(--border-base)' }}
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="px-6 py-4 flex items-center justify-between" style={{ borderBottom: '1px solid var(--border-base)' }}>
-              <h3 className="text-base font-semibold flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
-                <Plug size={16} style={{ color: 'var(--accent-primary)' }} />
-                {draft.originalName ? t('mcp.editServer') : t('mcp.createServer')}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(false)}
-                className="p-1.5 rounded-lg"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <X size={16} />
-              </button>
+      {/* Server Editor Dialog */}
+      <GlassDialog
+        open={drawerOpen}
+        dismissible={!drawerSaving}
+        onOpenChange={(next, details) => {
+          if (next) return
+          // The pane is fully controlled by the parent: Save keeps it open until the
+          // save finishes (success closes it, failure shows the error below).
+          if (details.reason === 'close-press') {
+            details.cancel()
+            return
+          }
+          if (!drawerSaving) setDrawerOpen(false)
+        }}
+      >
+        <GlassDialogContent className="w-[min(42rem,calc(100%-2rem))]">
+          <GlassDialogIcon>
+            <Plug style={{ color: 'var(--accent-primary)' }} />
+          </GlassDialogIcon>
+          <GlassDialogTitle>
+            {draft.originalName ? t('mcp.editServer') : t('mcp.createServer')}
+          </GlassDialogTitle>
+
+          <div className="min-h-0 flex-1 overflow-y-auto pr-1 space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <Field name="mcp-name">
+                <FieldLabel className="mb-1.5 block text-xs opacity-60">{t('mcp.fieldName')}</FieldLabel>
+                <GlassInput
+                  size="lg"
+                  value={draft.name}
+                  onValueChange={value => setDraft(prev => ({ ...prev, name: value }))}
+                  placeholder={t('mcp.fieldNamePlaceholder')}
+                  clearLabel={t('common.clear')}
+                  className="w-full"
+                  inputClassName="font-mono"
+                />
+              </Field>
+              <Field name="mcp-description">
+                <FieldLabel className="mb-1.5 block text-xs opacity-60">{t('mcp.fieldDesc')}</FieldLabel>
+                <GlassInput
+                  size="lg"
+                  value={draft.description}
+                  onValueChange={value => setDraft(prev => ({ ...prev, description: value }))}
+                  placeholder={t('mcp.fieldDescPlaceholder')}
+                  clearLabel={t('common.clear')}
+                  className="w-full"
+                />
+              </Field>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6 space-y-5">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>
-                    {t('mcp.fieldName')}
-                  </label>
-                  <input
-                    value={draft.name}
-                    onChange={e => setDraft(prev => ({ ...prev, name: e.target.value }))}
-                    placeholder={t('mcp.fieldNamePlaceholder')}
-                    className="input-base font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>
-                    {t('mcp.fieldDesc')}
-                  </label>
-                  <input
-                    value={draft.description}
-                    onChange={e => setDraft(prev => ({ ...prev, description: e.target.value }))}
-                    placeholder={t('mcp.fieldDescPlaceholder')}
-                    className="input-base"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>
-                  {t('mcp.fieldTransport')}
-                </label>
-                <div className="inline-flex rounded-xl p-1 gap-1" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-base)' }}>
-                  {([
-                    ['stdio', t('mcp.transportStdio')],
-                    ['http', t('mcp.transportHttp')],
-                    ['sse', t('mcp.transportSse')],
-                  ] as const).map(([val, label]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => setDraft(prev => ({ ...prev, transport: val }))}
-                      className="px-3 py-1.5 rounded-lg text-xs transition-all"
-                      style={draft.transport === val ? {
-                        background: 'var(--active-surface)',
-                        color: 'var(--active-text)',
-                        border: '1px solid var(--active-border)',
-                      } : {
-                        color: 'var(--text-muted)',
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {draft.transport === 'stdio' ? (
-                <>
-                  <div>
-                    <label className="block text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>
-                      {t('mcp.fieldCommand')}
-                    </label>
-                    <input
-                      value={draft.command}
-                      onChange={e => setDraft(prev => ({ ...prev, command: e.target.value }))}
-                      placeholder={t('mcp.fieldCommandPlaceholder')}
-                      className="input-base font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>
-                      {t('mcp.fieldArgs')}
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={draft.argsText}
-                      onChange={e => setDraft(prev => ({ ...prev, argsText: e.target.value }))}
-                      placeholder={t('mcp.fieldArgsPlaceholder')}
-                      className="input-base font-mono text-xs"
-                    />
-                  </div>
-                  <KeyValueEditorSection
-                    title={t('mcp.fieldEnv')}
-                    rows={draft.envRows}
-                    onChange={rows => setDraft(prev => ({ ...prev, envRows: rows }))}
-                    t={t}
-                  />
-                </>
-              ) : (
-                <>
-                  <div>
-                    <label className="block text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>
-                      {t('mcp.fieldUrl')}
-                    </label>
-                    <input
-                      value={draft.url}
-                      onChange={e => setDraft(prev => ({ ...prev, url: e.target.value }))}
-                      placeholder={t('mcp.fieldUrlPlaceholder')}
-                      className="input-base font-mono"
-                    />
-                  </div>
-                  <KeyValueEditorSection
-                    title={t('mcp.fieldHeaders')}
-                    rows={draft.headerRows}
-                    onChange={rows => setDraft(prev => ({ ...prev, headerRows: rows }))}
-                    t={t}
-                  />
-                </>
-              )}
-
-              <div
-                className="rounded-xl p-3 flex items-start gap-2.5 text-xs"
-                style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-base)', color: 'var(--text-muted)' }}
-              >
-                <Lock size={14} className="mt-0.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
-                <span>{t('mcp.secretNotice')}</span>
-              </div>
-
-              {drawerError && (
-                <div
-                  className="rounded-xl px-3 py-2 text-xs break-all"
-                  style={{ background: 'rgba(248,113,113,0.12)', border: '1px solid rgba(248,113,113,0.35)', color: 'var(--color-error)' }}
-                >
-                  {drawerError}
-                </div>
-              )}
+            <div>
+              <label className="block text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>
+                {t('mcp.fieldTransport')}
+              </label>
+              <GlassTabs
+                aria-label={t('mcp.fieldTransport')}
+                size="md"
+                value={draft.transport}
+                onValueChange={value => setDraft(prev => ({ ...prev, transport: value as 'stdio' | 'http' | 'sse' }))}
+                highlightClassName="bg-[var(--bg-elevated)]"
+                options={[
+                  { value: 'stdio', label: t('mcp.transportStdio') },
+                  { value: 'http', label: t('mcp.transportHttp') },
+                  { value: 'sse', label: t('mcp.transportSse') },
+                ]}
+              />
             </div>
 
-            <div className="px-6 py-4 flex items-center justify-end gap-3" style={{ borderTop: '1px solid var(--border-base)' }}>
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(false)}
-                disabled={drawerSaving}
-                className="btn-secondary px-4 py-2 rounded-lg text-sm"
-              >
-                {t('common.cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleSaveDraft()}
-                disabled={drawerSaving || !draft.name.trim()}
-                className="btn-primary px-5 py-2 rounded-lg text-sm disabled:opacity-50"
-              >
-                {drawerSaving ? t('common.saving') : t('common.save')}
-              </button>
+            {draft.transport === 'stdio' ? (
+              <>
+                <Field name="mcp-command">
+                  <FieldLabel className="mb-1.5 block text-xs opacity-60">{t('mcp.fieldCommand')}</FieldLabel>
+                  <GlassInput
+                    size="lg"
+                    value={draft.command}
+                    onValueChange={value => setDraft(prev => ({ ...prev, command: value }))}
+                    placeholder={t('mcp.fieldCommandPlaceholder')}
+                    clearLabel={t('common.clear')}
+                    className="w-full"
+                    inputClassName="font-mono"
+                  />
+                </Field>
+                <div>
+                  <label className="block text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>
+                    {t('mcp.fieldArgs')}
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={draft.argsText}
+                    onChange={e => setDraft(prev => ({ ...prev, argsText: e.target.value }))}
+                    placeholder={t('mcp.fieldArgsPlaceholder')}
+                    className="input-base font-mono text-xs"
+                  />
+                </div>
+                <KeyValueEditorSection
+                  title={t('mcp.fieldEnv')}
+                  rows={draft.envRows}
+                  onChange={rows => setDraft(prev => ({ ...prev, envRows: rows }))}
+                  t={t}
+                />
+              </>
+            ) : (
+              <>
+                <Field name="mcp-url">
+                  <FieldLabel className="mb-1.5 block text-xs opacity-60">{t('mcp.fieldUrl')}</FieldLabel>
+                  <GlassInput
+                    size="lg"
+                    value={draft.url}
+                    onValueChange={value => setDraft(prev => ({ ...prev, url: value }))}
+                    placeholder={t('mcp.fieldUrlPlaceholder')}
+                    clearLabel={t('common.clear')}
+                    className="w-full"
+                    inputClassName="font-mono"
+                  />
+                </Field>
+                <KeyValueEditorSection
+                  title={t('mcp.fieldHeaders')}
+                  rows={draft.headerRows}
+                  onChange={rows => setDraft(prev => ({ ...prev, headerRows: rows }))}
+                  t={t}
+                />
+              </>
+            )}
+
+            <div
+              className="rounded-xl p-3 flex items-start gap-2.5 text-xs"
+              style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-base)', color: 'var(--text-muted)' }}
+            >
+              <Lock size={14} className="mt-0.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+              <span>{t('mcp.secretNotice')}</span>
             </div>
           </div>
-        </div>
-      )}
+
+          {drawerError && (
+            <div
+              className="rounded-xl px-3 py-2 text-xs break-all"
+              style={{ background: 'rgba(248,113,113,0.12)', border: '1px solid rgba(248,113,113,0.35)', color: 'var(--color-error)' }}
+            >
+              {drawerError}
+            </div>
+          )}
+
+          <GlassDialogFooter>
+            <GlassDialogClose onClick={() => setDrawerOpen(false)} disabled={drawerSaving}>
+              {t('common.cancel')}
+            </GlassDialogClose>
+            <GlassDialogClose
+              variant="solid"
+              onClick={() => void handleSaveDraft()}
+              disabled={drawerSaving || !draft.name.trim()}
+            >
+              {drawerSaving ? t('common.saving') : t('common.save')}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
       {/* Single-Card Distribution Dialog */}
-      <AnimatedDialog
+      <GlassDialog
         open={Boolean(distTargetServer)}
-        onClose={() => !distSaving && setDistTargetServer(null)}
-        width="w-[480px] max-w-[calc(100vw-2rem)]"
+        dismissible={!distSaving}
+        onOpenChange={(next, details) => {
+          if (next) return
+          // Fully controlled by the parent: Confirm keeps the pane open until the
+          // distribution finishes (success closes it, conflicts/errors keep it up).
+          if (details.reason === 'close-press') {
+            details.cancel()
+            return
+          }
+          if (!distSaving) setDistTargetServer(null)
+        }}
       >
-        {distTargetServer && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
+        <GlassDialogContent className="w-[min(30rem,calc(100%-2rem))]">
+          {distTargetServer && (
+            <>
+              <GlassDialogIcon>
+                <Share2 style={{ color: 'var(--accent-primary)' }} />
+              </GlassDialogIcon>
+              <GlassDialogTitle>
                 {t('mcp.distributeTitle', { name: distTargetServer.name })}
-              </h3>
-              <button type="button" onClick={() => setDistTargetServer(null)} style={{ color: 'var(--text-muted)' }}>
-                <X size={16} />
-              </button>
-            </div>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('mcp.distributeHint')}</p>
+              </GlassDialogTitle>
+              <GlassDialogDescription>{t('mcp.distributeHint')}</GlassDialogDescription>
 
-            {!distTargetServer.readyToPush && (
-              <div
-                className="rounded-xl p-3 flex items-center justify-between gap-2 text-xs"
-                style={{ background: 'rgba(251,191,36,0.14)', border: '1px solid rgba(251,191,36,0.35)', color: 'var(--color-warning)' }}
-              >
-                <span>
-                  {t('mcp.missingSecretsGateTip', { keys: formatMCPMissingSecretKeys(distTargetServer.missingSecrets) })}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const name = distTargetServer.name
-                    setDistTargetServer(null)
-                    void openEditDrawer(name)
-                  }}
-                  className="shrink-0 px-2.5 py-1 rounded-lg font-medium"
-                  style={{ background: 'rgba(251,191,36,0.22)' }}
+              {!distTargetServer.readyToPush && (
+                <div
+                  className="rounded-xl p-3 flex items-center justify-between gap-2 text-xs"
+                  style={{ background: 'rgba(251,191,36,0.14)', border: '1px solid rgba(251,191,36,0.35)', color: 'var(--color-warning)' }}
                 >
-                  {t('mcp.configureSecretsNow')}
-                </button>
-              </div>
-            )}
-
-            <div className="space-y-2 max-h-72 overflow-y-auto">
-              {targets.map(target => {
-                const checked = distSelectedAgents.includes(target.agentName)
-                const disableAdd = !checked && !distTargetServer.readyToPush
-                return (
-                  <label
-                    key={target.agentName}
-                    className={`flex items-center gap-3 p-2.5 rounded-xl border transition-all ${disableAdd ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'}`}
-                    style={checked ? {
-                      background: 'var(--accent-glow)',
-                      borderColor: 'var(--border-accent)',
-                    } : {
-                      background: 'var(--bg-surface)',
-                      borderColor: 'var(--border-base)',
+                  <span>
+                    {t('mcp.missingSecretsGateTip', { keys: formatMCPMissingSecretKeys(distTargetServer.missingSecrets) })}
+                  </span>
+                  <GlassButton
+                    size="md"
+                    material="tinted"
+                    className="shrink-0 bg-[rgba(251,191,36,0.22)] text-[var(--color-warning)]"
+                    onClick={() => {
+                      const name = distTargetServer.name
+                      setDistTargetServer(null)
+                      void openEditDrawer(name)
                     }}
                   >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={disableAdd}
-                      onChange={() =>
-                        setDistSelectedAgents(prev =>
-                          checked ? prev.filter(n => n !== target.agentName) : [...prev, target.agentName],
-                        )
-                      }
-                    />
-                    <ToolIcon name={target.agentName} size={22} />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{target.agentName}</p>
-                      <p className="text-[11px] font-mono truncate" style={{ color: 'var(--text-muted)' }}>
-                        {target.mcpConfigPath}
-                      </p>
+                    {t('mcp.configureSecretsNow')}
+                  </GlassButton>
+                </div>
+              )}
+
+              <div className="min-h-0 space-y-2 max-h-72 overflow-y-auto">
+                {targets.map(target => {
+                  const checked = distSelectedAgents.includes(target.agentName)
+                  const disableAdd = !checked && !distTargetServer.readyToPush
+                  return (
+                    <div
+                      key={target.agentName}
+                      className={`flex items-center gap-3 p-2.5 rounded-xl border transition-all ${disableAdd ? 'opacity-45 cursor-not-allowed' : ''}`}
+                      style={checked ? {
+                        background: 'var(--accent-glow)',
+                        borderColor: 'var(--border-accent)',
+                      } : {
+                        background: 'var(--bg-surface)',
+                        borderColor: 'var(--border-base)',
+                      }}
+                    >
+                      <ToolIcon name={target.agentName} size={22} />
+                      <div className="min-w-0 flex-1">
+                        <Checkbox
+                          checked={checked}
+                          disabled={disableAdd}
+                          onChange={() =>
+                            setDistSelectedAgents(prev =>
+                              checked ? prev.filter(n => n !== target.agentName) : [...prev, target.agentName],
+                            )
+                          }
+                          label={target.agentName}
+                          description={target.mcpConfigPath}
+                        />
+                      </div>
                     </div>
-                  </label>
-                )
-              })}
-            </div>
-
-            {distError && (
-              <div className="rounded-lg px-3 py-2 text-xs break-all" style={{ background: 'rgba(248,113,113,0.12)', color: 'var(--color-error)' }}>
-                {distError}
+                  )
+                })}
               </div>
-            )}
 
-            <div className="flex justify-end gap-3">
-              <button type="button" onClick={() => setDistTargetServer(null)} className="btn-secondary px-4 py-2 rounded-lg text-sm">
-                {t('common.cancel')}
-              </button>
-              <button
-                type="button"
-                disabled={distSaving || (distSelectedAgents.length > 0 && !distTargetServer.readyToPush)}
-                onClick={() => void submitSingleDistribution(distTargetServer.name, distSelectedAgents, false)}
-                className="btn-primary px-4 py-2 rounded-lg text-sm disabled:opacity-50"
-              >
-                {distSaving ? t('common.saving') : t('common.confirm')}
-              </button>
-            </div>
-          </div>
-        )}
-      </AnimatedDialog>
+              {distError && (
+                <div className="rounded-lg px-3 py-2 text-xs break-all" style={{ background: 'rgba(248,113,113,0.12)', color: 'var(--color-error)' }}>
+                  {distError}
+                </div>
+              )}
+
+              <GlassDialogFooter>
+                <GlassDialogClose onClick={() => setDistTargetServer(null)}>
+                  {t('common.cancel')}
+                </GlassDialogClose>
+                <GlassDialogClose
+                  variant="solid"
+                  disabled={distSaving || (distSelectedAgents.length > 0 && !distTargetServer.readyToPush)}
+                  onClick={() => void submitSingleDistribution(distTargetServer.name, distSelectedAgents, false)}
+                >
+                  {distSaving ? t('common.saving') : t('common.confirm')}
+                </GlassDialogClose>
+              </GlassDialogFooter>
+            </>
+          )}
+        </GlassDialogContent>
+      </GlassDialog>
 
       {/* Paste JSON Import Dialog */}
-      <AnimatedDialog
+      <GlassDialog
         open={pasteOpen}
-        onClose={() => !pasteBusy && setPasteOpen(false)}
-        width="w-[680px] max-w-[calc(100vw-2rem)]"
+        dismissible={!pasteBusy}
+        onOpenChange={(next, details) => {
+          if (next) return
+          // Fully controlled by the parent: Import keeps the pane open until the
+          // import finishes (success closes it, failure shows the error below).
+          if (details.reason === 'close-press') {
+            details.cancel()
+            return
+          }
+          if (!pasteBusy) setPasteOpen(false)
+        }}
       >
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-              {t('mcp.pasteTitle')}
-            </h3>
-            <button type="button" onClick={() => setPasteOpen(false)} style={{ color: 'var(--text-muted)' }}>
-              <X size={16} />
-            </button>
-          </div>
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('mcp.pasteHint')}</p>
+        <GlassDialogContent className="w-[min(42.5rem,calc(100%-2rem))]">
+          <GlassDialogIcon>
+            <FileCode2 style={{ color: 'var(--accent-primary)' }} />
+          </GlassDialogIcon>
+          <GlassDialogTitle>{t('mcp.pasteTitle')}</GlassDialogTitle>
+          <GlassDialogDescription>{t('mcp.pasteHint')}</GlassDialogDescription>
 
-          <textarea
-            rows={7}
-            value={rawSnippet}
-            onChange={e => setRawSnippet(e.target.value)}
-            placeholder={t('mcp.pastePlaceholder')}
-            className="input-base font-mono text-xs"
-          />
+          <div className="min-h-0 flex-1 overflow-y-auto pr-1 space-y-4">
+            <textarea
+              rows={7}
+              value={rawSnippet}
+              onChange={e => setRawSnippet(e.target.value)}
+              placeholder={t('mcp.pastePlaceholder')}
+              className="input-base font-mono text-xs"
+            />
 
-          <div className="flex items-center justify-between gap-2">
-            <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
-              <input
-                type="checkbox"
+            <div className="flex items-center justify-between gap-2">
+              <Checkbox
+                size="sm"
+                label={t('mcp.overwriteExisting')}
                 checked={pasteOverwrite}
-                onChange={e => {
-                  const next = e.target.checked
+                onChange={next => {
                   setPasteOverwrite(next)
                   if (next) {
                     setParsedItems(prev => prev.map(p => ({ ...p, selected: true })))
                   }
                 }}
               />
-              {t('mcp.overwriteExisting')}
-            </label>
-            <button
-              type="button"
-              onClick={() => void handleParseSnippet()}
-              disabled={pasteBusy || !rawSnippet.trim()}
-              className="btn-secondary px-3 py-1.5 rounded-lg text-xs disabled:opacity-50"
-            >
-              {t('mcp.parseAction')}
-            </button>
-          </div>
-
-          {parsedItems.length > 0 && (
-            <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
-              {parsedItems.map((item, idx) => (
-                <div
-                  key={`${item.name}-${idx}`}
-                  className="rounded-xl p-3 space-y-2"
-                  style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <input
-                      type="checkbox"
-                      checked={item.selected}
-                      onChange={e =>
-                        setParsedItems(prev =>
-                          prev.map((p, i) => (i === idx ? { ...p, selected: e.target.checked } : p)),
-                        )
-                      }
-                    />
-                    <input
-                      value={item.name}
-                      onChange={e =>
-                        setParsedItems(prev =>
-                          prev.map((p, i) => (i === idx ? { ...p, name: e.target.value } : p)),
-                        )
-                      }
-                      className="input-base font-mono text-xs py-1 max-w-[200px]"
-                    />
-                    <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded" style={{ background: 'var(--bg-elevated)', color: 'var(--accent-primary)' }}>
-                      {item.transport}
-                    </span>
-                    {item.existingInLibrary && (
-                      <span className="text-[11px] px-2 py-0.5 rounded" style={{ background: 'rgba(251,191,36,0.14)', color: 'var(--color-warning)' }}>
-                        {t('mcp.existsTag')}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs font-mono truncate" style={{ color: 'var(--text-muted)' }}>
-                    {item.transport === 'stdio' ? [item.command, ...item.args].join(' ') : item.url}
-                  </p>
-                  {(item.envRows.length > 0 || item.headerRows.length > 0) && (
-                    <div className="space-y-1.5 pt-1">
-                      {(item.transport === 'stdio' ? item.envRows : item.headerRows).map((row, rIdx) => (
-                        <div key={`${row.key}-${rIdx}`} className="flex items-center gap-2">
-                          <span className="font-mono text-xs w-44 truncate" style={{ color: 'var(--text-secondary)' }} title={row.key}>
-                            {row.key}
-                          </span>
-                          <input
-                            type={row.secret && !row.revealed ? 'password' : 'text'}
-                            value={row.value}
-                            placeholder={row.secret ? t('mcp.secretValuePlaceholder') : t('mcp.valuePlaceholder')}
-                            onChange={e =>
-                              setParsedItems(prev =>
-                                prev.map((p, i) => {
-                                  if (i !== idx) return p
-                                  const keyField = p.transport === 'stdio' ? 'envRows' : 'headerRows'
-                                  return {
-                                    ...p,
-                                    [keyField]: p[keyField].map((r, j) => (j === rIdx ? { ...r, value: e.target.value } : r)),
-                                  }
-                                }),
-                              )
-                            }
-                            className="input-base flex-1 font-mono text-xs py-1"
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setParsedItems(prev =>
-                                prev.map((p, i) => {
-                                  if (i !== idx) return p
-                                  const keyField = p.transport === 'stdio' ? 'envRows' : 'headerRows'
-                                  return {
-                                    ...p,
-                                    [keyField]: p[keyField].map((r, j) => (j === rIdx ? { ...r, secret: !r.secret } : r)),
-                                  }
-                                }),
-                              )
-                            }
-                            className="px-2 py-1 rounded text-[11px] flex items-center gap-1 shrink-0"
-                            style={row.secret ? {
-                              background: 'rgba(251,191,36,0.16)',
-                              color: 'var(--color-warning)',
-                            } : {
-                              background: 'var(--bg-elevated)',
-                              color: 'var(--text-muted)',
-                            }}
-                            title={row.secret ? t('mcp.secretToggleOn') : t('mcp.secretToggleOff')}
-                          >
-                            {row.secret ? <Lock size={11} /> : <Unlock size={11} />}
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
+              <GlassButton
+                size="md"
+                material="tinted"
+                className="bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                onClick={() => void handleParseSnippet()}
+                disabled={pasteBusy || !rawSnippet.trim()}
+              >
+                {t('mcp.parseAction')}
+              </GlassButton>
             </div>
-          )}
 
-          {pasteError && (
-            <div className="rounded-lg px-3 py-2 text-xs break-all" style={{ background: 'rgba(248,113,113,0.12)', color: 'var(--color-error)' }}>
-              {pasteError}
-            </div>
-          )}
-
-          <div className="flex justify-end gap-3">
-            <button type="button" onClick={() => setPasteOpen(false)} className="btn-secondary px-4 py-2 rounded-lg text-sm">
-              {t('common.cancel')}
-            </button>
-            <button
-              type="button"
-              disabled={pasteBusy || parsedItems.filter(p => p.selected).length === 0}
-              onClick={() => void handleImportParsed()}
-              className="btn-primary px-4 py-2 rounded-lg text-sm disabled:opacity-50"
-            >
-              {t('mcp.importSelected', { count: parsedItems.filter(p => p.selected).length })}
-            </button>
-          </div>
-        </div>
-      </AnimatedDialog>
-
-      {/* Scan Local Agents Import Dialog */}
-      <AnimatedDialog
-        open={scanOpen}
-        onClose={() => !scanBusy && setScanOpen(false)}
-        width="w-[680px] max-w-[calc(100vw-2rem)]"
-      >
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-              {t('mcp.scanTitle')}
-            </h3>
-            <button type="button" onClick={() => setScanOpen(false)} style={{ color: 'var(--text-muted)' }}>
-              <X size={16} />
-            </button>
-          </div>
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('mcp.scanHint')}</p>
-
-          {scanBusy && scannedItems.length === 0 ? (
-            <div className="py-8 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
-              {t('common.loading')}
-            </div>
-          ) : scannedItems.length === 0 ? (
-            <div className="py-6 text-center text-xs rounded-xl" style={{ background: 'var(--bg-surface)', color: 'var(--text-muted)' }}>
-              {t('mcp.scanEmpty')}
-            </div>
-          ) : (
-            <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
-              {scannedItems.map((item, idx) => {
-                const keys = item.transport === 'stdio' ? item.envKeys : item.headerKeys
-                return (
+            {parsedItems.length > 0 && (
+              <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
+                {parsedItems.map((item, idx) => (
                   <div
-                    key={item.id}
+                    key={`${item.name}-${idx}`}
                     className="rounded-xl p-3 space-y-2"
                     style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
                   >
-                    <div className="flex items-center gap-2.5 flex-wrap">
-                      <input
-                        type="checkbox"
+                    <div className="flex items-center gap-2.5">
+                      <Checkbox
+                        size="sm"
+                        label=""
                         checked={item.selected}
-                        onChange={e =>
-                          setScannedItems(prev =>
-                            prev.map((s, i) => (i === idx ? { ...s, selected: e.target.checked } : s)),
+                        onChange={checked =>
+                          setParsedItems(prev =>
+                            prev.map((p, i) => (i === idx ? { ...p, selected: checked } : p)),
                           )
                         }
                       />
-                      <ToolIcon name={item.agentName} size={18} />
-                      <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{item.agentName}</span>
-                      <span className="font-mono text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{item.name}</span>
+                      <input
+                        value={item.name}
+                        onChange={e =>
+                          setParsedItems(prev =>
+                            prev.map((p, i) => (i === idx ? { ...p, name: e.target.value } : p)),
+                          )
+                        }
+                        className="input-base font-mono text-xs py-1 max-w-[200px]"
+                      />
                       <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded" style={{ background: 'var(--bg-elevated)', color: 'var(--accent-primary)' }}>
                         {item.transport}
                       </span>
@@ -1642,69 +1465,217 @@ export default function MCP() {
                       )}
                     </div>
                     <p className="text-xs font-mono truncate" style={{ color: 'var(--text-muted)' }}>
-                      {item.transport === 'stdio' ? [item.command, ...(item.args ?? [])].join(' ') : item.url}
+                      {item.transport === 'stdio' ? [item.command, ...item.args].join(' ') : item.url}
                     </p>
-                    {keys.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {keys.map((k, kIdx) => (
-                          <button
-                            key={k.key}
-                            type="button"
-                            onClick={() =>
-                              setScannedItems(prev =>
-                                prev.map((s, i) => {
-                                  if (i !== idx) return s
-                                  const field = s.transport === 'stdio' ? 'envKeys' : 'headerKeys'
-                                  return {
-                                    ...s,
-                                    [field]: s[field].map((entry, j) =>
-                                      j === kIdx ? { ...entry, secret: !entry.secret } : entry,
-                                    ),
-                                  }
-                                }),
-                              )
-                            }
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono"
-                            style={k.secret ? {
-                              background: 'rgba(52,211,153,0.14)',
-                              color: 'var(--color-success)',
-                              border: '1px solid rgba(52,211,153,0.35)',
-                            } : {
-                              background: 'var(--bg-elevated)',
-                              color: 'var(--text-muted)',
-                              border: '1px solid var(--border-base)',
-                            }}
-                            title={k.secret ? t('mcp.secretToggleOn') : t('mcp.secretToggleOff')}
-                          >
-                            {k.secret ? <Lock size={10} /> : <Unlock size={10} />}
-                            {k.key}
-                          </button>
+                    {(item.envRows.length > 0 || item.headerRows.length > 0) && (
+                      <div className="space-y-1.5 pt-1">
+                        {(item.transport === 'stdio' ? item.envRows : item.headerRows).map((row, rIdx) => (
+                          <div key={`${row.key}-${rIdx}`} className="flex items-center gap-2">
+                            <span className="font-mono text-xs w-44 truncate" style={{ color: 'var(--text-secondary)' }} title={row.key}>
+                              {row.key}
+                            </span>
+                            <input
+                              type={row.secret && !row.revealed ? 'password' : 'text'}
+                              value={row.value}
+                              placeholder={row.secret ? t('mcp.secretValuePlaceholder') : t('mcp.valuePlaceholder')}
+                              onChange={e =>
+                                setParsedItems(prev =>
+                                  prev.map((p, i) => {
+                                    if (i !== idx) return p
+                                    const keyField = p.transport === 'stdio' ? 'envRows' : 'headerRows'
+                                    return {
+                                      ...p,
+                                      [keyField]: p[keyField].map((r, j) => (j === rIdx ? { ...r, value: e.target.value } : r)),
+                                    }
+                                  }),
+                                )
+                              }
+                              className="input-base flex-1 font-mono text-xs py-1"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setParsedItems(prev =>
+                                  prev.map((p, i) => {
+                                    if (i !== idx) return p
+                                    const keyField = p.transport === 'stdio' ? 'envRows' : 'headerRows'
+                                    return {
+                                      ...p,
+                                      [keyField]: p[keyField].map((r, j) => (j === rIdx ? { ...r, secret: !r.secret } : r)),
+                                    }
+                                  }),
+                                )
+                              }
+                              className="px-2 py-1 rounded text-[11px] flex items-center gap-1 shrink-0"
+                              style={row.secret ? {
+                                background: 'rgba(251,191,36,0.16)',
+                                color: 'var(--color-warning)',
+                              } : {
+                                background: 'var(--bg-elevated)',
+                                color: 'var(--text-muted)',
+                              }}
+                              title={row.secret ? t('mcp.secretToggleOn') : t('mcp.secretToggleOff')}
+                            >
+                              {row.secret ? <Lock size={11} /> : <Unlock size={11} />}
+                            </button>
+                          </div>
                         ))}
                       </div>
                     )}
                   </div>
-                )
-              })}
+                ))}
+              </div>
+            )}
+
+          </div>
+
+          {pasteError && (
+            <div className="rounded-lg px-3 py-2 text-xs break-all" style={{ background: 'rgba(248,113,113,0.12)', color: 'var(--color-error)' }}>
+              {pasteError}
             </div>
           )}
 
+          <GlassDialogFooter>
+            <GlassDialogClose onClick={() => setPasteOpen(false)}>
+              {t('common.cancel')}
+            </GlassDialogClose>
+            <GlassDialogClose
+              variant="solid"
+              disabled={pasteBusy || parsedItems.filter(p => p.selected).length === 0}
+              onClick={() => void handleImportParsed()}
+            >
+              {t('mcp.importSelected', { count: parsedItems.filter(p => p.selected).length })}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Scan Local Agents Import Dialog */}
+      <GlassDialog
+        open={scanOpen}
+        dismissible={!scanBusy}
+        onOpenChange={(next, details) => {
+          if (next) return
+          // Fully controlled by the parent: Import keeps the pane open until the
+          // import finishes (success closes it, failure shows the error below).
+          if (details.reason === 'close-press') {
+            details.cancel()
+            return
+          }
+          if (!scanBusy) setScanOpen(false)
+        }}
+      >
+        <GlassDialogContent className="w-[min(42.5rem,calc(100%-2rem))]">
+          <GlassDialogIcon>
+            <Download style={{ color: 'var(--accent-primary)' }} />
+          </GlassDialogIcon>
+          <GlassDialogTitle>{t('mcp.scanTitle')}</GlassDialogTitle>
+          <GlassDialogDescription>{t('mcp.scanHint')}</GlassDialogDescription>
+
+          <div className="min-h-0 flex-1 overflow-y-auto pr-1 space-y-4">
+            {scanBusy && scannedItems.length === 0 ? (
+              <div className="py-8 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
+                {t('common.loading')}
+              </div>
+            ) : scannedItems.length === 0 ? (
+              <div className="py-6 text-center text-xs rounded-xl" style={{ background: 'var(--bg-surface)', color: 'var(--text-muted)' }}>
+                {t('mcp.scanEmpty')}
+              </div>
+            ) : (
+              <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                {scannedItems.map((item, idx) => {
+                  const keys = item.transport === 'stdio' ? item.envKeys : item.headerKeys
+                  return (
+                    <div
+                      key={item.id}
+                      className="rounded-xl p-3 space-y-2"
+                      style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
+                    >
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        <Checkbox
+                          size="sm"
+                          label=""
+                          checked={item.selected}
+                          onChange={checked =>
+                            setScannedItems(prev =>
+                              prev.map((s, i) => (i === idx ? { ...s, selected: checked } : s)),
+                            )
+                          }
+                        />
+                        <ToolIcon name={item.agentName} size={18} />
+                        <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{item.agentName}</span>
+                        <span className="font-mono text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{item.name}</span>
+                        <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded" style={{ background: 'var(--bg-elevated)', color: 'var(--accent-primary)' }}>
+                          {item.transport}
+                        </span>
+                        {item.existingInLibrary && (
+                          <span className="text-[11px] px-2 py-0.5 rounded" style={{ background: 'rgba(251,191,36,0.14)', color: 'var(--color-warning)' }}>
+                            {t('mcp.existsTag')}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs font-mono truncate" style={{ color: 'var(--text-muted)' }}>
+                        {item.transport === 'stdio' ? [item.command, ...(item.args ?? [])].join(' ') : item.url}
+                      </p>
+                      {keys.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {keys.map((k, kIdx) => (
+                            <button
+                              key={k.key}
+                              type="button"
+                              onClick={() =>
+                                setScannedItems(prev =>
+                                  prev.map((s, i) => {
+                                    if (i !== idx) return s
+                                    const field = s.transport === 'stdio' ? 'envKeys' : 'headerKeys'
+                                    return {
+                                      ...s,
+                                      [field]: s[field].map((entry, j) =>
+                                        j === kIdx ? { ...entry, secret: !entry.secret } : entry,
+                                      ),
+                                    }
+                                  }),
+                                )
+                              }
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono"
+                              style={k.secret ? {
+                                background: 'rgba(52,211,153,0.14)',
+                                color: 'var(--color-success)',
+                                border: '1px solid rgba(52,211,153,0.35)',
+                              } : {
+                                background: 'var(--bg-elevated)',
+                                color: 'var(--text-muted)',
+                                border: '1px solid var(--border-base)',
+                              }}
+                              title={k.secret ? t('mcp.secretToggleOn') : t('mcp.secretToggleOff')}
+                            >
+                              {k.secret ? <Lock size={10} /> : <Unlock size={10} />}
+                              {k.key}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+
+          </div>
+
           <div className="space-y-1.5">
-            <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
-              <input
-                type="checkbox"
-                checked={scanAdoptManaged}
-                onChange={e => setScanAdoptManaged(e.target.checked)}
-              />
-              {t('mcp.adoptManaged')}
-            </label>
-            <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
-              <input
-                type="checkbox"
-                checked={scanOverwrite}
-                onChange={e => setScanOverwrite(e.target.checked)}
-              />
-              {t('mcp.overwriteExisting')}
-            </label>
+            <Checkbox
+              size="sm"
+              label={t('mcp.adoptManaged')}
+              checked={scanAdoptManaged}
+              onChange={setScanAdoptManaged}
+            />
+            <Checkbox
+              size="sm"
+              label={t('mcp.overwriteExisting')}
+              checked={scanOverwrite}
+              onChange={setScanOverwrite}
+            />
           </div>
 
           {scanError && (
@@ -1713,137 +1684,135 @@ export default function MCP() {
             </div>
           )}
 
-          <div className="flex justify-end gap-3">
-            <button type="button" onClick={() => setScanOpen(false)} className="btn-secondary px-4 py-2 rounded-lg text-sm">
+          <GlassDialogFooter>
+            <GlassDialogClose onClick={() => setScanOpen(false)}>
               {t('common.cancel')}
-            </button>
-            <button
-              type="button"
+            </GlassDialogClose>
+            <GlassDialogClose
+              variant="solid"
               disabled={scanBusy || scannedItems.filter(s => s.selected).length === 0}
               onClick={() => void handleImportScanned()}
-              className="btn-primary px-4 py-2 rounded-lg text-sm disabled:opacity-50"
             >
               {t('mcp.importSelected', { count: scannedItems.filter(s => s.selected).length })}
-            </button>
-          </div>
-        </div>
-      </AnimatedDialog>
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
       {/* Conflict Confirmation Dialog */}
-      <AnimatedDialog
+      <GlassDialog
         open={Boolean(pendingConflicts)}
-        onClose={() => setPendingConflicts(null)}
-        width="w-[460px] max-w-[calc(100vw-2rem)]"
-        zIndex={60}
+        onOpenChange={(next, details) => {
+          if (next) return
+          // The answers run async work that clears pendingConflicts itself when it
+          // finishes; keep the pane up while it runs (and on failure).
+          if (details.reason === 'close-press') {
+            details.cancel()
+            return
+          }
+          setPendingConflicts(null)
+        }}
       >
-        {pendingConflicts && (
-          <div className="space-y-4">
-            <div className="flex items-center gap-2">
-              <AlertTriangle size={18} style={{ color: 'var(--color-warning)' }} />
-              <h3 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-                {t('mcp.conflictTitle')}
-              </h3>
-            </div>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('mcp.conflictDesc')}</p>
-            <div
-              className="rounded-xl p-3 space-y-1.5 max-h-44 overflow-y-auto"
-              style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
-            >
-              {pendingConflicts.conflicts.map((c, idx) => (
-                <div key={`${c.agentName}-${c.serverName}-${idx}`} className="flex items-center gap-2 text-xs">
-                  <ToolIcon name={c.agentName} size={16} />
-                  <span style={{ color: 'var(--text-secondary)' }}>{c.agentName}</span>
-                  <span style={{ color: 'var(--text-muted)' }}>→</span>
-                  <span className="font-mono font-semibold" style={{ color: 'var(--text-primary)' }}>{c.serverName}</span>
-                </div>
-              ))}
-            </div>
-            <div className="flex justify-end gap-3">
-              {pendingConflicts.kind === 'batch' ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => void executeBatchPush(false)}
-                    className="btn-secondary px-4 py-2 rounded-lg text-sm"
-                  >
-                    {t('mcp.conflictSkip')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void executeBatchPush(true)}
-                    className="btn-primary px-4 py-2 rounded-lg text-sm"
-                  >
-                    {t('mcp.conflictOverwrite')}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setPendingConflicts(null)}
-                    className="btn-secondary px-4 py-2 rounded-lg text-sm"
-                  >
-                    {t('common.cancel')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void submitSingleDistribution(
-                        pendingConflicts.serverName!,
-                        pendingConflicts.agentNames ?? [],
-                        true,
-                      )
-                    }
-                    className="btn-primary px-4 py-2 rounded-lg text-sm"
-                  >
-                    {t('mcp.conflictOverwrite')}
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        )}
-      </AnimatedDialog>
+        <GlassDialogContent className="w-[min(28.75rem,calc(100%-2rem))]">
+          {pendingConflicts && (
+            <>
+              <GlassDialogIcon>
+                <AlertTriangle style={{ color: 'var(--color-warning)' }} />
+              </GlassDialogIcon>
+              <GlassDialogTitle>{t('mcp.conflictTitle')}</GlassDialogTitle>
+              <GlassDialogDescription>{t('mcp.conflictDesc')}</GlassDialogDescription>
+              <div
+                className="min-h-0 rounded-xl p-3 space-y-1.5 max-h-44 overflow-y-auto"
+                style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
+              >
+                {pendingConflicts.conflicts.map((c, idx) => (
+                  <div key={`${c.agentName}-${c.serverName}-${idx}`} className="flex items-center gap-2 text-xs">
+                    <ToolIcon name={c.agentName} size={16} />
+                    <span style={{ color: 'var(--text-secondary)' }}>{c.agentName}</span>
+                    <span style={{ color: 'var(--text-muted)' }}>→</span>
+                    <span className="font-mono font-semibold" style={{ color: 'var(--text-primary)' }}>{c.serverName}</span>
+                  </div>
+                ))}
+              </div>
+              <GlassDialogFooter>
+                {pendingConflicts.kind === 'batch' ? (
+                  <>
+                    <GlassDialogClose onClick={() => void executeBatchPush(false)}>
+                      {t('mcp.conflictSkip')}
+                    </GlassDialogClose>
+                    <GlassDialogClose variant="solid" onClick={() => void executeBatchPush(true)}>
+                      {t('mcp.conflictOverwrite')}
+                    </GlassDialogClose>
+                  </>
+                ) : (
+                  <>
+                    <GlassDialogClose onClick={() => setPendingConflicts(null)}>
+                      {t('common.cancel')}
+                    </GlassDialogClose>
+                    <GlassDialogClose
+                      variant="solid"
+                      onClick={() =>
+                        void submitSingleDistribution(
+                          pendingConflicts.serverName!,
+                          pendingConflicts.agentNames ?? [],
+                          true,
+                        )
+                      }
+                    >
+                      {t('mcp.conflictOverwrite')}
+                    </GlassDialogClose>
+                  </>
+                )}
+              </GlassDialogFooter>
+            </>
+          )}
+        </GlassDialogContent>
+      </GlassDialog>
 
       {/* Delete Server Dialog */}
-      <AnimatedDialog
+      <GlassDialog
         open={Boolean(deleteTarget)}
-        onClose={() => !deleting && setDeleteTarget(null)}
-        width="w-[440px] max-w-[calc(100vw-2rem)]"
+        dismissible={!deleting}
+        onOpenChange={(next, details) => {
+          if (next) return
+          // Fully controlled by the parent: Delete keeps the pane open until the
+          // deletion finishes (success closes it, failure keeps it up).
+          if (details.reason === 'close-press') {
+            details.cancel()
+            return
+          }
+          if (!deleting) setDeleteTarget(null)
+        }}
       >
-        {deleteTarget && (
-          <div className="space-y-4">
-            <h3 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-              {t('mcp.deleteServerTitle', { name: deleteTarget.name })}
-            </h3>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              {t('mcp.deleteServerDesc')}
-            </p>
-            <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
-              <input
-                type="checkbox"
+        <GlassDialogContent className="w-[min(27.5rem,calc(100%-2rem))]">
+          {deleteTarget && (
+            <>
+              <GlassDialogTitle>
+                {t('mcp.deleteServerTitle', { name: deleteTarget.name })}
+              </GlassDialogTitle>
+              <GlassDialogDescription>{t('mcp.deleteServerDesc')}</GlassDialogDescription>
+              <Checkbox
+                size="sm"
+                label={t('mcp.deleteAlsoRemoveAgents')}
                 checked={deleteAlsoAgents}
-                onChange={e => setDeleteAlsoAgents(e.target.checked)}
+                onChange={setDeleteAlsoAgents}
               />
-              {t('mcp.deleteAlsoRemoveAgents')}
-            </label>
-            <div className="flex justify-end gap-3">
-              <button type="button" onClick={() => setDeleteTarget(null)} className="btn-secondary px-4 py-2 rounded-lg text-sm">
-                {t('common.cancel')}
-              </button>
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => void confirmDelete()}
-                className="px-4 py-2 rounded-lg text-sm text-white disabled:opacity-50"
-                style={{ background: 'var(--color-error)' }}
-              >
-                {t('common.delete')}
-              </button>
-            </div>
-          </div>
-        )}
-      </AnimatedDialog>
+              <GlassDialogFooter>
+                <GlassDialogClose onClick={() => setDeleteTarget(null)}>
+                  {t('common.cancel')}
+                </GlassDialogClose>
+                <GlassDialogClose
+                  variant="solid"
+                  disabled={deleting}
+                  onClick={() => void confirmDelete()}
+                >
+                  {t('common.delete')}
+                </GlassDialogClose>
+              </GlassDialogFooter>
+            </>
+          )}
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   )
 }
@@ -1861,16 +1830,18 @@ function KeyValueEditorSection({
 }) {
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <label className="text-xs" style={{ color: 'var(--text-muted)' }}>{title}</label>
-        <button
-          type="button"
+        <GlassButton
+          size="md"
+          material="tinted"
+          className="bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+          icon={<Plus />}
+          iconPosition="start"
           onClick={() => onChange([...rows, { key: '', value: '', secret: false, revealed: false }])}
-          className="btn-secondary flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs"
         >
-          <Plus size={12} />
           {t('mcp.addKvRow')}
-        </button>
+        </GlassButton>
       </div>
       {rows.map((row, idx) => (
         <div key={idx} className="flex items-center gap-2">

@@ -15,12 +15,16 @@
     "forceConsistentCasingInFileNames": true,
     "incremental": true,
     "module": "ESNext",
-    "moduleResolution": "Node",
+    "moduleResolution": "Bundler",
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
     "tsBuildInfoFile": ".cache/tsconfig.app.tsbuildinfo",
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"]
+    }
   },
   "include": [
     "src"

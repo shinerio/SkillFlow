@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Bot, FolderOpen, RefreshCw, Settings2, Trash2, X } from 'lucide-react'
+import { Bot, FolderOpen, RefreshCw, Settings2, Trash2 } from 'lucide-react'
+import { GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { shell } from '../lib/shell'
-import AnimatedDialog from '../components/ui/AnimatedDialog'
 import SkillListControls from '../components/SkillListControls'
 import { useLanguage } from '../contexts/LanguageContext'
 import { matchesKeywordExpression } from '../lib/search'
@@ -318,44 +320,47 @@ export default function Subagents() {
               <Bot size={14} /> {t('subagents.title')}
             </h2>
             {sourceInfo && (
-              <div className="flex items-center rounded-lg overflow-hidden" style={{ border: '1px solid var(--border-base)' }}>
-                {([
-                  { value: '', label: t('subagents.sourceLangAuto') },
-                  { value: 'zh', label: t('subagents.sourceLangZh') },
-                  { value: 'en', label: t('subagents.sourceLangEn') },
-                ] as const).map(opt => {
-                  const active = (sourceInfo.configLang ?? '') === opt.value
-                  return (
-                    <button
-                      key={opt.value || 'auto'}
-                      onClick={() => void handleSwitchSource(opt.value)}
-                      disabled={switching || syncing}
-                      className="px-2.5 py-1 text-[11px] transition-colors disabled:opacity-60"
-                      style={active
-                        ? { background: 'var(--accent-primary)', color: 'var(--accent-on)' }
-                        : { background: 'transparent', color: 'var(--text-muted)' }}
-                    >
-                      {opt.label}
-                    </button>
-                  )
-                })}
+              <div className={switching || syncing ? 'pointer-events-none opacity-60' : ''}>
+                <GlassTabs
+                  aria-label={t('subagents.builtinSource')}
+                  size="md"
+                  value={sourceInfo.configLang ?? ''}
+                  onValueChange={value => {
+                    if (switching || syncing) return
+                    void handleSwitchSource(value ?? '')
+                  }}
+                  highlightClassName="bg-[var(--bg-elevated)]"
+                  options={[
+                    { value: '', label: t('subagents.sourceLangAuto') },
+                    { value: 'zh', label: t('subagents.sourceLangZh') },
+                    { value: 'en', label: t('subagents.sourceLangEn') },
+                  ]}
+                />
               </div>
             )}
             <div className="flex-1" />
-            <button
-              onClick={() => void syncBuiltin(true)}
-              disabled={syncing || switching}
-              className="btn-secondary flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg whitespace-nowrap"
-            >
-              <RefreshCw size={14} className={syncing || switching ? 'animate-spin' : ''} /> {syncing || switching ? t('subagents.syncing') : t('subagents.checkUpdates')}
-            </button>
-            <button
-              onClick={handleImport}
-              disabled={importing}
-              className="btn-primary flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg whitespace-nowrap"
-            >
-              <FolderOpen size={14} /> {importing ? t('subagents.importing') : t('subagents.import')}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <GlassButton
+                size="md"
+                icon={<RefreshCw className={syncing || switching ? 'animate-spin' : ''} />}
+                iconPosition="start"
+                onClick={() => syncBuiltin(true)}
+                disabled={syncing || switching}
+              >
+                {syncing || switching ? t('subagents.syncing') : t('subagents.checkUpdates')}
+              </GlassButton>
+              <GlassButton
+                size="md"
+                material="tinted"
+                className="bg-[var(--btn-primary-bg)] text-white"
+                icon={<FolderOpen />}
+                iconPosition="start"
+                onClick={handleImport}
+                disabled={importing}
+              >
+                {importing ? t('subagents.importing') : t('subagents.import')}
+              </GlassButton>
+            </div>
           </div>
 
           <SkillListControls
@@ -429,126 +434,154 @@ export default function Subagents() {
       </div>
 
       {/* Manage install dialog */}
-      <AnimatedDialog open={manageTarget !== null} onClose={managing ? undefined : () => setManageTarget(null)} width="w-[440px]" zIndex={65}>
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>{t('subagents.manageTitle')}</span>
-          <button onClick={() => setManageTarget(null)} disabled={managing} style={{ color: 'var(--text-muted)' }}>
-            <X size={16} />
-          </button>
-        </div>
-        {manageTarget && (
-          <>
-            <p className="text-sm mb-3" style={{ color: 'var(--text-secondary)' }}>
-              {manageTarget.emoji ? `${manageTarget.emoji} ` : ''}{manageTarget.displayName || manageTarget.name}
-            </p>
-            <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>{t('subagents.manageDesc')}</p>
-            {installTargets.length === 0 ? (
-              <p className="text-sm mb-4" style={{ color: 'var(--color-warning)' }}>{t('subagents.emptyTargets')}</p>
-            ) : (
-              <div className="flex flex-col gap-1 mb-5">
-                {installTargets.map((target) => {
-                  const checked = manageSelection.has(target.agentName)
-                  return (
-                    <label
-                      key={target.agentName}
-                      className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm cursor-pointer"
-                      style={{ background: 'var(--bg-base)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={managing}
-                        onChange={(event) => {
-                          const next = new Set(manageSelection)
-                          if (event.target.checked) next.add(target.agentName)
-                          else next.delete(target.agentName)
-                          setManageSelection(next)
-                        }}
-                      />
-                      <ToolIcon name={target.agentName} size={22} />
-                      <span className="flex-1 min-w-0 truncate">{agentDisplayName[target.agentName] ?? target.agentName}</span>
-                      <span className="shrink-0 text-[10px] truncate max-w-[140px]" style={{ color: 'var(--text-muted)' }} title={target.dir}>{target.dir}</span>
-                    </label>
-                  )
-                })}
-              </div>
-            )}
-            <div className="flex items-center justify-end gap-3">
-              <button onClick={() => setManageTarget(null)} disabled={managing} className="btn-secondary">
-                {t('common.cancel')}
-              </button>
-              <button onClick={handleManageSave} disabled={managing || installTargets.length === 0} className="btn-primary">
-                {managing ? t('subagents.saving') : t('common.confirm')}
-              </button>
-            </div>
-          </>
-        )}
-      </AnimatedDialog>
+      <GlassDialog
+        open={manageTarget !== null}
+        dismissible={!managing}
+        onOpenChange={(next, details) => {
+          if (next) return
+          // The pane is fully controlled by the parent: Save keeps it open until
+          // handleManageSave finishes (success closes it, failure keeps it up).
+          if (details.reason === 'close-press') {
+            details.cancel()
+            return
+          }
+          if (!managing) setManageTarget(null)
+        }}
+      >
+        <GlassDialogContent className="w-[min(440px,calc(100%-2rem))]">
+          <GlassDialogTitle>{t('subagents.manageTitle')}</GlassDialogTitle>
+          {manageTarget && (
+            <>
+              <p className="text-sm font-medium">
+                {manageTarget.emoji ? `${manageTarget.emoji} ` : ''}{manageTarget.displayName || manageTarget.name}
+              </p>
+              <GlassDialogDescription>{t('subagents.manageDesc')}</GlassDialogDescription>
+              {installTargets.length === 0 ? (
+                <p className="text-sm" style={{ color: 'var(--color-warning)' }}>{t('subagents.emptyTargets')}</p>
+              ) : (
+                <div className="min-h-0 flex flex-col gap-1 overflow-y-auto">
+                  {installTargets.map((target) => {
+                    const checked = manageSelection.has(target.agentName)
+                    const setTarget = (next: boolean) => {
+                      setManageSelection(prev => {
+                        const nextSet = new Set(prev)
+                        if (next) nextSet.add(target.agentName)
+                        else nextSet.delete(target.agentName)
+                        return nextSet
+                      })
+                    }
+                    return (
+                      <div
+                        key={target.agentName}
+                        onClick={() => { if (!managing) setTarget(!checked) }}
+                        className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm cursor-pointer"
+                        style={{ background: 'var(--bg-base)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
+                      >
+                        <ToolIcon name={target.agentName} size={22} />
+                        <span onClick={event => event.stopPropagation()}>
+                          <Checkbox
+                            size="sm"
+                            label={agentDisplayName[target.agentName] ?? target.agentName}
+                            checked={checked}
+                            disabled={managing}
+                            onChange={setTarget}
+                          />
+                        </span>
+                        <span className="flex-1" />
+                        <span className="shrink-0 text-[10px] truncate max-w-[140px]" style={{ color: 'var(--text-muted)' }} title={target.dir}>{target.dir}</span>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+              <GlassDialogFooter>
+                <GlassDialogClose onClick={() => setManageTarget(null)} disabled={managing}>
+                  {t('common.cancel')}
+                </GlassDialogClose>
+                <GlassDialogClose variant="solid" onClick={() => void handleManageSave()} disabled={managing || installTargets.length === 0}>
+                  {managing ? t('subagents.saving') : t('common.confirm')}
+                </GlassDialogClose>
+              </GlassDialogFooter>
+            </>
+          )}
+        </GlassDialogContent>
+      </GlassDialog>
 
       {/* Detail dialog */}
-      <AnimatedDialog open={detailTarget !== null} onClose={() => setDetailTarget(null)} width="w-[560px]" zIndex={60}>
-        {detailTarget && (
-          <>
-            <div className="flex items-center justify-between mb-2">
-              <div className="min-w-0">
-                <div className="text-base font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
-                  {detailTarget.emoji ? `${detailTarget.emoji} ` : ''}{detailTarget.displayName || detailTarget.name}
-                </div>
-                <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  {detailTarget.name} · {detailTarget.category}{detailTarget.source ? ` · ${detailTarget.source}` : ''}
-                </div>
+      <GlassDialog open={detailTarget !== null} onOpenChange={next => { if (!next) setDetailTarget(null) }}>
+        <GlassDialogContent className="w-[min(560px,calc(100%-2rem))]">
+          {detailTarget && (
+            <>
+              <GlassDialogTitle>
+                {detailTarget.emoji ? `${detailTarget.emoji} ` : ''}{detailTarget.displayName || detailTarget.name}
+              </GlassDialogTitle>
+              <GlassDialogDescription>
+                {detailTarget.name} · {detailTarget.category}{detailTarget.source ? ` · ${detailTarget.source}` : ''}
+              </GlassDialogDescription>
+              {detailTarget.description && (
+                <p className="text-xs opacity-80">{detailTarget.description}</p>
+              )}
+              {detailTarget.vibe && (
+                <p className="text-xs italic opacity-60">{detailTarget.vibe}</p>
+              )}
+              <div
+                className="min-h-0 rounded-xl px-3 py-2 max-h-80 overflow-y-auto"
+                style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
+              >
+                {detailLoading
+                  ? <p className="text-xs opacity-60">{t('common.loading')}</p>
+                  : <pre className="text-[11px] whitespace-pre-wrap break-all" style={{ color: 'var(--text-secondary)' }}>{detailContent}</pre>}
               </div>
-              <button onClick={() => setDetailTarget(null)} style={{ color: 'var(--text-muted)' }}>
-                <X size={16} />
-              </button>
-            </div>
-            {detailTarget.description && (
-              <p className="text-xs mb-3" style={{ color: 'var(--text-secondary)' }}>{detailTarget.description}</p>
-            )}
-            {detailTarget.vibe && (
-              <p className="text-xs mb-3 italic" style={{ color: 'var(--text-muted)' }}>{detailTarget.vibe}</p>
-            )}
-            <div
-              className="rounded-xl px-3 py-2 max-h-80 overflow-y-auto"
-              style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
-            >
-              {detailLoading
-                ? <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('common.loading')}</p>
-                : <pre className="text-[11px] whitespace-pre-wrap break-all" style={{ color: 'var(--text-secondary)' }}>{detailContent}</pre>}
-            </div>
-            <div className="mt-4 flex items-center justify-end gap-3">
-              <button onClick={() => { setDetailTarget(null); openManage(detailTarget) }} className="btn-primary flex items-center gap-1.5 text-sm">
-                <Settings2 size={13} /> {t('subagents.manage')}
-              </button>
-            </div>
-          </>
-        )}
-      </AnimatedDialog>
+              <GlassDialogFooter>
+                <GlassDialogClose onClick={() => setDetailTarget(null)}>{t('common.close')}</GlassDialogClose>
+                <GlassDialogClose variant="solid" onClick={() => { setDetailTarget(null); openManage(detailTarget) }}>
+                  {t('subagents.manage')}
+                </GlassDialogClose>
+              </GlassDialogFooter>
+            </>
+          )}
+        </GlassDialogContent>
+      </GlassDialog>
 
       {/* Delete confirm dialog */}
-      <AnimatedDialog open={deleteTarget !== null} onClose={deleting ? undefined : () => setDeleteTarget(null)} width="w-[420px]" zIndex={65}>
-        <div className="flex items-center gap-2 mb-3">
-          <Trash2 size={18} style={{ color: 'var(--color-error)' }} />
-          <span className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>{t('subagents.deleteConfirmTitle')}</span>
-        </div>
-        <p className="text-sm leading-6" style={{ color: 'var(--text-secondary)' }}>{t('subagents.deleteConfirmDesc')}</p>
-        {deleteTarget && (
-          <div className="mt-4 rounded-xl px-3 py-3 text-sm" style={{ background: 'var(--bg-base)', color: 'var(--text-primary)', border: '1px solid var(--border-base)' }}>
-            <div className="font-medium mb-1">{deleteTarget.emoji ? `${deleteTarget.emoji} ` : ''}{deleteTarget.displayName || deleteTarget.name}</div>
-            {deleteTarget.description && (
-              <div className="text-xs" style={{ color: 'var(--text-muted)' }}>{deleteTarget.description}</div>
-            )}
-          </div>
-        )}
-        <div className="mt-6 flex items-center justify-end gap-3">
-          <button onClick={() => setDeleteTarget(null)} disabled={deleting} className="btn-secondary">
-            {t('common.cancel')}
-          </button>
-          <button onClick={handleDelete} disabled={deleting} className="btn-primary" style={{ background: 'var(--color-error)' }}>
-            {deleting ? t('common.delete') : t('common.confirm')}
-          </button>
-        </div>
-      </AnimatedDialog>
+      <GlassDialog
+        open={deleteTarget !== null}
+        dismissible={!deleting}
+        onOpenChange={(next, details) => {
+          if (next) return
+          // Delete keeps the pane open until handleDelete finishes: success closes
+          // it, failure leaves it up with the error banner behind it.
+          if (details.reason === 'close-press') {
+            details.cancel()
+            return
+          }
+          if (!deleting) setDeleteTarget(null)
+        }}
+      >
+        <GlassDialogContent className="w-[min(420px,calc(100%-2rem))]">
+          <GlassDialogIcon>
+            <Trash2 style={{ color: 'var(--color-error)' }} />
+          </GlassDialogIcon>
+          <GlassDialogTitle>{t('subagents.deleteConfirmTitle')}</GlassDialogTitle>
+          <GlassDialogDescription>{t('subagents.deleteConfirmDesc')}</GlassDialogDescription>
+          {deleteTarget && (
+            <div className="rounded-xl px-3 py-3 text-sm" style={{ background: 'var(--bg-base)', color: 'var(--text-primary)', border: '1px solid var(--border-base)' }}>
+              <div className="font-medium mb-1">{deleteTarget.emoji ? `${deleteTarget.emoji} ` : ''}{deleteTarget.displayName || deleteTarget.name}</div>
+              {deleteTarget.description && (
+                <div className="text-xs opacity-60">{deleteTarget.description}</div>
+              )}
+            </div>
+          )}
+          <GlassDialogFooter>
+            <GlassDialogClose onClick={() => setDeleteTarget(null)} disabled={deleting}>
+              {t('common.cancel')}
+            </GlassDialogClose>
+            <GlassDialogClose variant="solid" onClick={() => void handleDelete()} disabled={deleting}>
+              {deleting ? t('common.loading') : t('common.delete')}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   )
 }

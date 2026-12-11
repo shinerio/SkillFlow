@@ -1,10 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
-import { Brain, CheckSquare, ExternalLink, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Brain, CheckSquare, ExternalLink, Plus, RefreshCw, Search, Trash2, Upload, X } from 'lucide-react'
+import { Field, FieldLabel } from '@ui-sdk/react/field'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from '@/components/liquid-glass'
+import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
+import { toast } from '@/components/liquid-glass/glass-toast'
 import { shell } from '../lib/shell'
 import { domain, main } from '../../wailsjs/go/models'
 import { register } from '../lib/shell'
 import { useLanguage } from '../contexts/LanguageContext'
-import AnimatedDialog from '../components/ui/AnimatedDialog'
 import { buildModuleDeletePreview } from '../lib/memoryDeleteDialog'
 import { createMemoryEventSubscriptions } from '../lib/memoryEventSubscriptions'
 import { renderMemoryMarkdown } from '../lib/memoryMarkdown'
@@ -83,7 +88,6 @@ export default function Memory() {
   const [newModule, setNewModule] = useState<NewModuleState>({ open: false, name: '', content: '', nameError: '' })
   const [saving, setSaving] = useState(false)
   const [pushing, setPushing] = useState(false)
-  const [pushMessage, setPushMessage] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<ModuleItem | null>(null)
   const [deletingModule, setDeletingModule] = useState<string | null>(null)
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false)
@@ -91,6 +95,7 @@ export default function Memory() {
 
   const availableAgents = agents ?? []
   const drawerModuleName = drawerState.type === 'module' ? drawerState.name : ''
+  const drawerModule = drawerState.type === 'module' ? modules.find(module => module.name === drawerModuleName) : undefined
   const drawerDirty = drawerState.type !== 'none' && drawerContent !== drawerInitialContent
   const previewHtml = drawerContent ? renderMemoryMarkdown(drawerContent) : ''
   const batchPushReady = isMemoryBatchPushReady(batchPushState)
@@ -103,6 +108,25 @@ export default function Memory() {
     )
     : ''
   const loadAllRef = useRef<() => Promise<void>>(async () => {})
+  const noticeToastID = useRef<string | null>(null)
+
+  const dismissNotice = useCallback(() => {
+    if (noticeToastID.current) {
+      toast.dismiss(noticeToastID.current)
+      noticeToastID.current = null
+    }
+  }, [])
+
+  const showNotice = useCallback((tone: 'progress' | 'success' | 'error', message: string) => {
+    dismissNotice()
+    if (tone === 'progress') {
+      noticeToastID.current = toast.loading(message)
+    } else if (tone === 'success') {
+      toast.success(message)
+    } else {
+      toast.error(message)
+    }
+  }, [dismissNotice])
 
   const loadAll = async () => {
     try {
@@ -179,7 +203,7 @@ export default function Memory() {
     closeDrawerImmediate()
     setBatchPushMode(true)
     setBatchPushState(createMemoryBatchPushState())
-    setPushMessage('')
+    dismissNotice()
   }
 
   const requestCloseDrawer = (startBatchPushAfterClose = false) => {
@@ -278,20 +302,20 @@ export default function Memory() {
     }
 
     setPushing(true)
-    setPushMessage(t('memory.pushingBatch'))
+    showNotice('progress', t('memory.pushingBatch'))
     try {
       const results = await PushSelectedMemory(batchPushState.selectedAgents, batchPushState.selectedModules, batchPushState.mode)
       const hasFailures = ((results ?? []) as main.PushResultDTO[]).some(result => !result.success)
       await loadAll()
       if (hasFailures) {
-        setPushMessage(t('memory.pushPartialFailed'))
+        showNotice('error', t('memory.pushPartialFailed'))
         return
       }
-      setPushMessage(t('memory.pushSuccess'))
+      showNotice('success', t('memory.pushSuccess'))
       setBatchPushMode(false)
       setBatchPushState(createMemoryBatchPushState())
     } catch (error) {
-      setPushMessage(t('memory.pushFailed'))
+      showNotice('error', t('memory.pushFailed'))
       console.error('PushSelectedMemory failed', error)
     } finally {
       setPushing(false)
@@ -337,6 +361,8 @@ export default function Memory() {
       await loadAll()
     } catch (error) {
       console.error('DeleteModuleMemory failed', error)
+      // Rethrow so the GlassDialogClose action keeps the pane open on failure.
+      throw error
     } finally {
       setDeletingModule(null)
     }
@@ -345,10 +371,10 @@ export default function Memory() {
   const handleToggleModuleEnabled = async (module: ModuleItem) => {
     try {
       await SetModuleMemoryEnabled(module.name, !module.enabled)
-      setPushMessage('')
+      dismissNotice()
       await loadAll()
     } catch (error) {
-      setPushMessage(String((error as Error)?.message ?? error))
+      showNotice('error', String((error as Error)?.message ?? error))
       await loadAll()
       console.error('SetModuleMemoryEnabled failed', error)
     }
@@ -360,33 +386,33 @@ export default function Memory() {
         className="flex items-center gap-3 px-6 py-3"
         style={{ borderBottom: '1px solid var(--border-base)' }}
       >
-        <input
-          type="text"
+        <GlassInput
+          size="md"
+          type="search"
           placeholder={t('memory.searchPlaceholder')}
           value={searchQuery}
-          onChange={event => setSearchQuery(event.target.value)}
-          className="px-3 py-1.5 rounded-lg text-sm outline-none"
-          style={{
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border-base)',
-            color: 'var(--text-primary)',
-            width: 280,
-          }}
+          onValueChange={value => setSearchQuery(value)}
+          clearLabel={t('common.clear')}
+          start={<Search />}
+          className="w-[280px]"
         />
         <div className="flex-1" />
-        {pushMessage && (
-          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{pushMessage}</span>
-        )}
         {!batchPushMode && (
           <>
-            <button
+            <GlassButton
+              size="md"
+              icon={<Plus />}
+              iconPosition="start"
               onClick={() => setNewModule(prev => ({ ...prev, open: true }))}
-              className="btn-secondary flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm"
             >
-              <Plus size={14} />
               {t('memory.newModule')}
-            </button>
-            <button
+            </GlassButton>
+            <GlassButton
+              size="md"
+              material="tinted"
+              className="bg-[var(--btn-primary-bg)] text-white"
+              icon={<Upload />}
+              iconPosition="start"
               onClick={() => {
                 if (drawerState.type !== 'none') {
                   requestCloseDrawer(true)
@@ -394,32 +420,33 @@ export default function Memory() {
                 }
                 enterBatchPushSelection()
               }}
-              className="btn-primary flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm"
             >
-              <Upload size={14} />
               {t('memory.batchPush')}
-            </button>
+            </GlassButton>
           </>
         )}
         {batchPushMode && (
           <>
-            <button
+            <GlassButton
+              size="md"
               onClick={() => {
                 setBatchPushMode(false)
                 setBatchPushState(createMemoryBatchPushState())
               }}
-              className="btn-secondary px-3 py-1.5 rounded-lg text-sm"
             >
               {t('common.cancel')}
-            </button>
-            <button
+            </GlassButton>
+            <GlassButton
+              size="md"
+              material="tinted"
+              className="bg-[var(--btn-primary-bg)] text-white"
+              icon={pushing ? <RefreshCw className="animate-spin" /> : <Upload />}
+              iconPosition="start"
               onClick={handleStartBatchPush}
               disabled={!batchPushReady || pushing}
-              className="btn-primary flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm"
             >
-              {pushing && <RefreshCw size={14} className="animate-spin" />}
               {t('memory.startBatchPush')}
-            </button>
+            </GlassButton>
           </>
         )}
       </div>
@@ -469,26 +496,18 @@ export default function Memory() {
                             {getMemoryAgentLabel(agent.name)}
                           </span>
                         </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {(['off', 'merge', 'takeover'] as const).map(mode => (
-                            <button
-                              key={mode}
-                              onClick={() => void handleAutoSyncModeChange(agent.name, mode)}
-                            className="text-xs px-2.5 py-1 rounded-lg"
-                            style={{
-                                background: currentMode === mode ? 'var(--active-surface)' : 'var(--bg-surface)',
-                                color: currentMode === mode ? 'var(--active-text)' : 'var(--text-muted)',
-                                border: currentMode === mode ? '1px solid var(--active-border)' : '1px solid var(--border-base)',
-                              }}
-                            >
-                              {mode === 'off'
-                                ? t('memory.autoSyncOff')
-                                : mode === 'merge'
-                                  ? t('memory.autoSyncMerge')
-                                  : t('memory.autoSyncTakeover')}
-                            </button>
-                          ))}
-                        </div>
+                        <GlassTabs
+                          aria-label={getMemoryAgentLabel(agent.name)}
+                          size="md"
+                          value={currentMode}
+                          onValueChange={value => void handleAutoSyncModeChange(agent.name, value as 'off' | 'merge' | 'takeover')}
+                          highlightClassName="bg-[var(--bg-elevated)]"
+                          options={[
+                            { value: 'off', label: t('memory.autoSyncOff') },
+                            { value: 'merge', label: t('memory.autoSyncMerge') },
+                            { value: 'takeover', label: t('memory.autoSyncTakeover') },
+                          ]}
+                        />
                       </div>
                     )
                   })}
@@ -508,20 +527,17 @@ export default function Memory() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('memory.pushMode')}:</span>
-                  {(['merge', 'takeover'] as const).map(mode => (
-                    <button
-                      key={mode}
-                      onClick={() => setBatchPushState(prev => ({ ...prev, mode }))}
-                      className="text-xs px-2.5 py-1 rounded-lg"
-                      style={{
-                        background: batchPushState.mode === mode ? 'var(--active-surface)' : 'var(--bg-surface)',
-                        color: batchPushState.mode === mode ? 'var(--active-text)' : 'var(--text-muted)',
-                        border: batchPushState.mode === mode ? '1px solid var(--active-border)' : '1px solid var(--border-base)',
-                      }}
-                    >
-                      {mode === 'merge' ? t('memory.mergeModeLabel') : t('memory.takeoverModeLabel')}
-                    </button>
-                  ))}
+                  <GlassTabs
+                    aria-label={t('memory.pushMode')}
+                    size="md"
+                    value={batchPushState.mode}
+                    onValueChange={value => setBatchPushState(prev => ({ ...prev, mode: value as 'merge' | 'takeover' }))}
+                    highlightClassName="bg-[var(--bg-elevated)]"
+                    options={[
+                      { value: 'merge', label: t('memory.mergeModeLabel') },
+                      { value: 'takeover', label: t('memory.takeoverModeLabel') },
+                    ]}
+                  />
                 </div>
               </div>
               {availableAgents.length === 0 ? (
@@ -658,15 +674,20 @@ export default function Memory() {
                   {batchPushMode && (
                     <label
                       className="absolute top-3 right-3"
-                      onClick={event => {
-                        event.stopPropagation()
-                        setBatchPushState(prev => ({
-                          ...prev,
-                          selectedModules: toggleMemoryBatchModule(prev.selectedModules, module.name),
-                        }))
-                      }}
+                      onClick={event => event.stopPropagation()}
                     >
-                      <input type="checkbox" checked={selected} readOnly />
+                      <Checkbox
+                        size="sm"
+                        label=""
+                        checked={selected}
+                        onChange={() => {
+                          setBatchPushState(prev => ({
+                            ...prev,
+                            selectedModules: toggleMemoryBatchModule(prev.selectedModules, module.name),
+                          }))
+                        }}
+                      />
+                      <span className="sr-only">{module.name}</span>
                     </label>
                   )}
                   <div className="mb-1 flex items-center gap-2 pr-8">
@@ -770,17 +791,15 @@ export default function Memory() {
           }}
         >
           <div
-            className="flex items-center justify-between px-4 py-3"
+            className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
             style={{ borderBottom: '1px solid var(--border-base)' }}
           >
             <div className="flex items-center gap-2 min-w-0">
               <span className="font-semibold text-sm truncate" style={{ color: 'var(--text-primary)' }}>
                 {drawerState.type === 'main' ? t('memory.mainMemory') : drawerModuleName}
               </span>
-              {drawerState.type === 'module' && (() => {
-                const currentModule = modules.find(module => module.name === drawerModuleName)
-                if (!currentModule) return null
-                const status = getMemoryModuleStatus(currentModule.enabled)
+              {drawerModule && (() => {
+                const status = getMemoryModuleStatus(drawerModule.enabled)
                 return (
                   <span
                     className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px]"
@@ -795,59 +814,68 @@ export default function Memory() {
               })()}
             </div>
             <div className="flex items-center gap-2">
-              <button
-                onClick={handleOpenInEditor}
-                className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg"
-                style={{ color: 'var(--text-muted)', border: '1px solid var(--border-base)' }}
+              {drawerState.type === 'module' ? (
+                <GlassButtonGroup
+                  aria-label={drawerModuleName}
+                  className="bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                >
+                  <GlassButtonGroupItem
+                    reveal={t('memory.openInEditor')}
+                    onClick={() => { void handleOpenInEditor() }}
+                  >
+                    <ExternalLink />
+                  </GlassButtonGroupItem>
+                  {drawerModule && (
+                    <>
+                      <GlassButtonGroupItem onClick={() => { void handleToggleModuleEnabled(drawerModule) }}>
+                        {drawerModule.enabled ? t('memory.disableModule') : t('memory.enableModule')}
+                      </GlassButtonGroupItem>
+                      <GlassButtonGroupItem
+                        onClick={() => { setDeleteTarget(drawerModule) }}
+                        disabled={deletingModule === drawerModuleName}
+                        className="text-[var(--color-error)]"
+                      >
+                        {t('memory.deleteModule')}
+                      </GlassButtonGroupItem>
+                    </>
+                  )}
+                </GlassButtonGroup>
+              ) : (
+                <GlassButton
+                  size="md"
+                  material="tinted"
+                  className="bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                  icon={<ExternalLink />}
+                  iconPosition="start"
+                  onClick={() => { void handleOpenInEditor() }}
+                >
+                  {t('memory.openInEditor')}
+                </GlassButton>
+              )}
+              <GlassButton
+                size="md"
+                material="tinted"
+                className="w-10 !px-0 bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                aria-label={t('common.close')}
+                onClick={() => requestCloseDrawer(false)}
               >
-                <ExternalLink size={12} />
-                {t('memory.openInEditor')}
-              </button>
-              {drawerState.type === 'module' && (() => {
-                const target = modules.find(module => module.name === drawerModuleName)
-                if (!target) return null
-                return (
-                  <>
-                    <button
-                      onClick={() => void handleToggleModuleEnabled(target)}
-                      className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg"
-                      style={{ color: 'var(--text-muted)', border: '1px solid var(--border-base)' }}
-                    >
-                      {target.enabled ? t('memory.disableModule') : t('memory.enableModule')}
-                    </button>
-                    <button
-                      onClick={() => {
-                        setDeleteTarget(target)
-                      }}
-                      disabled={deletingModule === drawerModuleName}
-                      className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg"
-                      style={{ color: 'var(--color-error, #ef4444)', border: '1px solid var(--border-base)' }}
-                    >
-                      {t('memory.deleteModule')}
-                    </button>
-                  </>
-                )
-              })()}
-              <button onClick={() => requestCloseDrawer(false)} style={{ color: 'var(--text-muted)' }}>
-                <X size={16} />
-              </button>
+                <X />
+              </GlassButton>
             </div>
           </div>
 
-          <div className="flex" style={{ borderBottom: '1px solid var(--border-base)' }}>
-            {(['edit', 'preview'] as const).map(tab => (
-              <button
-                key={tab}
-                onClick={() => setDrawerTab(tab)}
-                className="px-4 py-2 text-sm"
-                style={{
-                  color: drawerTab === tab ? 'var(--active-text)' : 'var(--text-muted)',
-                  borderBottom: drawerTab === tab ? '2px solid var(--accent-primary)' : '2px solid transparent',
-                }}
-              >
-                {tab === 'edit' ? t('memory.editTab') : t('memory.previewTab')}
-              </button>
-            ))}
+          <div className="px-4 py-2" style={{ borderBottom: '1px solid var(--border-base)' }}>
+            <GlassTabs
+              aria-label={`${t('memory.editTab')} / ${t('memory.previewTab')}`}
+              size="md"
+              value={drawerTab}
+              onValueChange={value => setDrawerTab(value as 'edit' | 'preview')}
+              highlightClassName="bg-[var(--bg-elevated)]"
+              options={[
+                { value: 'edit', label: t('memory.editTab') },
+                { value: 'preview', label: t('memory.previewTab') },
+              ]}
+            />
           </div>
 
           <div className="flex-1 overflow-auto">
@@ -884,199 +912,160 @@ export default function Memory() {
             className="p-4"
             style={{ borderTop: '1px solid var(--border-base)' }}
           >
-            <button
-              onClick={() => void handleSaveDrawer(false)}
+            <GlassButton
+              size="md"
+              material="tinted"
+              className="w-full bg-[var(--btn-primary-bg)] text-white"
+              icon={saving ? <RefreshCw className="animate-spin" /> : undefined}
+              iconPosition="start"
+              onClick={() => handleSaveDrawer(false)}
               disabled={saving}
-              className="btn-secondary flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm w-full justify-center"
             >
-              {saving && <RefreshCw size={13} className="animate-spin" />}
               {saving ? t('common.saving') : t('common.save')}
-            </button>
+            </GlassButton>
           </div>
         </aside>
       )}
 
-      {closeConfirmOpen && (
-        <div
-          className="fixed inset-0 flex items-center justify-center z-50"
-          style={{ background: 'rgba(0,0,0,0.4)' }}
-          onClick={event => {
-            if (event.target === event.currentTarget) {
-              setCloseConfirmOpen(false)
-              setEnterBatchPushAfterClose(false)
-            }
-          }}
-        >
-          <div
-            className="rounded-2xl p-6 flex flex-col gap-4"
-            style={{
-              background: 'var(--bg-surface)',
-              border: '1px solid var(--border-base)',
-              width: 440,
-              boxShadow: '0 8px 32px rgba(0,0,0,0.2)',
-            }}
-          >
-            <div>
-              <p className="font-semibold text-base" style={{ color: 'var(--text-primary)' }}>
-                {t('memory.unsavedChangesTitle')}
-              </p>
-              <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
-                {t('memory.unsavedChangesHint')}
-              </p>
-            </div>
-            <div className="flex gap-2 justify-end">
-              <button
-                onClick={() => {
-                  setCloseConfirmOpen(false)
-                  setEnterBatchPushAfterClose(false)
-                }}
-                className="btn-secondary px-4 py-2 rounded-lg text-sm"
-              >
-                {t('memory.keepEditing')}
-              </button>
-              <button
-                onClick={handleDiscardAndClose}
-                className="btn-secondary px-4 py-2 rounded-lg text-sm"
-                style={{ color: 'var(--color-error)' }}
-              >
-                {t('memory.discardChanges')}
-              </button>
-              <button
-                onClick={() => void handleConfirmSaveAndClose()}
-                className="btn-primary px-4 py-2 rounded-lg text-sm"
-              >
-                {t('memory.saveAndClose')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <AnimatedDialog
-        open={deleteTarget !== null}
-        onClose={deletingModule ? undefined : () => setDeleteTarget(null)}
-        width="w-[420px]"
-        zIndex={65}
+      <GlassDialog
+        open={closeConfirmOpen}
+        onOpenChange={open => {
+          if (!open) {
+            setCloseConfirmOpen(false)
+            setEnterBatchPushAfterClose(false)
+          }
+        }}
       >
-        <div className="flex items-center gap-2 mb-3">
-          <Trash2 size={18} style={{ color: 'var(--color-error)' }} />
-          <span className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-            {t('memory.deleteConfirmTitle')}
-          </span>
-        </div>
-        <p className="text-sm leading-6" style={{ color: 'var(--text-secondary)' }}>
-          {t('memory.deleteConfirmDesc')}
-        </p>
-        {deleteTarget && (
-          <div
-            className="mt-4 rounded-xl px-3 py-3 text-sm"
-            style={{
-              background: 'var(--bg-base)',
-              color: 'var(--text-primary)',
-              border: '1px solid var(--border-base)',
-            }}
-          >
-            <div className="font-medium mb-1">{deleteTarget.name}</div>
-            {deletePreview && (
-              <div className="whitespace-pre-line" style={{ color: 'var(--text-secondary)' }}>
-                {deletePreview}
-              </div>
-            )}
-          </div>
-        )}
-        <div className="mt-6 flex items-center justify-end gap-3">
-          <button
-            onClick={() => setDeleteTarget(null)}
-            disabled={deletingModule !== null}
-            className="btn-secondary"
-          >
-            {t('common.cancel')}
-          </button>
-          <button
-            onClick={() => void handleDeleteModule()}
-            disabled={deletingModule !== null}
-            className="btn-primary"
-            style={{ background: 'var(--color-error)' }}
-          >
-            {deletingModule !== null ? t('common.delete') : t('common.confirm')}
-          </button>
-        </div>
-      </AnimatedDialog>
+        <GlassDialogContent className="w-[min(27.5rem,calc(100%-2rem))]">
+          <GlassDialogTitle>{t('memory.unsavedChangesTitle')}</GlassDialogTitle>
+          <GlassDialogDescription>{t('memory.unsavedChangesHint')}</GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose
+              onClick={() => {
+                setCloseConfirmOpen(false)
+                setEnterBatchPushAfterClose(false)
+              }}
+            >
+              {t('memory.keepEditing')}
+            </GlassDialogClose>
+            <GlassDialogClose variant="destructive" onClick={handleDiscardAndClose}>
+              {t('memory.discardChanges')}
+            </GlassDialogClose>
+            <GlassDialogClose variant="solid" onClick={() => { void handleConfirmSaveAndClose() }}>
+              {t('memory.saveAndClose')}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
-      {newModule.open && (
-        <div
-          className="fixed inset-0 flex items-center justify-center z-50"
-          style={{ background: 'rgba(0,0,0,0.4)' }}
-          onClick={event => { if (event.target === event.currentTarget) setNewModule(prev => ({ ...prev, open: false })) }}
-        >
-          <div
-            className="rounded-2xl p-6 flex flex-col gap-4"
-            style={{
-              background: 'var(--bg-surface)',
-              border: '1px solid var(--border-base)',
-              width: 420,
-              boxShadow: '0 8px 32px rgba(0,0,0,0.2)',
-            }}
-          >
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-base" style={{ color: 'var(--text-primary)' }}>
-                {t('memory.newModuleTitle')}
-              </span>
-              <button onClick={() => setNewModule(prev => ({ ...prev, open: false }))} style={{ color: 'var(--text-muted)' }}>
-                <X size={16} />
-              </button>
-            </div>
-            <div>
-              <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Name</label>
-              <input
-                type="text"
-                value={newModule.name}
-                onChange={event => setNewModule(prev => ({ ...prev, name: event.target.value, nameError: '' }))}
-                placeholder={t('memory.moduleNamePlaceholder')}
-                className="w-full px-3 py-2 rounded-lg text-sm outline-none"
-                style={{
-                  background: 'var(--bg-hover)',
-                  border: '1px solid var(--border-base)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-              {newModule.nameError && (
-                <p className="text-xs mt-1" style={{ color: 'var(--color-error, #ef4444)' }}>{newModule.nameError}</p>
+      <GlassDialog
+        open={deleteTarget !== null}
+        dismissible={deletingModule === null}
+        onOpenChange={(open, details) => {
+          if (open) return
+          if (deletingModule !== null) {
+            details.cancel()
+            return
+          }
+          setDeleteTarget(null)
+        }}
+      >
+        <GlassDialogContent className="w-[min(26.25rem,calc(100%-2rem))]">
+          <GlassDialogIcon>
+            <Trash2 style={{ color: 'var(--color-error)' }} />
+          </GlassDialogIcon>
+          <GlassDialogTitle>{t('memory.deleteConfirmTitle')}</GlassDialogTitle>
+          <GlassDialogDescription>{t('memory.deleteConfirmDesc')}</GlassDialogDescription>
+          {deleteTarget && (
+            <div
+              className="min-h-0 max-h-48 overflow-y-auto rounded-xl px-3 py-3 text-sm"
+              style={{
+                background: 'var(--bg-base)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--border-base)',
+              }}
+            >
+              <div className="font-medium mb-1">{deleteTarget.name}</div>
+              {deletePreview && (
+                <div className="whitespace-pre-line" style={{ color: 'var(--text-secondary)' }}>
+                  {deletePreview}
+                </div>
               )}
             </div>
-            <div>
-              <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Content</label>
-              <textarea
-                value={newModule.content}
-                onChange={event => setNewModule(prev => ({ ...prev, content: event.target.value }))}
-                placeholder={t('memory.contentPlaceholder')}
-                rows={5}
-                className="w-full px-3 py-2 rounded-lg text-sm outline-none resize-none"
-                style={{
-                  background: 'var(--bg-hover)',
-                  border: '1px solid var(--border-base)',
-                  color: 'var(--text-primary)',
-                  fontFamily: 'monospace',
-                }}
-              />
-            </div>
-            <div className="flex gap-2 justify-end">
-              <button
-                onClick={() => setNewModule({ open: false, name: '', content: '', nameError: '' })}
-                className="btn-secondary px-4 py-2 rounded-lg text-sm"
-              >
-                {t('common.cancel')}
-              </button>
-              <button
-                onClick={handleCreateModule}
-                className="btn-primary px-4 py-2 rounded-lg text-sm"
-              >
-                {t('memory.createModule')}
-              </button>
-            </div>
+          )}
+          <GlassDialogFooter>
+            <GlassDialogClose
+              onClick={() => setDeleteTarget(null)}
+              disabled={deletingModule !== null}
+            >
+              {t('common.cancel')}
+            </GlassDialogClose>
+            <GlassDialogClose
+              variant="solid"
+              action={handleDeleteModule}
+              disabled={deletingModule !== null}
+            >
+              {deletingModule !== null ? t('common.delete') : t('common.confirm')}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      <GlassDialog
+        open={newModule.open}
+        onOpenChange={(next, details) => {
+          if (next) return
+          // The pane is fully controlled by the parent: Create keeps it open until
+          // the module is created (failure shows the name error below the field).
+          if (details.reason === 'close-press') {
+            details.cancel()
+            return
+          }
+          setNewModule(prev => ({ ...prev, open: false }))
+        }}
+      >
+        <GlassDialogContent className="w-[min(26.25rem,calc(100%-2rem))]">
+          <GlassDialogTitle>{t('memory.newModuleTitle')}</GlassDialogTitle>
+          <Field name="module-name">
+            <FieldLabel className="mb-2 block text-xs font-medium opacity-60">Name</FieldLabel>
+            <GlassInput
+              size="lg"
+              value={newModule.name}
+              onValueChange={value => setNewModule(prev => ({ ...prev, name: value, nameError: '' }))}
+              placeholder={t('memory.moduleNamePlaceholder')}
+              clearLabel={t('common.clear')}
+              className="w-full"
+            />
+          </Field>
+          {newModule.nameError && (
+            <p className="text-xs" style={{ color: 'var(--color-error, #ef4444)' }}>{newModule.nameError}</p>
+          )}
+          <div>
+            <label className="text-xs block mb-1" style={{ color: 'var(--text-muted)' }}>Content</label>
+            <textarea
+              value={newModule.content}
+              onChange={event => setNewModule(prev => ({ ...prev, content: event.target.value }))}
+              placeholder={t('memory.contentPlaceholder')}
+              rows={5}
+              className="w-full px-3 py-2 rounded-lg text-sm outline-none resize-none"
+              style={{
+                background: 'var(--bg-hover)',
+                border: '1px solid var(--border-base)',
+                color: 'var(--text-primary)',
+                fontFamily: 'monospace',
+              }}
+            />
           </div>
-        </div>
-      )}
+          <GlassDialogFooter>
+            <GlassDialogClose onClick={() => setNewModule({ open: false, name: '', content: '', nameError: '' })}>
+              {t('common.cancel')}
+            </GlassDialogClose>
+            <GlassDialogClose variant="solid" onClick={() => { void handleCreateModule() }}>
+              {t('memory.createModule')}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   )
 }

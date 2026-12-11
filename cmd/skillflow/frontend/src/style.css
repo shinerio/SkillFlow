@@ -1,11 +1,26 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@config "../tailwind.config.js";
+
+/* The liquid-glass kit styles its text with Tailwind's dark: variant; drive it from
+   the app's attribute-based theme system instead of the OS preference. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Tailwind v4 changed the default border color to currentColor; keep the app's token. */
+@layer base {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    border-color: var(--border-base);
+  }
+}
 
 /* ===== CSS Variable Theme System ===== */
 
 :root,
 [data-theme="dark"] {
+  /* The glass engine reads light/dark from the computed color-scheme. */
+  color-scheme: dark;
   --bg-base: #0b0f14;
   --bg-surface: #111720;
   --bg-elevated: #171e28;
@@ -43,7 +58,7 @@
   --glow-btn: none;
 
   --sidebar-border: rgba(255, 255, 255, 0.06);
-  --app-shell: linear-gradient(180deg, #0d1218 0%, #090d12 100%);
+  --app-shell: radial-gradient(circle at 82% -10%, rgba(111, 144, 203, 0.16), transparent 34%), radial-gradient(circle at 8% 108%, rgba(64, 181, 138, 0.08), transparent 36%), linear-gradient(180deg, #0d1218 0%, #090d12 100%);
   --glass-bg: rgba(24, 29, 37, 0.72);
   --brand-color: #f2f5fa;
   --brand-shadow: none;
@@ -55,6 +70,7 @@
 }
 
 [data-theme="young"] {
+  color-scheme: light;
   --bg-base: #f2f6fc;
   --bg-surface: #e6eef8;
   --bg-elevated: #ffffff;
@@ -104,6 +120,7 @@
 }
 
 [data-theme="light"] {
+  color-scheme: light;
   --bg-base: #f3f5f9;
   --bg-surface: #e7ebf2;
   --bg-elevated: #ffffff;
@@ -141,7 +158,7 @@
   --glow-btn: 0 10px 24px rgba(20, 85, 217, 0.28);
 
   --sidebar-border: rgba(23, 36, 52, 0.12);
-  --app-shell: linear-gradient(180deg, #f7f9fc 0%, #edf1f7 100%);
+  --app-shell: radial-gradient(circle at 82% -10%, rgba(20, 85, 217, 0.1), transparent 34%), radial-gradient(circle at 8% 108%, rgba(15, 159, 117, 0.07), transparent 36%), linear-gradient(180deg, #f7f9fc 0%, #edf1f7 100%);
   --glass-bg: rgba(255, 255, 255, 0.9);
   --brand-color: #1d2a3c;
   --brand-shadow: 0 10px 22px rgba(20, 85, 217, 0.12);
@@ -153,6 +170,7 @@
 }
 
 [data-theme="sport"] {
+  color-scheme: light;
   --bg-base: #f1fff7;
   --bg-surface: #e5f9ef;
   --bg-elevated: #ffffff;
@@ -216,12 +234,6 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   transition: background 0.25s ease, color 0.25s ease;
-}
-
-.glass {
-  background: var(--glass-bg);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--border-surface);
 }
 
 .card-base {
