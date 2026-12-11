@@ -26,6 +26,10 @@ export function BackupNow() {
   return window['go']['main']['App']['BackupNow']();
 }
 
+export function BatchSaveMCPServers(arg1) {
+  return window['go']['main']['App']['BatchSaveMCPServers'](arg1);
+}
+
 export function CancelImportPrompts(arg1) {
   return window['go']['main']['App']['CancelImportPrompts'](arg1);
 }
@@ -86,6 +90,10 @@ export function DeleteCategory(arg1) {
   return window['go']['main']['App']['DeleteCategory'](arg1);
 }
 
+export function DeleteMCPServer(arg1, arg2) {
+  return window['go']['main']['App']['DeleteMCPServer'](arg1, arg2);
+}
+
 export function DeleteModuleMemory(arg1) {
   return window['go']['main']['App']['DeleteModuleMemory'](arg1);
 }
@@ -120,6 +128,10 @@ export function ExportPrompts() {
 
 export function ExportPromptsByNames(arg1) {
   return window['go']['main']['App']['ExportPromptsByNames'](arg1);
+}
+
+export function GetAgentMCPPreview(arg1) {
+  return window['go']['main']['App']['GetAgentMCPPreview'](arg1);
 }
 
 export function GetAgentMemoryPreview(arg1) {
@@ -178,6 +190,10 @@ export function GetLogDir() {
   return window['go']['main']['App']['GetLogDir']();
 }
 
+export function GetMCPServerDetail(arg1) {
+  return window['go']['main']['App']['GetMCPServerDetail'](arg1);
+}
+
 export function GetMainMemory() {
   return window['go']['main']['App']['GetMainMemory']();
 }
@@ -230,6 +246,10 @@ export function ImportLocal(arg1, arg2) {
   return window['go']['main']['App']['ImportLocal'](arg1, arg2);
 }
 
+export function ImportMCPFromAgents(arg1) {
+  return window['go']['main']['App']['ImportMCPFromAgents'](arg1);
+}
+
 export function ImportPrompts() {
   return window['go']['main']['App']['ImportPrompts']();
 }
@@ -268,6 +288,14 @@ export function ListCloudFiles() {
 
 export function ListCloudProviders() {
   return window['go']['main']['App']['ListCloudProviders']();
+}
+
+export function ListMCPPushTargets() {
+  return window['go']['main']['App']['ListMCPPushTargets']();
+}
+
+export function ListMCPServers() {
+  return window['go']['main']['App']['ListMCPServers']();
 }
 
 export function ListManagedAgentSkills(arg1) {
@@ -346,8 +374,16 @@ export function OpenURL(arg1) {
   return window['go']['main']['App']['OpenURL'](arg1);
 }
 
+export function ParseMCPJSONSnippet(arg1) {
+  return window['go']['main']['App']['ParseMCPJSONSnippet'](arg1);
+}
+
 export function PrepareImportPrompts() {
   return window['go']['main']['App']['PrepareImportPrompts']();
+}
+
+export function PreviewPushMCPServers(arg1) {
+  return window['go']['main']['App']['PreviewPushMCPServers'](arg1);
 }
 
 export function PromptRootDir() {
@@ -364,6 +400,10 @@ export function PullFromAgentForce(arg1, arg2, arg3) {
 
 export function PushAllMemory() {
   return window['go']['main']['App']['PushAllMemory']();
+}
+
+export function PushMCPServers(arg1) {
+  return window['go']['main']['App']['PushMCPServers'](arg1);
 }
 
 export function PushMemoryToAgent(arg1) {
@@ -398,6 +438,10 @@ export function ReadSubagentFile(arg1) {
   return window['go']['main']['App']['ReadSubagentFile'](arg1);
 }
 
+export function RemoveAgentMCPServer(arg1, arg2) {
+  return window['go']['main']['App']['RemoveAgentMCPServer'](arg1, arg2);
+}
+
 export function RemoveCustomAgent(arg1) {
   return window['go']['main']['App']['RemoveCustomAgent'](arg1);
 }
@@ -430,6 +474,14 @@ export function SaveConfig(arg1) {
   return window['go']['main']['App']['SaveConfig'](arg1);
 }
 
+export function SaveMCPPushConfig(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SaveMCPPushConfig'](arg1, arg2, arg3);
+}
+
+export function SaveMCPServer(arg1) {
+  return window['go']['main']['App']['SaveMCPServer'](arg1);
+}
+
 export function SaveMainMemory(arg1) {
   return window['go']['main']['App']['SaveMainMemory'](arg1);
 }
@@ -450,12 +502,20 @@ export function ScanAgentSkills(arg1) {
   return window['go']['main']['App']['ScanAgentSkills'](arg1);
 }
 
+export function ScanAllAgentMCPServers() {
+  return window['go']['main']['App']['ScanAllAgentMCPServers']();
+}
+
 export function SetAgentSkillEnabled(arg1, arg2, arg3) {
   return window['go']['main']['App']['SetAgentSkillEnabled'](arg1, arg2, arg3);
 }
 
 export function SetAgentSkillGroupEnabled(arg1, arg2, arg3) {
   return window['go']['main']['App']['SetAgentSkillGroupEnabled'](arg1, arg2, arg3);
+}
+
+export function SetMCPServerEnabled(arg1, arg2) {
+  return window['go']['main']['App']['SetMCPServerEnabled'](arg1, arg2);
 }
 
 export function SetModuleMemoryEnabled(arg1, arg2) {
@@ -488,6 +548,10 @@ export function UninstallSubagentsFromAgents(arg1, arg2) {
 
 export function UpdateAllStarredRepos() {
   return window['go']['main']['App']['UpdateAllStarredRepos']();
+}
+
+export function UpdateMCPServerAgents(arg1, arg2, arg3) {
+  return window['go']['main']['App']['UpdateMCPServerAgents'](arg1, arg2, arg3);
 }
 
 export function UpdatePrompt(arg1, arg2, arg3, arg4, arg5, arg6, arg7) {

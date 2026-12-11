@@ -26,6 +26,8 @@
 | `prompts/<category>/<name>/prompt.json` | 提示词卡片元数据，如描述、关联图片和网页链接 | 是 |
 | `meta/<skill-id>.json` | 每个已安装 Skill 的 sidecar 元数据 | 是 |
 | `meta_local/<skill-id>.local.json` | 每个 Skill 的本地易变元数据覆盖文件 | 否 |
+| `mcp/servers.json` | MCP 服务结构定义与敏感键名声明（不含密钥明文） | 是 |
+| `mcp/mcp_local.json` | 本机专属 MCP 敏感密钥值、自动同步策略与托管清单 | 否 |
 | `cache/viewstate/*.json` | 本地派生 UI / 缓存快照 | 否 |
 | `runtime/*.json`、`runtime/helper.lock` | 本地 daemon/UI 进程协调状态 | 否 |
 
@@ -185,6 +187,7 @@
       "memoryPath": "/Users/demo/.claude/CLAUDE.md",
       "rulesDir": "/Users/demo/.claude/rules",
       "agentsDir": "/Users/demo/.claude/agents",
+      "mcpConfigPath": "/Users/demo/.claude.json",
       "custom": false,
       "enabled": true
     },
@@ -198,6 +201,7 @@
       "pushDir": "/Users/demo/.copilot/skills",
       "memoryPath": "/Users/demo/.copilot/copilot-instructions.md",
       "rulesDir": "",
+      "mcpConfigPath": "/Users/demo/.copilot/mcp-config.json",
       "custom": false,
       "enabled": true
     },
@@ -208,6 +212,7 @@
       "memoryPath": "/Users/demo/work/my-agent/AGENTS.md",
       "rulesDir": "/Users/demo/work/my-agent/rules",
       "agentsDir": "/Users/demo/work/my-agent/agents",
+      "mcpConfigPath": "/Users/demo/work/my-agent/mcp.json",
       "custom": true,
       "enabled": true
     }
@@ -259,6 +264,7 @@
 | `agents[].memoryPath` | string | 智能体主记忆文件的本地路径，供 **我的记忆** 推送和 **我的智能体** 记忆预览使用。 |
 | `agents[].rulesDir` | string | 智能体规则目录的本地路径，供记忆模块推送和预览使用。对于没有官方规则目录语义的内置智能体（如 Copilot），这里可以为空字符串。 |
 | `agents[].agentsDir` | string | 智能体子代理（persona）目录的本地路径，供 **我的子代理** 安装使用。留空时回退到内置默认（`~/.claude/agents`、Antigravity 的 `~/.gemini/config/agents`、`~/.config/opencode/agents`、`~/.copilot/agents`）；自定义智能体留空则不作为子代理安装目标。 |
+| `agents[].mcpConfigPath` | string | 智能体全局 MCP 配置文件的本地路径，供 **我的 MCP** 分发/扫描及 **我的智能体 → MCP** 预览使用。内置智能体留空时回退到默认值（`~/.claude.json`、`~/.gemini/config/mcp_config.json`、`~/.codex/config.toml`、`~/.config/opencode/opencode.json`、`~/.copilot/mcp-config.json`、`~/.openclaw/openclaw.json`）；自定义智能体留空则不作为 MCP 分发目标。 |
 | `agents[].custom` | boolean | `true` 表示用户创建的自定义智能体，`false` 表示内置智能体。 |
 | `agents[].enabled` | boolean | 每个智能体都会带上这个字段，但在 `config_local.json` 中它只对自定义智能体有实际意义；内置智能体的启用状态以 `config.json` 为准。 |
 | `cloudCredentialsByProvider` | object | 以 provider 名称为键的敏感凭据集合。 |
@@ -496,6 +502,84 @@
 - `moduleStates` 属于本地 UI / 分发状态；如果某个模块还没有写入记录，SkillFlow 会为了兼容旧数据将其视为默认启用。
 - 停用模块会把它排除在自动同步和默认整智能体推送之外，但手动批量推送仍可显式勾选它。
 - 如果一次批量推送只推送了部分模块，`lastPushedHash` 会记录这次实际推送的快照，因此当本地记忆库比该快照包含更多模块时，该智能体仍会显示 `pendingPush`。
+
+## `mcp/servers.json`
+
+路径：`<AppDataDir>/mcp/servers.json`
+
+保存所有 MCP 服务的可同步结构定义。凡是标记在 `secretEnvKeys` 或 `secretHeaderKeys` 中的敏感键，持久化时都会自动从明文 `env` / `headers` 字典中剥离，确保云备份与 Git 同步永不泄露密钥。
+
+```json
+{
+  "servers": [
+    {
+      "name": "github",
+      "description": "GitHub MCP",
+      "enabled": true,
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": {
+        "GITHUB_API_URL": "https://api.github.com"
+      },
+      "secretEnvKeys": ["GITHUB_PERSONAL_ACCESS_TOKEN"],
+      "createdAt": "2026-12-11T12:00:00Z",
+      "updatedAt": "2026-12-11T12:00:00Z"
+    }
+  ]
+}
+```
+
+| 键 | 类型 | 说明 |
+|----|------|------|
+| `servers[].name` | string | MCP 服务唯一名称，同时作为分发到目标配置文件中的服务键名。 |
+| `servers[].description` | string | 可选的简短描述。 |
+| `servers[].enabled` | boolean | 该 MCP 是否参与自动同步基线。 |
+| `servers[].transport` | string | 传输协议：`stdio`、`http` 或 `sse`。 |
+| `servers[].command` / `args` | string / string[] | `stdio` 模式的启动命令与参数数组。 |
+| `servers[].env` | object | `stdio` 模式下允许跨设备同步的非敏感环境变量。 |
+| `servers[].secretEnvKeys` | string[] | 需要在本机 `mcp_local.json` 中配齐后才允许推送的敏感环境变量键名列表。 |
+| `servers[].url` | string | `http` / `sse` 模式的远程端点 URL。 |
+| `servers[].headers` | object | 允许跨设备同步的非敏感请求头。 |
+| `servers[].secretHeaderKeys` | string[] | 需要在本机 `mcp_local.json` 中配齐后才允许推送的敏感请求头键名列表。 |
+
+## `mcp/mcp_local.json`
+
+路径：`<AppDataDir>/mcp/mcp_local.json`
+
+仅本机保存的 MCP 密钥与分发状态文件（匹配 `*local.json`，排除在云备份与 Git 同步之外）。
+
+```json
+{
+  "secrets": {
+    "github": {
+      "env": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "ghp_xxx"
+      }
+    }
+  },
+  "pushConfigs": {
+    "claude-code": {
+      "mode": "merge",
+      "autoPush": true
+    }
+  },
+  "pushState": {
+    "claude-code": {
+      "managedServers": ["github"],
+      "lastPushedAt": "2026-12-11T12:05:00Z",
+      "lastPushedHash": "<sha256-hex>"
+    }
+  }
+}
+```
+
+| 分区 | 键 | 类型 | 说明 |
+|------|----|------|------|
+| `secrets` | `<serverName>.env` / `headers` | object | 当前设备本地配置的敏感环境变量与请求头真实值。 |
+| `pushConfigs` | `<agentName>.mode` / `autoPush` | object | 各智能体的推送模式（`merge` 或 `takeover`）与自动同步开关。 |
+| `pushState` | `<agentName>.managedServers` | string[] | 该智能体配置文件中由 SkillFlow 托管的 MCP 键名集合，用于无损合并时精准增删而不误伤用户手配条目。 |
+| `pushState` | `<agentName>.lastPushedAt` / `lastPushedHash` | string | 最近一次成功推送时间与已托管集合的 SHA-256 快照。 |
 
 
 ### `web.accessTokenHash`（仅无界面服务端）

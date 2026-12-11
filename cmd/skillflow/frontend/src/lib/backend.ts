@@ -137,3 +137,20 @@ export const SwitchBuiltinSubagentSource = (lang: string, uiLang: string) => bac
   syncError?: string
   lastSyncAt?: string
 }>('SwitchBuiltinSubagentSource', lang, uiLang)
+
+export const ListMCPServers = () => backendClient.invoke<any[]>('ListMCPServers')
+export const GetMCPServerDetail = (name: string) => backendClient.invoke<any>('GetMCPServerDetail', name)
+export const SaveMCPServer = (input: any) => backendClient.invoke<any>('SaveMCPServer', input)
+export const BatchSaveMCPServers = (inputs: any[]) => backendClient.invoke<any>('BatchSaveMCPServers', inputs)
+export const DeleteMCPServer = (name: string, removeFromAgents: boolean) => backendClient.invoke<void>('DeleteMCPServer', name, removeFromAgents)
+export const SetMCPServerEnabled = (name: string, enabled: boolean) => backendClient.invoke<any>('SetMCPServerEnabled', name, enabled)
+export const ParseMCPJSONSnippet = (rawJSON: string) => backendClient.invoke<any[]>('ParseMCPJSONSnippet', rawJSON)
+export const ListMCPPushTargets = () => backendClient.invoke<any[]>('ListMCPPushTargets')
+export const SaveMCPPushConfig = (agentName: string, mode: string, autoPush: boolean) => backendClient.invoke<void>('SaveMCPPushConfig', agentName, mode, autoPush)
+export const PreviewPushMCPServers = (cmd: any) => backendClient.invoke<any>('PreviewPushMCPServers', cmd)
+export const PushMCPServers = (cmd: any) => backendClient.invoke<any[]>('PushMCPServers', cmd)
+export const UpdateMCPServerAgents = (serverName: string, agentNames: string[], forceOverwrite: boolean) => backendClient.invoke<any>('UpdateMCPServerAgents', serverName, agentNames, forceOverwrite)
+export const ScanAllAgentMCPServers = () => backendClient.invoke<any[]>('ScanAllAgentMCPServers')
+export const ImportMCPFromAgents = (cmd: any) => backendClient.invoke<any>('ImportMCPFromAgents', cmd)
+export const GetAgentMCPPreview = (agentName: string) => backendClient.invoke<any>('GetAgentMCPPreview', agentName)
+export const RemoveAgentMCPServer = (agentName: string, serverName: string) => backendClient.invoke<void>('RemoveAgentMCPServer', agentName, serverName)

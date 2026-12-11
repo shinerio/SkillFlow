@@ -968,6 +968,25 @@ export default function SettingsPage() {
                       </button>
                     </div>
                   </div>
+
+                  <div className="mt-3">
+                    <p className="text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>{t('settings.agentMcpConfigPath')}</p>
+                    <div className="flex gap-2">
+                      <input
+                        value={agent.mcpConfigPath ?? ''}
+                        onChange={e => updateAgent(agent.name, 'mcpConfigPath', e.target.value)}
+                        placeholder={t('settings.agentMcpConfigPathPlaceholder')}
+                        className="input-base flex-1 font-mono"
+                      />
+                      <button
+                        onClick={() => pickDir(dir => updateAgent(agent.name, 'mcpConfigPath', dir), agent.mcpConfigPath ?? '')}
+                        className="btn-secondary px-2.5 rounded-lg"
+                        title={t('settings.selectDir')}
+                      >
+                        <FolderOpen size={14} />
+                      </button>
+                    </div>
+                  </div>
                 </section>
               </div>
 
@@ -1185,6 +1204,19 @@ export default function SettingsPage() {
                       <FolderOpen size={14} />
                     </button>
                   </div>
+                </div>
+
+                <div className="mt-3">
+                  <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.agentMcpConfigPath')}</p>
+                  <input
+                    value={customAgentDraft.mcpConfigPath}
+                    onChange={e => {
+                      setCustomAgentError('')
+                      setCustomAgentDraft(prev => ({ ...prev, mcpConfigPath: e.target.value }))
+                    }}
+                    placeholder={t('settings.agentMcpConfigPathPlaceholder')}
+                    className="input-base font-mono"
+                  />
                 </div>
               </section>
 

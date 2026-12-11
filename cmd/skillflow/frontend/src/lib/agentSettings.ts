@@ -5,6 +5,7 @@ export type CustomAgentDraft = {
   memoryPath: string
   rulesDir: string
   agentsDir: string
+  mcpConfigPath: string
 }
 
 type AgentNameLike = {
@@ -23,6 +24,7 @@ export function createEmptyCustomAgentDraft(): CustomAgentDraft {
     memoryPath: '',
     rulesDir: '',
     agentsDir: '',
+    mcpConfigPath: '',
   }
 }
 
@@ -60,6 +62,7 @@ export function buildCustomAgentProfile(draft: CustomAgentDraft) {
     memoryPath: draft.memoryPath.trim(),
     rulesDir: draft.rulesDir.trim(),
     agentsDir: draft.agentsDir.trim(),
+    mcpConfigPath: (draft.mcpConfigPath ?? '').trim(),
     enabled: true,
     custom: true,
   }

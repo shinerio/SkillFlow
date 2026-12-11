@@ -1,4 +1,4 @@
-export type ToolSkillsPanel = 'skills' | 'memory'
+export type ToolSkillsPanel = 'skills' | 'memory' | 'mcp'
 type ToolSkillsSortOrder = 'asc' | 'desc'
 
 type SkillLike = {
@@ -14,26 +14,38 @@ type MemoryEntryLike = {
   managed: boolean
 }
 
-type FilterToolSkillsPanelContentInput<TSkill extends SkillLike> = {
+export type McpEntryLike = {
+  name: string
+  transport?: string
+  command?: string
+  args?: string[]
+  url?: string
+  managed?: boolean
+}
+
+type FilterToolSkillsPanelContentInput<TSkill extends SkillLike, TMcp extends McpEntryLike = McpEntryLike> = {
   activePanel: ToolSkillsPanel
   search: string
   sortOrder: ToolSkillsSortOrder
   pushSkills: TSkill[]
   scanOnlySkills: TSkill[]
   memoryEntries: MemoryEntryLike[]
+  mcpEntries?: TMcp[]
 }
 
-type FilterToolSkillsPanelContentResult<TSkill extends SkillLike> = {
+type FilterToolSkillsPanelContentResult<TSkill extends SkillLike, TMcp extends McpEntryLike = McpEntryLike> = {
   filteredPushSkills: TSkill[]
   filteredScanOnlySkills: TSkill[]
   filteredMemoryEntries: MemoryEntryLike[]
+  filteredMcpEntries: TMcp[]
 }
 
-type VisibleToolSkillsResultCountInput<TSkill extends SkillLike> = {
+type VisibleToolSkillsResultCountInput<TSkill extends SkillLike, TMcp extends McpEntryLike = McpEntryLike> = {
   activePanel: ToolSkillsPanel
   filteredPushSkills: TSkill[]
   filteredScanOnlySkills: TSkill[]
   filteredMemoryEntries: MemoryEntryLike[]
+  filteredMcpEntries?: TMcp[]
 }
 
 const nameCollator = new Intl.Collator(undefined, {
@@ -45,14 +57,15 @@ export function getDefaultToolSkillsPanel(): ToolSkillsPanel {
   return 'skills'
 }
 
-export function filterToolSkillsPanelContent<TSkill extends SkillLike>({
+export function filterToolSkillsPanelContent<TSkill extends SkillLike, TMcp extends McpEntryLike = McpEntryLike>({
   activePanel,
   search,
   sortOrder,
   pushSkills,
   scanOnlySkills,
   memoryEntries,
-}: FilterToolSkillsPanelContentInput<TSkill>): FilterToolSkillsPanelContentResult<TSkill> {
+  mcpEntries = [],
+}: FilterToolSkillsPanelContentInput<TSkill, TMcp>): FilterToolSkillsPanelContentResult<TSkill, TMcp> {
   if (activePanel === 'memory') {
     return {
       filteredPushSkills: [],
@@ -61,6 +74,16 @@ export function filterToolSkillsPanelContent<TSkill extends SkillLike>({
         filterMemoryEntries(memoryEntries, search),
         sortOrder,
       ),
+      filteredMcpEntries: [],
+    }
+  }
+
+  if (activePanel === 'mcp') {
+    return {
+      filteredPushSkills: [],
+      filteredScanOnlySkills: [],
+      filteredMemoryEntries: [],
+      filteredMcpEntries: filterAndSortMcpEntries(mcpEntries, search, sortOrder),
     }
   }
 
@@ -68,17 +91,41 @@ export function filterToolSkillsPanelContent<TSkill extends SkillLike>({
     filteredPushSkills: filterSkills(pushSkills, search, sortOrder),
     filteredScanOnlySkills: filterSkills(scanOnlySkills, search, sortOrder),
     filteredMemoryEntries: [],
+    filteredMcpEntries: [],
   }
 }
 
-export function getVisibleToolSkillsResultCount<TSkill extends SkillLike>({
+export function getVisibleToolSkillsResultCount<TSkill extends SkillLike, TMcp extends McpEntryLike = McpEntryLike>({
   activePanel,
   filteredPushSkills,
   filteredScanOnlySkills,
   filteredMemoryEntries,
-}: VisibleToolSkillsResultCountInput<TSkill>): number {
+  filteredMcpEntries = [],
+}: VisibleToolSkillsResultCountInput<TSkill, TMcp>): number {
   if (activePanel === 'memory') return filteredMemoryEntries.length
+  if (activePanel === 'mcp') return filteredMcpEntries.length
   return filteredPushSkills.length + filteredScanOnlySkills.length
+}
+
+export function filterAndSortMcpEntries<TMcp extends McpEntryLike>(
+  items: TMcp[],
+  search: string,
+  sortOrder: ToolSkillsSortOrder,
+): TMcp[] {
+  const query = search.trim().toLowerCase()
+  const filtered = query
+    ? items.filter(item =>
+        item.name.toLowerCase().includes(query) ||
+        (item.command ?? '').toLowerCase().includes(query) ||
+        (item.url ?? '').toLowerCase().includes(query) ||
+        (item.args ?? []).some(arg => arg.toLowerCase().includes(query)),
+      )
+    : items
+
+  return [...filtered].sort((left, right) => {
+    const result = nameCollator.compare(left.name.trim(), right.name.trim())
+    return sortOrder === 'asc' ? result : -result
+  })
 }
 
 function filterSkills<TSkill extends SkillLike>(items: TSkill[], search: string, sortOrder: ToolSkillsSortOrder): TSkill[] {

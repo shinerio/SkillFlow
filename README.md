@@ -17,7 +17,7 @@
 
 ---
 
-**SkillFlow** is a cross-platform desktop app (plus a single-binary headless Linux Web server) for managing reusable **Skills**, **Prompts**, **Memories**, and **Subagents** across AI coding tools. Instead of scattering markdown files across `~/.claude`, `~/.codex`, `~/.gemini/config`, and cloud notes, you curate your AI workflow assets once and keep every agent and every machine in sync.
+**SkillFlow** is a cross-platform desktop app (plus a single-binary headless Linux Web server) for managing reusable **Skills**, **Prompts**, **Memories**, **Subagents**, and **MCP Servers** across AI coding tools. Instead of scattering configs across `~/.claude`, `~/.codex`, `~/.gemini/config`, and cloud notes, you curate your AI workflow assets once and keep every agent and every machine in sync.
 
 ![SkillFlow Demo](docs/skillflow.gif)
 
@@ -44,7 +44,8 @@
 ## Why SkillFlow?
 
 - **📦 Turn discoveries into durable assets**: Stop letting great skills, prompts, and rules rot in browser bookmarks. Organize, version, update, and retire them in one local library.
-- **🔄 Break AI tool silos**: Reuse the exact same skills, memories, and personas across **Claude Code**, **Codex**, **Antigravity**, **OpenCode**, **GitHub Copilot**, **OpenClaw**, and custom agents.
+- **🔄 Break AI tool silos**: Reuse the exact same skills, memories, personas, and MCP servers across **Claude Code**, **Codex**, **Antigravity**, **OpenCode**, **GitHub Copilot**, **OpenClaw**, and custom agents (such as Cursor / Windsurf).
+- **🔌 Central MCP hub with secret gating**: Paste README JSON snippets or adopt existing local configs in one click; sync server structures safely via cloud backup while keeping secrets strictly local and gated before surgical merge into JSON, JSON5, and TOML agent configs.
 - **🧠 Modular memory system**: Maintain one shared **Main Memory** plus toggleable **Module Memories**, automatically synced to each agent in **Merge** (non-destructive) or **Takeover** mode.
 - **⚡ Stay fresh automatically**: Track Git skill repositories, detect upstream commits automatically, and push updates to your target agents in one click (or hands-free with Auto Update).
 - **☁️ Consistent across devices**: Back up all sync-safe assets to **Git** or **Object Storage** (S3, OSS, COS, OBS, Azure Blob, GCS) while keeping machine paths and credentials strictly local.
@@ -81,15 +82,15 @@ Then open `http://<host>:7390/` in any browser and sign in with your access toke
 
 SkillFlow ships with built-in adapters for popular AI coding agents:
 
-| Agent | Skill Sync | Memory & Rules Sync | Subagent Personas |
-|-------|:----------:|:-------------------:|:-----------------:|
-| **Claude Code** | ✅ | ✅ (`CLAUDE.md` + `rules/`) | ✅ (`~/.claude/agents`) |
-| **Codex** | ✅ (+ enable/disable) | ✅ (`AGENTS.md` + `rules/`) | Configurable |
-| **Antigravity** (App + CLI) | ✅ | ✅ (`GEMINI.md` + `rules/`) | ✅ (`~/.gemini/config/agents`) |
-| **OpenCode** | ✅ | ✅ (`AGENTS.md` + `rules/`) | ✅ (`~/.config/opencode/agents`) |
-| **GitHub Copilot** | ✅ | ✅ (`copilot-instructions.md`) | ✅ (`~/.copilot/agents`) |
-| **OpenClaw** | ✅ | ✅ | Configurable |
-| **Custom Agents** | ✅ | ✅ | ✅ (optional) |
+| Agent | Skill Sync | Memory & Rules Sync | Subagent Personas | MCP Distribution |
+|-------|:----------:|:-------------------:|:-----------------:|:----------------:|
+| **Claude Code** | ✅ | ✅ (`CLAUDE.md` + `rules/`) | ✅ (`~/.claude/agents`) | ✅ (`~/.claude.json`) |
+| **Codex** | ✅ (+ enable/disable) | ✅ (`AGENTS.md` + `rules/`) | Configurable | ✅ (`~/.codex/config.toml`) |
+| **Antigravity** (App + CLI) | ✅ | ✅ (`GEMINI.md` + `rules/`) | ✅ (`~/.gemini/config/agents`) | ✅ (`~/.gemini/config/mcp_config.json`) |
+| **OpenCode** | ✅ | ✅ (`AGENTS.md` + `rules/`) | ✅ (`~/.config/opencode/agents`) | ✅ (`~/.config/opencode/opencode.json`) |
+| **GitHub Copilot** | ✅ | ✅ (`copilot-instructions.md`) | ✅ (`~/.copilot/agents`) | ✅ (`~/.copilot/mcp-config.json`) |
+| **OpenClaw** | ✅ | ✅ | Configurable | ✅ (`~/.openclaw/openclaw.json`) |
+| **Custom Agents** | ✅ | ✅ | ✅ (optional) | ✅ (optional, standard `mcpServers` JSON) |
 
 You can add unlimited **Custom Agents** in **Settings → Agent Paths** by specifying local skill, memory, and subagent directories.
 
@@ -164,7 +165,7 @@ Inspect what is actually installed inside each AI tool, organize skills across a
 **How to use:**
 1. **Cross-agent overview (`All`)**: See every skill name discovered across all enabled agents, create global groups (`Engineering`, `Frontend`, `DevOps`), and drag cards into sidebar groups.
 2. **Per-agent Skills & Enablement**: Pick any agent on the left to inspect its push and scan directories, **Manual Pull** agent-local skills into **My Skills**, or switch to **Manage Enablement** to enable/disable individual skills or entire groups (including Codex `config.toml` integration).
-3. **Live Memory inspection**: Switch the top segmented control to **Memory** to preview the agent's real on-disk main memory file and `rules/*.md` files (with SkillFlow-managed `sf-*.md` files clearly badged).
+3. **Live Memory & MCP inspection**: Switch the top segmented control to **Memory** or **MCP** to verify real on-disk memory files and active MCP servers (with one-click reverse import for unmanaged local MCP entries).
 
 ---
 

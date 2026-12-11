@@ -17,7 +17,7 @@
 
 ---
 
-**SkillFlow** 是一款跨平台桌面应用（同时提供单二进制的无界面 Linux Web 服务端），用来在多个 AI 编程智能体之间统一管理可复用的 **Skill（技能）**、**Prompt（提示词）**、**Memory（记忆）** 与 **Subagent（子代理角色）**。告别把规则和技能零散堆在 `~/.claude`、`~/.codex`、`~/.gemini/config` 和云笔记里的混乱状态——沉淀一次，同步到所有智能体与多台设备。
+**SkillFlow** 是一款跨平台桌面应用（同时提供单二进制的无界面 Linux Web 服务端），用来在多个 AI 编程智能体之间统一管理可复用的 **Skill（技能）**、**Prompt（提示词）**、**Memory（记忆）**、**Subagent（子代理角色）** 与 **MCP 服务**。告别把配置零散堆在 `~/.claude`、`~/.codex`、`~/.gemini/config` 和云笔记里的混乱状态——沉淀一次，同步到所有智能体与多台设备。
 
 ![SkillFlow 演示](docs/skillflow.gif)
 
@@ -44,7 +44,8 @@
 ## 为什么选择 SkillFlow？
 
 - **📦 资产内化**：终结“收藏即吃灰”。将日常实践、博客和开源社区里发现的 Skill、Prompt、Memory 与角色沉淀为可分类、可迭代、可淘汰的个人 AI 资产库。
-- **🔄 打破智能体孤岛**：同一套技能、记忆和子代理配置无缝复用于 **Claude Code**、**Codex**、**Antigravity**、**OpenCode**、**GitHub Copilot**、**OpenClaw** 及自定义智能体。
+- **🔄 打破智能体孤岛**：同一套技能、记忆、子代理角色与 MCP 服务无缝复用于 **Claude Code**、**Codex**、**Antigravity**、**OpenCode**、**GitHub Copilot**、**OpenClaw** 及自定义智能体（如 Cursor / Windsurf）。
+- **🔌 MCP 统一纳管与密钥门禁**：粘贴 README JSON 或一键扫描本机存量配置即可入库；MCP 结构随云端安全同步，敏感密钥仅存本地且配齐后才允许一键无损合并到各智能体的 JSON / JSON5 / TOML 配置文件。
 - **🧠 模块化记忆管理**：同时维护一份全局 **主记忆** 与多份可独立启停的 **模块记忆**，按智能体选择 **自动合并（不破坏原有内容）** 或 **自动覆盖** 策略同步。
 - **⚡ 自动更新演进**：持续追踪 Git 技能仓库，自动检测上游提交变更，一键或开启自动更新即可刷新本地库与目标智能体目录。
 - **☁️ 跨设备一致体验**：支持通过 **Git 仓库** 或主流 **对象存储**（OSS / S3 / COS / OBS / Azure Blob / GCS）同步安全资产，本机路径与密钥严格隔离在本地不上传。
@@ -81,15 +82,15 @@ SKILLFLOW_WEB_TOKEN="your-secret-token" ./skillflow-server --listen 0.0.0.0:7390
 
 SkillFlow 内置主流 AI 编程智能体适配器，开箱即用：
 
-| 智能体 | Skill 推送/扫描 | 记忆与规则同步 | 子代理角色安装 |
-|--------|:---------------:|:--------------:|:--------------:|
-| **Claude Code** | ✅ | ✅（`CLAUDE.md` + `rules/`） | ✅（`~/.claude/agents`） |
-| **Codex** | ✅（支持启用/停用） | ✅（`AGENTS.md` + `rules/`） | 可自定义配置 |
-| **Antigravity**（App + CLI） | ✅ | ✅（`GEMINI.md` + `rules/`） | ✅（`~/.gemini/config/agents`） |
-| **OpenCode** | ✅ | ✅（`AGENTS.md` + `rules/`） | ✅（`~/.config/opencode/agents`） |
-| **GitHub Copilot** | ✅ | ✅（`copilot-instructions.md`） | ✅（`~/.copilot/agents`） |
-| **OpenClaw** | ✅ | ✅ | 可自定义配置 |
-| **自定义智能体** | ✅ | ✅ | ✅（可选） |
+| 智能体 | Skill 推送/扫描 | 记忆与规则同步 | 子代理角色安装 | MCP 一键分发 |
+|--------|:---------------:|:--------------:|:--------------:|:------------:|
+| **Claude Code** | ✅ | ✅（`CLAUDE.md` + `rules/`） | ✅（`~/.claude/agents`） | ✅（`~/.claude.json`） |
+| **Codex** | ✅（支持启用/停用） | ✅（`AGENTS.md` + `rules/`） | 可自定义配置 | ✅（`~/.codex/config.toml`） |
+| **Antigravity**（App + CLI） | ✅ | ✅（`GEMINI.md` + `rules/`） | ✅（`~/.gemini/config/agents`） | ✅（`~/.gemini/config/mcp_config.json`） |
+| **OpenCode** | ✅ | ✅（`AGENTS.md` + `rules/`） | ✅（`~/.config/opencode/agents`） | ✅（`~/.config/opencode/opencode.json`） |
+| **GitHub Copilot** | ✅ | ✅（`copilot-instructions.md`） | ✅（`~/.copilot/agents`） | ✅（`~/.copilot/mcp-config.json`） |
+| **OpenClaw** | ✅ | ✅ | 可自定义配置 | ✅（`~/.openclaw/openclaw.json`） |
+| **自定义智能体** | ✅ | ✅ | ✅（可选） | ✅（可选，标准 `mcpServers` JSON） |
 
 你也可以在 **设置 → 智能体路径** 中自由添加任意 **自定义智能体**，配置其本地技能、记忆与角色目录。
 
@@ -164,7 +165,7 @@ SkillFlow 内置主流 AI 编程智能体适配器，开箱即用：
 **使用说明：**
 1. **全局分组视图（全部）**：聚合所有已启用智能体中的技能实例，点击 **新建分组** 创建跨工具分组（如「工程效率」「前端设计」「运维诊断」），拖拽卡片即可快速归类。
 2. **单智能体技能管理与启停**：点击左侧具体智能体，可浏览其推送目录与扫描目录中的实际技能，点击 **手动拉取** 将智能体本地已有技能回收到「我的技能」，或进入 **启停管理** 按单个技能/整组启用或停用（Codex 自动同步写入 `config.toml`）。
-3. **落盘记忆核验**：在具体智能体顶部切换到 **记忆** 面板，可直接预览该智能体磁盘上的主记忆文件与 `rules/*.md` 规则文件，清晰区分 SkillFlow 托管的 `sf-*.md` 文件。
+3. **落盘记忆与 MCP 核验**：在具体智能体顶部切换到 **记忆** 或 **MCP** 面板，可直接核验该智能体磁盘上的真实记忆文件与生效 MCP 条目（支持一键将本地未纳管 MCP 反向导入库中）。
 
 ---
 

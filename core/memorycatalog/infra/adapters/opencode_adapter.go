@@ -8,6 +8,7 @@ import (
 
 	"github.com/shinerio/skillflow/core/memorycatalog/app/port/gateway"
 	"github.com/shinerio/skillflow/core/memorycatalog/domain"
+	"github.com/shinerio/skillflow/core/platform/configfile"
 )
 
 const openCodeConfigFile = "opencode.json"
@@ -34,61 +35,63 @@ func (a *OpenCodeAdapter) SyncConfig(modules []*domain.ModuleMemory, agentRulesD
 	configDir := filepath.Dir(cleanRulesDir)
 	configPath := filepath.Join(configDir, openCodeConfigFile)
 
-	// Read existing config or start fresh.
-	cfg := make(map[string]interface{})
-	data, err := os.ReadFile(configPath)
-	if err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("read %s: %w", configPath, err)
-	}
-	if len(data) > 0 {
-		if err := json.Unmarshal(data, &cfg); err != nil {
-			return fmt.Errorf("parse %s: %w", configPath, err)
+	return configfile.WithPathLock(configPath, func() error {
+		// Read existing config or start fresh.
+		cfg := make(map[string]interface{})
+		data, err := os.ReadFile(configPath)
+		if err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("read %s: %w", configPath, err)
 		}
-	}
+		if len(data) > 0 {
+			if err := json.Unmarshal(data, &cfg); err != nil {
+				return fmt.Errorf("parse %s: %w", configPath, err)
+			}
+		}
 
-	// Extract current instructions slice.
-	var instructions []string
-	if raw, ok := cfg["instructions"]; ok {
-		if arr, ok := raw.([]interface{}); ok {
-			for _, v := range arr {
-				if s, ok := v.(string); ok {
-					instructions = append(instructions, s)
+		// Extract current instructions slice.
+		var instructions []string
+		if raw, ok := cfg["instructions"]; ok {
+			if arr, ok := raw.([]interface{}); ok {
+				for _, v := range arr {
+					if s, ok := v.(string); ok {
+						instructions = append(instructions, s)
+					}
 				}
 			}
 		}
-	}
 
-	hasModules := len(modules) > 0
-	hasGlob := containsString(instructions, rulesGlob)
+		hasModules := len(modules) > 0
+		hasGlob := containsString(instructions, rulesGlob)
 
-	switch {
-	case hasModules && !hasGlob:
-		instructions = append(instructions, rulesGlob)
-		cfg["instructions"] = instructions
-	case !hasModules && hasGlob:
-		filtered := make([]string, 0, len(instructions)-1)
-		for _, s := range instructions {
-			if s != rulesGlob {
-				filtered = append(filtered, s)
+		switch {
+		case hasModules && !hasGlob:
+			instructions = append(instructions, rulesGlob)
+			cfg["instructions"] = instructions
+		case !hasModules && hasGlob:
+			filtered := make([]string, 0, len(instructions)-1)
+			for _, s := range instructions {
+				if s != rulesGlob {
+					filtered = append(filtered, s)
+				}
 			}
+			if len(filtered) == 0 {
+				delete(cfg, "instructions")
+			} else {
+				cfg["instructions"] = filtered
+			}
+		default:
+			return nil // no change needed
 		}
-		if len(filtered) == 0 {
-			delete(cfg, "instructions")
-		} else {
-			cfg["instructions"] = filtered
-		}
-	default:
-		return nil // no change needed
-	}
 
-	if err := os.MkdirAll(configDir, 0o755); err != nil {
-		return fmt.Errorf("mkdir %s: %w", configDir, err)
-	}
-	out, err := json.MarshalIndent(cfg, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(configPath, append(out, '\n'), 0o644)
+		if err := os.MkdirAll(configDir, 0o755); err != nil {
+			return fmt.Errorf("mkdir %s: %w", configDir, err)
+		}
+		out, err := json.MarshalIndent(cfg, "", "  ")
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(configPath, append(out, '\n'), 0o644)
+	})
 }
 
 func containsString(slice []string, s string) bool {

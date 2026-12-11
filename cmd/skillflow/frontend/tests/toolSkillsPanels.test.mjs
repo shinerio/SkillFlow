@@ -87,4 +87,28 @@ test('filterToolSkillsPanelContent scopes search to the active panel', () => {
     memoryPanel.filteredMemoryEntries.map(item => item.title),
     ['Main Memory'],
   )
+
+  const mcpPanel = filterToolSkillsPanelContent({
+    activePanel: 'mcp',
+    search: 'github',
+    sortOrder: 'asc',
+    pushSkills: [{ name: 'Go Review' }],
+    scanOnlySkills: [],
+    memoryEntries: [],
+    mcpEntries: [
+      { name: 'postgres', command: 'uvx', args: ['mcp-postgres'] },
+      { name: 'github', command: 'npx', args: ['-y', '@modelcontextprotocol/server-github'] },
+    ],
+  })
+  assert.deepEqual(mcpPanel.filteredMcpEntries.map(i => i.name), ['github'])
+  assert.equal(
+    getVisibleToolSkillsResultCount({
+      activePanel: 'mcp',
+      filteredPushSkills: [{ name: 'alpha' }],
+      filteredScanOnlySkills: [],
+      filteredMemoryEntries: [],
+      filteredMcpEntries: mcpPanel.filteredMcpEntries,
+    }),
+    1,
+  )
 })

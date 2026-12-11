@@ -14,6 +14,7 @@ test('createEmptyCustomAgentDraft returns blank required fields', () => {
     memoryPath: '',
     rulesDir: '',
     agentsDir: '',
+    mcpConfigPath: '',
   })
 })
 
@@ -26,6 +27,7 @@ test('buildCustomAgentProfile keeps explicit scanDirs when provided', () => {
       memoryPath: '  /tmp/agent/AGENTS.md  ',
       rulesDir: '  /tmp/agent/rules  ',
       agentsDir: '  /tmp/agent/agents  ',
+      mcpConfigPath: '  /tmp/agent/mcp.json  ',
     }),
     {
       name: 'custom-agent',
@@ -34,6 +36,7 @@ test('buildCustomAgentProfile keeps explicit scanDirs when provided', () => {
       memoryPath: '/tmp/agent/AGENTS.md',
       rulesDir: '/tmp/agent/rules',
       agentsDir: '/tmp/agent/agents',
+      mcpConfigPath: '/tmp/agent/mcp.json',
       enabled: true,
       custom: true,
     },
@@ -49,6 +52,7 @@ test('buildCustomAgentProfile falls back to pushDir when scanDirs are blank', ()
       memoryPath: '  /tmp/agent/AGENTS.md  ',
       rulesDir: '  /tmp/agent/rules  ',
       agentsDir: '',
+      mcpConfigPath: '',
     }),
     {
       name: 'custom-agent',
@@ -57,6 +61,7 @@ test('buildCustomAgentProfile falls back to pushDir when scanDirs are blank', ()
       memoryPath: '/tmp/agent/AGENTS.md',
       rulesDir: '/tmp/agent/rules',
       agentsDir: '',
+      mcpConfigPath: '',
       enabled: true,
       custom: true,
     },

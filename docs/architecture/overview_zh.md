@@ -24,7 +24,9 @@ core/
   config/               面向前端的设置门面
   skillcatalog/         核心域
   promptcatalog/        核心域
+  memorycatalog/        核心域
   subagentcatalog/      核心域
+  mcpcatalog/           核心域
   agentintegration/     核心域
   skillsource/          支撑域
   backup/               支撑域
@@ -34,7 +36,9 @@ core/
 
 - `skillcatalog` 拥有已安装技能的真相。
 - `promptcatalog` 拥有 Prompt 库的真相。
+- `memorycatalog` 拥有主记忆、模块记忆与向各智能体记忆/规则目录同步状态的真相。
 - `subagentcatalog` 拥有子代理角色卡片及其在各智能体 persona 目录中安装状态的真相。
+- `mcpcatalog` 拥有 MCP 服务定义库、本地敏感密钥门禁与向各智能体全局配置文件无损分发状态的真相。
 - `agentintegration` 拥有 Agent 配置、推送/拉取语义和 Agent 侧存在状态的真相。
 - `skillsource` 拥有被跟踪的仓库、逻辑上的技能来源以及来源发现状态的真相。
 - `backup` 拥有备份与恢复规划的真相，不拥有 Skill 或 Prompt 的业务真相。
@@ -83,4 +87,4 @@ Dashboard、Settings、My Agents、Starred Repos 这些页面都不是领域边�
 
 如果需要统一的内容视图，应当通过 `readmodel/` 或应用层查询来实现，而不是通过领域继承体系实现。
 
-*最后更新：2026-11-29*
+*最后更新：2026-12-11*

@@ -30,6 +30,13 @@ func TestDefaultProfileUsesExpectedDirectories(t *testing.T) {
 	codex := domain.DefaultProfile("codex")
 	assert.Equal(t, filepath.Join(home, ".agents", "skills"), codex.PushDir)
 	assert.Equal(t, []string{filepath.Join(home, ".agents", "skills")}, codex.ScanDirs)
+	assert.Equal(t, filepath.Join(home, ".codex", "config.toml"), codex.MCPConfigPath)
+
+	assert.Equal(t, filepath.Join(home, ".claude.json"), claude.MCPConfigPath)
+	assert.Equal(t, filepath.Join(home, ".gemini", "config", "mcp_config.json"), domain.DefaultProfile("antigravity").MCPConfigPath)
+	assert.Equal(t, filepath.Join(home, ".config", "opencode", "opencode.json"), domain.DefaultProfile("opencode").MCPConfigPath)
+	assert.Equal(t, filepath.Join(home, ".copilot", "mcp-config.json"), domain.DefaultProfile("copilot").MCPConfigPath)
+	assert.Equal(t, filepath.Join(home, ".openclaw", "openclaw.json"), domain.DefaultProfile("openclaw").MCPConfigPath)
 }
 
 func TestDefaultProfileUsesExpectedDirectoriesForCopilot(t *testing.T) {

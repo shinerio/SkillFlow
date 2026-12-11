@@ -22,7 +22,21 @@ func DefaultProfile(agentName string) AgentProfile {
 	profile.PushDir = defaultPushDir(agentName, profile.ScanDirs)
 	profile.MemoryPath, profile.RulesDir = defaultMemoryPaths(agentName)
 	profile.AgentsDir = defaultAgentsDir(agentName)
+	profile.MCPConfigPath = defaultMCPConfigPath(agentName)
 	return profile
+}
+
+func defaultMCPConfigPath(agentName string) string {
+	home, _ := os.UserHomeDir()
+	paths := map[string]string{
+		"claude-code": filepath.Join(home, ".claude.json"),
+		"antigravity": filepath.Join(home, ".gemini", "config", "mcp_config.json"),
+		"codex":       filepath.Join(home, ".codex", "config.toml"),
+		"opencode":    filepath.Join(home, ".config", "opencode", "opencode.json"),
+		"copilot":     filepath.Join(home, ".copilot", "mcp-config.json"),
+		"openclaw":    filepath.Join(home, ".openclaw", "openclaw.json"),
+	}
+	return paths[agentName]
 }
 
 // defaultAgentsDir returns the default directory an agent reads markdown

@@ -7,6 +7,7 @@
 | `skillcatalog` | 核心域 | 已安装技能 |
 | `promptcatalog` | 核心域 | Prompt 库 |
 | `subagentcatalog` | 核心域 | 子代理角色库，及其向各智能体 persona 目录的安装/卸载 |
+| `mcpcatalog` | 核心域 | MCP 服务定义库、本地敏感密钥门禁，以及向各智能体全局配置文件的无损合并与反向纳管 |
 | `agentintegration` | 核心域 | Agent 定义、推送/拉取语义，以及 agent 侧 skill 启停行为 |
 | `skillsource` | 支撑域 | 被跟踪的仓库、逻辑 SkillSource 与来源发现状态 |
 | `backup` | 支撑域 | 备份与恢复规划 |
@@ -120,6 +121,41 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 - `SubagentSummary`
 - `SubagentInstallStatus`
 - `InstallTargetSummary`
+
+## `mcpcatalog`
+
+### 职责
+
+- 拥有 MCP 服务结构定义库（`mcp/servers.json`，参与云备份）与本机敏感密钥/托管状态（`mcp/mcp_local.json`，仅本机保存）的真相
+- 拥有本地敏感密钥就绪门禁（未在本地配齐 `secretEnvKeys` / `secretHeaderKeys` 的条目严禁推送到任何智能体）
+- 拥有多格式 JSON/JSON5 配置片段解析与敏感键启发式识别
+- 拥有向全部内置智能体（Claude Code、Antigravity、Codex TOML、OpenCode、Copilot、OpenClaw JSON5）及自定义智能体（标准 `mcpServers` JSON）的无损子树合并、接管、卸载与从存量配置反向纳管能力
+
+### 聚合根
+
+- `MCPServer`
+
+### 关键值对象
+
+- `TransportType`（`stdio` | `http` | `sse`）
+- `ServerSecrets`
+- `ResolvedMCPServer`
+- `AgentPushConfig`
+- `AgentPushState`
+- `ObservedAgentServer`
+
+### 领域规则
+
+- 任何列入 `secretEnvKeys` 或 `secretHeaderKeys` 的键绝不落盘到可同步的 `mcp/servers.json` 明文字典中
+- 任一所需敏感密钥在当前设备本地为空时，`IsReadyToPush == false`，手动推送拦截报错，自动同步安全跳过
+- 合并模式只操作当前智能体 `managedServers` 已记录的受管键与本次推送键，100% 保留宿主文件中的非 MCP 字段与用户手配的未纳管 MCP；宿主文件语法损坏时拒绝覆盖
+
+### 对外发布语言
+
+- `ServerSummary`
+- `ServerDetail`
+- `TargetStatusView`
+- `AgentMCPPreview`
 
 ## `agentintegration`
 
@@ -307,4 +343,4 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 - Settings
 - 带安装状态和推送状态的来源候选技能列表
 
-*最后更新：2026-11-29*
+*最后更新：2026-12-11*

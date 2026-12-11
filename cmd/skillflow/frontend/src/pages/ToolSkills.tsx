@@ -20,10 +20,12 @@ import {
   CreateAgentSkillGroup,
   DeleteAgentSkill,
   DeleteAgentSkillGroup,
+  GetAgentMCPPreview,
   GetAgentMemoryPreview,
   GetConfig,
   GetEnabledAgents,
   GetSkillMetaByPath,
+  ImportMCPFromAgents,
   ListAgentSkills,
   ListAllAgentSkills,
   ListCategories,
@@ -31,6 +33,7 @@ import {
   PullFromAgent,
   PullFromAgentForce,
   ReadSkillFileContent,
+  RemoveAgentMCPServer,
   RenameAgentSkillGroup,
   ScanAgentSkills,
   SetAgentSkillEnabled,
@@ -65,7 +68,7 @@ import {
   ungroupedLabel,
   type ManagedSkillGroup,
 } from '../lib/toolSkillsManagement'
-import { getDefaultToolSkillsPanel, type ToolSkillsPanel } from '../lib/toolSkillsPanels'
+import { filterAndSortMcpEntries, getDefaultToolSkillsPanel, type ToolSkillsPanel } from '../lib/toolSkillsPanels'
 import { subscribeToEvents } from '../lib/wailsEvents'
 import {
   AlertCircle,
@@ -75,10 +78,14 @@ import {
   Check,
   CheckSquare,
   Copy,
+  Download,
   FolderOpenDot,
   Layers3,
+  Lock,
+  Plug,
   RefreshCw,
   ScanLine,
+  Trash2,
 } from 'lucide-react'
 
 type AgentMemoryRuleItem = {
@@ -123,6 +130,27 @@ type AgentSkillEntry = {
   seenInAgentScan?: boolean
 }
 
+type AgentMCPServerItem = {
+  name: string
+  transport: string
+  command?: string
+  args?: string[]
+  url?: string
+  enabled: boolean
+  envKeys?: { key: string; likelySecret: boolean; hasValue: boolean }[]
+  headerKeys?: { key: string; likelySecret: boolean; hasValue: boolean }[]
+  managed: boolean
+  inLibrary: boolean
+}
+
+type AgentMCPPreviewItem = {
+  agentName: string
+  mcpConfigPath: string
+  fileExists: boolean
+  servers: AgentMCPServerItem[]
+  parseError?: string
+}
+
 const defaultCategory = 'Default'
 type GroupDialogMode = 'create' | 'rename' | null
 type AgentSkillViewMode = 'browse' | 'manage'
@@ -140,6 +168,11 @@ export default function ToolSkills() {
   const [memoryPreview, setMemoryPreview] = useState<AgentMemoryPreviewItem | null>(null)
   const [memoryLoading, setMemoryLoading] = useState(false)
   const [memoryError, setMemoryError] = useState('')
+  const [mcpPreview, setMcpPreview] = useState<AgentMCPPreviewItem | null>(null)
+  const [mcpLoading, setMcpLoading] = useState(false)
+  const [mcpError, setMcpError] = useState('')
+  const [mcpRemoveTarget, setMcpRemoveTarget] = useState<string | null>(null)
+  const [mcpActionBusy, setMcpActionBusy] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [sortOrder, setSortOrder] = useState<SkillSortOrder>('asc')
@@ -230,19 +263,38 @@ export default function ToolSkills() {
     }
   }, [t])
 
+  const loadMcpPreview = useCallback(async (agentName: string) => {
+    setMcpLoading(true)
+    setMcpError('')
+    try {
+      const preview = await GetAgentMCPPreview(agentName)
+      setMcpPreview((preview ?? null) as AgentMCPPreviewItem | null)
+    } catch (error) {
+      console.error('Failed to load agent MCP preview', error)
+      setMcpPreview(null)
+      setMcpError(t('toolSkills.mcpLoadFailed'))
+    } finally {
+      setMcpLoading(false)
+    }
+  }, [t])
+
   const reloadSelected = useCallback(async () => {
     await loadConfig()
     if (selectedTarget === 'all') {
       await loadAllView()
       setMemoryPreview(null)
       setMemoryError('')
+      setMcpPreview(null)
+      setMcpError('')
       return
     }
     await loadAgentView(selectedTarget)
     if (activePanel === 'memory') {
       await loadMemoryPreview(selectedTarget)
+    } else if (activePanel === 'mcp') {
+      await loadMcpPreview(selectedTarget)
     }
-  }, [activePanel, loadAgentView, loadAllView, loadConfig, loadMemoryPreview, selectedTarget])
+  }, [activePanel, loadAgentView, loadAllView, loadConfig, loadMcpPreview, loadMemoryPreview, selectedTarget])
 
   useEffect(() => {
     void (async () => {
@@ -355,15 +407,22 @@ export default function ToolSkills() {
     [filteredMemoryEntries],
   )
 
+  const filteredMcpEntries = useMemo(
+    () => filterAndSortMcpEntries(mcpPreview?.servers ?? [], search, sortOrder),
+    [mcpPreview, search, sortOrder],
+  )
+
   const resultCount = selectedTarget === 'all'
     ? filteredAllSkills.length
     : activePanel === 'memory'
       ? filteredMemoryEntries.length
-      : pullMode
-        ? filteredScanned.length
-        : agentSkillViewMode === 'manage'
-          ? filteredManagedSkills.length
-          : filteredPushSkills.length + filteredScanOnlySkills.length
+      : activePanel === 'mcp'
+        ? filteredMcpEntries.length
+        : pullMode
+          ? filteredScanned.length
+          : agentSkillViewMode === 'manage'
+            ? filteredManagedSkills.length
+            : filteredPushSkills.length + filteredScanOnlySkills.length
 
   const searchPlaceholder = selectedTarget !== 'all' && pullMode
     ? t('toolSkills.searchPullPlaceholder')
@@ -380,6 +439,7 @@ export default function ToolSkills() {
   const pullReady = isToolSkillsPullReady(pullState)
   const contentScrollMode = getToolSkillsContentScrollMode(selectedTarget)
   const showingMemoryPanel = selectedTarget !== 'all' && activePanel === 'memory'
+  const showingMcpPanel = selectedTarget !== 'all' && activePanel === 'mcp'
   const showingPullMode = selectedTarget !== 'all' && activePanel === 'skills' && pullMode
   const showingManageView = selectedTarget !== 'all' && activePanel === 'skills' && !pullMode && agentSkillViewMode === 'manage'
   const showingBrowseView = selectedTarget !== 'all' && activePanel === 'skills' && !pullMode && agentSkillViewMode === 'browse'
@@ -391,6 +451,8 @@ export default function ToolSkills() {
     setSearch('')
     setMemoryPreview(null)
     setMemoryError('')
+    setMcpPreview(null)
+    setMcpError('')
     resetSkillModes()
     if (target === 'all') {
       await loadAllView()
@@ -399,6 +461,8 @@ export default function ToolSkills() {
     await loadAgentView(target)
     if (activePanel === 'memory') {
       await loadMemoryPreview(target)
+    } else if (activePanel === 'mcp') {
+      await loadMcpPreview(target)
     }
   }
 
@@ -409,6 +473,43 @@ export default function ToolSkills() {
     }
     if (selectedTarget !== 'all' && panel === 'memory') {
       await loadMemoryPreview(selectedTarget)
+    } else if (selectedTarget !== 'all' && panel === 'mcp') {
+      await loadMcpPreview(selectedTarget)
+    }
+  }
+
+  const handleImportAgentMcpServer = async (serverName: string) => {
+    if (selectedTarget === 'all') return
+    setMcpActionBusy(serverName)
+    try {
+      await ImportMCPFromAgents({
+        overwrite: false,
+        items: [{
+          agentName: selectedTarget,
+          serverName,
+          targetName: serverName,
+          adoptAsManaged: true,
+        }],
+      })
+      await loadMcpPreview(selectedTarget)
+    } catch (err: any) {
+      setMcpError(String(err?.message ?? err))
+    } finally {
+      setMcpActionBusy(null)
+    }
+  }
+
+  const confirmRemoveAgentMcpServer = async () => {
+    if (!mcpRemoveTarget || selectedTarget === 'all') return
+    setMcpActionBusy(mcpRemoveTarget)
+    try {
+      await RemoveAgentMCPServer(selectedTarget, mcpRemoveTarget)
+      setMcpRemoveTarget(null)
+      await loadMcpPreview(selectedTarget)
+    } catch (err: any) {
+      setMcpError(String(err?.message ?? err))
+    } finally {
+      setMcpActionBusy(null)
     }
   }
 
@@ -761,6 +862,7 @@ export default function ToolSkills() {
                 {([
                   ['skills', t('toolSkills.panelSkills')],
                   ['memory', t('toolSkills.panelMemory')],
+                  ['mcp', t('toolSkills.panelMcp')],
                 ] as const).map(([panel, label]) => {
                   const selected = activePanel === panel
                   return (
@@ -1126,6 +1228,173 @@ export default function ToolSkills() {
                 </>
               ) : null}
             </section>
+          ) : showingMcpPanel ? (
+            <section className="space-y-6">
+              <div className="flex items-center gap-2">
+                <Plug size={14} style={{ color: 'var(--accent-primary)' }} className="shrink-0" />
+                <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{t('toolSkills.mcpTitle')}</span>
+                <div className="flex-1" />
+                <button
+                  onClick={() => void loadMcpPreview(selectedTarget)}
+                  disabled={mcpLoading}
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg disabled:opacity-40"
+                  style={{ background: 'var(--bg-elevated)' }}
+                >
+                  <RefreshCw size={14} className={mcpLoading ? 'animate-spin' : ''} />
+                  {t('toolSkills.mcpRefresh')}
+                </button>
+              </div>
+
+              {mcpError && (
+                <p className="text-sm" style={{ color: 'var(--color-error)' }}>{mcpError}</p>
+              )}
+
+              {mcpLoading && !mcpPreview ? (
+                <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{t('common.loading')}</p>
+              ) : mcpPreview ? (
+                <>
+                  <div className="card-base p-4 flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <span className="text-sm font-medium block mb-1" style={{ color: 'var(--text-primary)' }}>
+                        {t('toolSkills.mcpConfigFile')}
+                      </span>
+                      {mcpPreview.mcpConfigPath ? (
+                        <p className="text-xs font-mono break-all" style={{ color: 'var(--text-muted)' }}>
+                          {mcpPreview.mcpConfigPath}
+                        </p>
+                      ) : (
+                        <p className="text-xs" style={{ color: 'var(--text-disabled)' }}>
+                          {t('toolSkills.mcpNotConfigured')}
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      onClick={() => { if (mcpPreview.mcpConfigPath) void shell.OpenPath(mcpPreview.mcpConfigPath) }}
+                      disabled={!mcpPreview.mcpConfigPath}
+                      className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg disabled:opacity-40"
+                      style={{ background: 'var(--bg-elevated)' }}
+                    >
+                      <FolderOpenDot size={14} />
+                      {t('toolSkills.openFile')}
+                    </button>
+                  </div>
+
+                  {mcpPreview.parseError ? (
+                    <div className="rounded-xl p-4 text-xs break-all" style={{ background: 'rgba(248,113,113,0.1)', border: '1px solid rgba(248,113,113,0.3)', color: 'var(--color-error)' }}>
+                      {mcpPreview.parseError}
+                    </div>
+                  ) : !mcpPreview.mcpConfigPath ? (
+                    <p className="text-sm pl-2" style={{ color: 'var(--text-disabled)' }}>{t('toolSkills.mcpNotConfigured')}</p>
+                  ) : !mcpPreview.fileExists ? (
+                    <p className="text-sm pl-2" style={{ color: 'var(--text-disabled)' }}>{t('toolSkills.mcpFileMissing')}</p>
+                  ) : filteredMcpEntries.length === 0 ? (
+                    <p className="text-sm pl-2" style={{ color: 'var(--text-disabled)' }}>
+                      {search.trim() ? t('toolSkills.mcpNoMatch') : t('toolSkills.mcpNoServers')}
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                      {filteredMcpEntries.map(srv => {
+                        const endpoint = srv.transport === 'stdio'
+                          ? [srv.command, ...(srv.args ?? [])].filter(Boolean).join(' ')
+                          : srv.url ?? ''
+                        const keys = srv.transport === 'stdio' ? (srv.envKeys ?? []) : (srv.headerKeys ?? [])
+                        return (
+                          <div key={srv.name} className="card-base p-4 flex flex-col gap-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className="px-2 py-0.5 rounded text-[10px] font-mono uppercase font-semibold"
+                                  style={{ background: 'var(--bg-elevated)', color: 'var(--accent-primary)', border: '1px solid var(--border-base)' }}
+                                >
+                                  {srv.transport}
+                                </span>
+                                {srv.managed ? (
+                                  <span
+                                    className="px-2 py-0.5 rounded-full text-[11px] font-medium"
+                                    style={{ background: 'var(--accent-glow)', color: 'var(--accent-primary)', border: '1px solid var(--border-accent)' }}
+                                  >
+                                    {t('toolSkills.managedMcp')}
+                                  </span>
+                                ) : (
+                                  <span
+                                    className="px-2 py-0.5 rounded-full text-[11px]"
+                                    style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)', border: '1px solid var(--border-base)' }}
+                                  >
+                                    {t('toolSkills.unmanagedMcp')}
+                                  </span>
+                                )}
+                                {srv.inLibrary && (
+                                  <span
+                                    className="px-2 py-0.5 rounded-full text-[11px]"
+                                    style={{ background: 'rgba(52,211,153,0.12)', color: 'var(--color-success)' }}
+                                  >
+                                    {t('toolSkills.inLibraryMcp')}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <p className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                              {srv.name}
+                            </p>
+
+                            <div
+                              className="rounded-lg px-2.5 py-1.5 font-mono text-xs truncate"
+                              style={{ background: 'var(--bg-panel)', border: '1px solid var(--border-base)', color: 'var(--text-secondary)' }}
+                              title={endpoint}
+                            >
+                              {endpoint}
+                            </div>
+
+                            {keys.length > 0 && (
+                              <div className="flex flex-wrap gap-1">
+                                {keys.map(k => (
+                                  <span
+                                    key={k.key}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono"
+                                    style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)', border: '1px solid var(--border-base)' }}
+                                  >
+                                    {k.likelySecret && <Lock size={10} />}
+                                    {k.key}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="mt-auto pt-2 flex items-center justify-between gap-2" style={{ borderTop: '1px solid var(--border-base)' }}>
+                              {!srv.inLibrary ? (
+                                <button
+                                  type="button"
+                                  disabled={mcpActionBusy === srv.name}
+                                  onClick={() => void handleImportAgentMcpServer(srv.name)}
+                                  className="btn-secondary flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs disabled:opacity-50"
+                                >
+                                  <Download size={12} />
+                                  {t('toolSkills.importToMyMcp')}
+                                </button>
+                              ) : (
+                                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                                  ✓ {t('toolSkills.inLibraryMcp')}
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setMcpRemoveTarget(srv.name)}
+                                className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg"
+                                style={{ color: 'var(--color-error)' }}
+                              >
+                                <Trash2 size={12} />
+                                {t('toolSkills.removeMcp')}
+                              </button>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </>
+              ) : null}
+            </section>
           ) : showingPullMode ? (
             <section className="space-y-4">
               <div className="flex items-center gap-2">
@@ -1420,6 +1689,36 @@ export default function ToolSkills() {
             {t('common.cancel')}
           </button>
           <button onClick={() => void confirmDeleteGroup()} className="btn-primary" style={{ background: 'var(--color-error)' }}>
+            {t('common.confirm')}
+          </button>
+        </div>
+      </AnimatedDialog>
+
+      <AnimatedDialog
+        open={mcpRemoveTarget !== null}
+        onClose={() => setMcpRemoveTarget(null)}
+        width="w-[420px]"
+        zIndex={65}
+      >
+        <div className="flex items-center gap-2 mb-3">
+          <AlertCircle size={18} style={{ color: 'var(--color-error)' }} />
+          <span className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
+            {t('toolSkills.confirmRemoveMcpTitle')}
+          </span>
+        </div>
+        <p className="text-sm leading-6" style={{ color: 'var(--text-secondary)' }}>
+          {t('toolSkills.confirmRemoveMcpDesc', { agent: selectedTarget, name: mcpRemoveTarget ?? '' })}
+        </p>
+        <div className="mt-6 flex items-center justify-end gap-3">
+          <button onClick={() => setMcpRemoveTarget(null)} className="btn-secondary px-4 py-2 rounded-lg text-sm">
+            {t('common.cancel')}
+          </button>
+          <button
+            onClick={() => void confirmRemoveAgentMcpServer()}
+            disabled={Boolean(mcpActionBusy)}
+            className="px-4 py-2 rounded-lg text-sm text-white disabled:opacity-50"
+            style={{ background: 'var(--color-error)' }}
+          >
             {t('common.confirm')}
           </button>
         </div>

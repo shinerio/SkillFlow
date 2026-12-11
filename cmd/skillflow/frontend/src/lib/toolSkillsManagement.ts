@@ -174,10 +174,10 @@ export function getSettledValue<T>(result: PromiseSettledResult<T>, fallback: T)
 export function getToolSkillsSearchPlaceholder(
   target: string,
   activePanel: ToolSkillsPanel,
-  t: (key: 'toolSkills.searchAllPlaceholder' | 'toolSkills.searchMemoryPlaceholder' | 'toolSkills.searchSkillsPlaceholder') => string,
+  t: (key: 'toolSkills.searchAllPlaceholder' | 'toolSkills.searchMemoryPlaceholder' | 'toolSkills.searchSkillsPlaceholder' | 'toolSkills.searchMcpPlaceholder') => string,
 ): string {
   if (target === 'all') return t('toolSkills.searchAllPlaceholder')
-  return activePanel === 'memory'
-    ? t('toolSkills.searchMemoryPlaceholder')
-    : t('toolSkills.searchSkillsPlaceholder')
+  if (activePanel === 'memory') return t('toolSkills.searchMemoryPlaceholder')
+  if (activePanel === 'mcp') return t('toolSkills.searchMcpPlaceholder')
+  return t('toolSkills.searchSkillsPlaceholder')
 }

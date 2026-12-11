@@ -32,5 +32,6 @@ func (a *App) handleRestoredCloudState(before cloudRestoreState, source string) 
 		AutoPushAgentNames: cfg.AutoPushAgents,
 		ProxyURL:           a.gitProxyURL(),
 	})
+	a.syncMCPAutoPushAgents()
 	return err
 }
