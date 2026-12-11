@@ -64,7 +64,13 @@ func TestNewRuntimeRunsUpgradeBeforeConfigLoad(t *testing.T) {
 
 	assert.Equal(t, []string{"upgrade", "load"}, callOrder)
 	assert.Equal(t, "Default", rt.ConfigSnapshot.DefaultCategory)
-	assert.Contains(t, rt.ConfigSnapshot.AutoPushAgents, "codex")
+	foundCodex := false
+	for _, profile := range rt.ConfigSnapshot.Agents {
+		if profile.Name == "codex" {
+			foundCodex = true
+		}
+	}
+	assert.True(t, foundCodex, "legacy tools terminology must migrate to agents")
 }
 
 func TestNewRuntimeInitializesServicesWithoutWailsContext(t *testing.T) {

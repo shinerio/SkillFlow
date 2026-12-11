@@ -8,7 +8,7 @@
 | `promptcatalog` | 核心域 | Prompt 库 |
 | `subagentcatalog` | 核心域 | 子代理角色库，及其向各智能体 persona 目录的安装/卸载 |
 | `mcpcatalog` | 核心域 | MCP 服务定义库、本地敏感密钥门禁，以及向各智能体全局配置文件的无损合并与反向纳管 |
-| `agentintegration` | 核心域 | Agent 定义、推送/拉取语义，以及 agent 侧 skill 启停行为 |
+| `agentintegration` | 核心域 | Agent 定义、技能安装/卸载（软链接或拷贝）与拉取语义、本机安装记录，以及 agent 侧 skill 启停行为 |
 | `skillsource` | 支撑域 | 被跟踪的仓库、逻辑 SkillSource 与来源发现状态 |
 | `backup` | 支撑域 | 备份与恢复规划 |
 
@@ -45,6 +45,9 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 - `LogicalSkillKey` 是跨上下文身份
 - 名称和绝对路径都不能作为跨域主标识
 - 对于 repo-backed skill，`LogicalSkillKey` 由 `SkillSourceRef` 派生，不应再作为独立持久化字段保存
+- `ContentHash` 是库内副本的规范化内容指纹，在导入时记录、每次覆盖后刷新；它保存在共享 `meta/` 中，用于强制更新前的本地修改保护
+- `LastUpdateError` / `LastUpdateErrorAt` 是最近一次强制更新失败的本机诊断信息，保存在 `meta_local/`，下次更新成功即清除
+- `OverwriteFromDir` 采用原子交换（临时兄弟目录 + rename），库路径保持不变，指向它的托管软链接在更新后依然有效
 
 ### 对外发布语言
 
@@ -163,40 +166,60 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 
 - 拥有 Agent 配置
 - 拥有内建 Agent 配置默认值
-- 拥有扫描、推送、拉取语义
+- 拥有本机安装记录（`agent_installs_local.json`）：对账后"已安装到智能体"状态的真相源
+- 拥有技能安装/卸载语义（软链接或拷贝），包括按智能体链接兼容性降级与 Windows 拷贝兜底
+- 拥有跨平台链接基础设施（创建 / 识别 / 解析 / 修复；支持 Windows junction）
+- 拥有扫描与拉取语义，包括链接感知扫描与托管安装的拉取防护
 - 拥有 agent 侧 skill 启用 / 停用语义
-- 拥有推送与拉取冲突判定
-- 拥有 Agent 侧存在状态的语义
+- 拥有拉取冲突判定与安装覆盖警告
+- 拥有 Agent 侧存在状态的语义（仅用于非托管同名内容提示与拉取候选）
 
 ### 聚合根
 
 - `AgentProfile`
-- `AgentPushPolicy`
+- `InstallRegistry`（持久化安装记录，`skillID -> agentName -> SkillInstall`）
 
 ### 关键值对象
 
-- `AgentID`
-- `AgentName`
-- `AgentType`
-- `ScanDirectorySet`
-- `PushDirectory`
-- `AgentSkillRef`
-- `PushConflict`
-- `PullConflict`
-- `AgentSkillObservation`
+- `InstallMode`（`symlink` | `copy`）
+- `SkillInstall`（`mode`、`installedAt`）
+- `AgentInstallState`（对账后的单智能体状态：`installed`、`mode`、`unmanagedExists`、`foreignLink`）
+- `InstallResult`（`mode`、`downgraded`、`overwroteUnmanaged`）
+- `LinkSupport` / `AgentLinkSupport`（按智能体的软链接兼容性）
+- `AgentSkillCandidate`
+- `AgentSkillEntry`
+- `AgentPresenceIndex`
+- `PushConflict`（遗留推送端口，无生产调用方）
+
+### 安装记录与链接基础设施
+
+- 安装记录仅本机保存：文件名保持 `*local.json` 后缀，从而被云备份与 git 同步排除；只存 `agentName + mode + installedAt`，不存绝对路径
+- 托管安装要么是 `PushDir/<skillName> -> 库内技能目录` 的软链接/junction，要么是有记录的拷贝；"已安装"由记录（对账后）判定，而不是文件系统存在性
+- 运行时对账会清理失效记录（先确认推送目录根存在，防止未挂载磁盘误清记录）、修复指向过期的托管链接、收编指向本库的链接；运行期绝不收编真实目录
+- 只有一次性的启动 cutover（`core/platform/upgrade`）会把存量推送副本收编为托管 `copy` 安装；记录文件的存在即一次性标记
+- 链接识别必须覆盖 `ModeSymlink | ModeIrregular`，因为 Go 1.23+ 把 Windows junction 报告为 `ModeIrregular`；目标用 `os.Readlink` 解析
+- Windows 创建优先 junction（无需特权），失败再试 `os.Symlink`，都失败降级拷贝；已核验不跟随链接的智能体一律按拷贝安装
+- 按智能体的兼容矩阵见 `docs/agents/skill_install_link_compatibility.md`（claude-code 实测跟随；opencode/codex/openclaw 源码核验跟随；antigravity/copilot 为 unknown，尝试链接并以拷贝兜底）
+- 扫描对真实目录以及解析后指向目录的链接/junction 都递归（`link.EntryIsDirLike`）；复制先解析源根（`core/platform/fscopy`）
 
 ### 领域规则
 
 - 该上下文不拥有 Skill 内容真相
-- `seenInAgentScan` 与 `pushed` 是两种不同状态
+- 安装记录是托管安装的真相；presence index 只用于提示非托管同名内容与构建拉取候选
+- `seenInAgentScan` 与 `pushed` 是存在性状态，与托管安装是不同概念
+- 卸载只删链接而不触碰库内容；拷贝目录仅在存在托管记录时删除；卸载绝不删除非托管的用户内容
+- 删除库内技能时清理托管链接与记录；拷贝副本保留在磁盘上，但转为非托管
+- 同一智能体下 `PushDir/<name>` 唯一：两个同名库内技能不能安装到同一智能体（orchestration 以结构化冲突拒绝）
 - 冲突判定属于该上下文，不应散落到 UI 入口代码中
+- 遗留的 `PushSkills` / `CheckMissingPushDirs` 服务方法作为端口能力暂保留，但已无生产调用方；App 面的推送入口已删除
 
 ### 对外发布语言
 
-- `AgentSummary`
-- `AgentSkillPresence`
-- `PushPlan`
-- `PullPlan`
+- `AgentInstallState`
+- `InstallResult`
+- 安装记录（`InstallRecords`，供 read model 组合 `installedAgents`）
+- `AgentPresenceIndex`
+- `AgentSkillEntry` / `AgentSkillCandidate`
 
 ## `skillsource`
 
@@ -306,9 +329,14 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 
 - `installed`：该逻辑键至少存在一个已安装技能实例
 - `imported`：外部来源流程中对 `installed` 的文案别名
-- `pushed`：该逻辑技能存在于某个 Agent 的配置推送目录中
-- `seenInAgentScan`：该逻辑技能在扫描目录中被发现，这不代表一定由 SkillFlow 推送
-- `updatable`：已安装实例或 Agent 侧副本落后于当前已知来源状态
+- 已安装到智能体（托管安装）：存在 `skillID x agentName` 的安装记录（方式 `symlink` 或 `copy`）且对账确认有效；这是"我的技能"卡片与收藏仓库"已安装到 N 个智能体"展示的真相源，在 read model 中以 `installedAgents` 暴露
+- `pushed`：基于存在性的覆盖状态，表示该逻辑技能在某个 Agent 的配置推送目录中被观察到（presence index）；保留用于"我的智能体"与遗留覆盖展示，不再是安装状态的真相源
+- `seenInAgentScan`：该逻辑技能在扫描目录中被发现，这不代表一定由 SkillFlow 安装或推送
+- `updatable`：遗留中间态；强制更新在检测到更新时立即应用，`LatestSHA` 在更新后清空且不再有任何检查命令写入它，因此该状态实际已失效
+
+### 托管安装与存在性的区分
+
+"已安装到智能体"由对账后的安装记录判定，绝不能只凭目录存在性。存在性（presence index / 扫描）仅用于安装对话框中的非托管同名内容警告，以及构建拉取候选。托管安装路径会被排除出拉取候选，杜绝 force 拉取先删库内副本、再从悬空链接导入的路径。
 
 ### 跨上下文规则
 
@@ -328,9 +356,14 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 
 例如：
 
-- 来源导入 -> 创建已安装技能 -> 可选自动推送 -> 可选自动备份
-- 已安装技能更新 -> 刷新已推送副本
-- 恢复备份 -> 各上下文执行重建步骤
+- 来源导入 -> 创建已安装技能（记录内容指纹）-> 可选自动备份；不再自动推送
+- 强制更新技能 -> 本地修改备份 -> 原子覆盖库内副本 -> 刷新托管拷贝 / 软链接健康检查 -> 自动备份
+- 安装 / 卸载技能 -> 对照安装记录做同名校验 -> 更新智能体文件系统与安装记录
+- 删除库内技能 -> 清理托管链接与记录 -> 删除库内副本
+- 移动技能分类 / 重命名分类 -> 库路径变化 -> 修复托管软链接
+- 恢复备份 -> 各上下文执行重建步骤；恢复的技能不会自动安装，因为安装记录仅本机保存
+
+orchestration 按 `skillID` 串行化操作，保证强制更新（含 24h 定时器）不会与同一技能上的用户安装/卸载操作竞争。
 
 ### 读组合
 
@@ -341,6 +374,6 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 - Dashboard
 - My Agents
 - Settings
-- 带安装状态和推送状态的来源候选技能列表
+- 带安装状态与已安装智能体（安装记录）覆盖的来源候选技能列表
 
-*最后更新：2026-12-11*
+*最后更新：2026-12-12*

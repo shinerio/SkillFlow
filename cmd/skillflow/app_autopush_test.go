@@ -13,25 +13,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestImportLocalAutoPushesToSelectedAgents(t *testing.T) {
-	app, pushDir, skillsDir := newAutoPushTestApp(t, []string{"codex"})
+// Issue #104 removed auto-push: importing a skill only adds it to the library;
+// installation into agents is an explicit per-skill action.
+
+func TestImportLocalDoesNotAutoInstall(t *testing.T) {
+	app, pushDir, skillsDir := newImportTestApp(t)
 	sourceDir := writeTestSkillDir(t, t.TempDir(), "demo-skill", "# Demo\nImported\n")
 
 	_, err := app.ImportLocal(sourceDir, "")
 	require.NoError(t, err)
 
 	importedPath := filepath.Join(skillsDir, defaultCategoryName, "demo-skill", "skill.md")
-	pushedPath := filepath.Join(pushDir, "demo-skill", "skill.md")
 	assert.FileExists(t, importedPath)
-	assert.FileExists(t, pushedPath)
-
-	pushedContent, err := os.ReadFile(pushedPath)
-	require.NoError(t, err)
-	assert.Equal(t, "# Demo\nImported\n", string(pushedContent))
+	_, err = os.Stat(filepath.Join(pushDir, "demo-skill"))
+	assert.True(t, os.IsNotExist(err), "import must not install into agents")
 }
 
-func TestImportLocalAutoPushSkipsExistingAgentSkill(t *testing.T) {
-	app, pushDir, skillsDir := newAutoPushTestApp(t, []string{"codex"})
+func TestImportLocalPreservesExistingAgentContent(t *testing.T) {
+	app, pushDir, skillsDir := newImportTestApp(t)
 	existingDir := writeTestSkillDir(t, pushDir, "demo-skill", "# Demo\nExisting\n")
 	sourceDir := writeTestSkillDir(t, t.TempDir(), "demo-skill", "# Demo\nImported\n")
 
@@ -39,16 +38,12 @@ func TestImportLocalAutoPushSkipsExistingAgentSkill(t *testing.T) {
 	require.NoError(t, err)
 
 	importedPath := filepath.Join(skillsDir, defaultCategoryName, "demo-skill", "skill.md")
-	existingPath := filepath.Join(existingDir, "skill.md")
 	assert.FileExists(t, importedPath)
-
-	existingContent, err := os.ReadFile(existingPath)
-	require.NoError(t, err)
-	assert.Equal(t, "# Demo\nExisting\n", string(existingContent))
+	assertFileContentEquals(t, filepath.Join(existingDir, "skill.md"), "# Demo\nExisting\n")
 }
 
-func TestSaveConfigAutoPushesExistingSkillsToNewAgent(t *testing.T) {
-	app, pushDir, _ := newAutoPushTestApp(t, nil)
+func TestSaveConfigDoesNotAutoInstall(t *testing.T) {
+	app, pushDir, _ := newImportTestApp(t)
 	sourceDir := writeTestSkillDir(t, t.TempDir(), "demo-skill", "# Demo\nImported\n")
 
 	_, err := app.ImportLocal(sourceDir, "")
@@ -56,19 +51,13 @@ func TestSaveConfigAutoPushesExistingSkillsToNewAgent(t *testing.T) {
 
 	cfg, err := app.GetConfig()
 	require.NoError(t, err)
-	cfg.AutoPushAgents = []string{"codex"}
-
 	require.NoError(t, app.SaveConfig(cfg))
 
-	pushedPath := filepath.Join(pushDir, "demo-skill", "skill.md")
-	assert.FileExists(t, pushedPath)
-
-	pushedContent, err := os.ReadFile(pushedPath)
-	require.NoError(t, err)
-	assert.Equal(t, "# Demo\nImported\n", string(pushedContent))
+	_, err = os.Stat(filepath.Join(pushDir, "demo-skill"))
+	assert.True(t, os.IsNotExist(err), "saving config must not install skills")
 }
 
-func newAutoPushTestApp(t *testing.T, autoPushAgents []string) (*App, string, string) {
+func newImportTestApp(t *testing.T) (*App, string, string) {
 	t.Helper()
 
 	dataDir := t.TempDir()
@@ -77,7 +66,6 @@ func newAutoPushTestApp(t *testing.T, autoPushAgents []string) (*App, string, st
 
 	svc := config.NewService(dataDir)
 	cfg := config.DefaultConfig(dataDir)
-	cfg.AutoPushAgents = autoPushAgents
 	cfg.Agents = []config.AgentConfig{
 		{
 			Name:     "codex",

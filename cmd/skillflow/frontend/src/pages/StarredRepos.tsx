@@ -6,20 +6,17 @@ import {
   UpdateStarredRepo, UpdateAllStarredRepos,
   ListAllStarSkills, ListRepoStarSkills,
   ImportStarSkills, ListCategories,
-  GetEnabledAgents, PushStarSkillsToAgents, PushStarSkillsToAgentsForce, CheckMissingAgentPushDirs,
 } from '../lib/backend'
 import { register } from '../lib/shell'
 import {
   Star, RefreshCw, Plus, Trash2, LayoutGrid, Folder,
-  ChevronLeft, CheckSquare, Download, AlertCircle, ExternalLink, ArrowUpToLine, Lock, KeyRound, FolderPlus,
+  ChevronLeft, CheckSquare, Download, AlertCircle, ExternalLink, Lock, KeyRound,
 } from 'lucide-react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
-import { toast } from '@/components/liquid-glass/glass-toast'
 import SyncSkillCard from '../components/SyncSkillCard'
-import { ToolIcon } from '../config/toolIcons'
 import SkillListControls from '../components/SkillListControls'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useSkillStatusVisibility } from '../contexts/SkillStatusVisibilityContext'
@@ -51,14 +48,6 @@ export default function StarredRepos() {
   const [importCategory, setImportCategory] = useState('')
   const [showImportDialog, setShowImportDialog] = useState(false)
   const [importing, setImporting] = useState(false)
-  const [agents, setAgents] = useState<any[]>([])
-  const [showPushToolDialog, setShowPushToolDialog] = useState(false)
-  const [selectedAgents, setSelectedAgents] = useState<Set<string>>(new Set())
-  const [pushingToAgents, setPushingToAgents] = useState(false)
-  const [pushConflicts, setPushConflicts] = useState<any[]>([])
-  const [showPushConflictDialog, setShowPushConflictDialog] = useState(false)
-  const [missingDirs, setMissingDirs] = useState<{name: string, dir: string}[]>([])
-  const [showMkdirDialog, setShowMkdirDialog] = useState(false)
   // Auth dialogs
   const [showHttpAuthDialog, setShowHttpAuthDialog] = useState(false)
   const [showSshErrorDialog, setShowSshErrorDialog] = useState(false)
@@ -92,7 +81,6 @@ export default function StarredRepos() {
       setCategories(c ?? [])
       if (c && c.length > 0) setImportCategory(c[0])
     })
-    GetEnabledAgents().then(a => setAgents(a ?? []))
     const off1 = register('star.sync.progress', () => loadRepos())
     const off2 = register('star.sync.done', () => { loadRepos(); loadAllSkills(); setSyncing(false) })
     return () => { off1?.(); off2?.() }
@@ -221,70 +209,6 @@ export default function StarredRepos() {
     } finally { setImporting(false) }
   }
 
-  const doPushToAgents = async () => {
-    setPushingToAgents(true)
-    try {
-      const paths = [...selectedPaths]
-      const agentNames = [...selectedAgents]
-      const conflicts = await PushStarSkillsToAgents(paths, agentNames)
-      setShowPushToolDialog(false)
-      if (conflicts && conflicts.length > 0) {
-        setPushConflicts(conflicts)
-        setShowPushConflictDialog(true)
-      } else {
-        setSelectMode(false)
-        setSelectedPaths(new Set())
-        const count = paths.length
-        const agentCount = agentNames.length
-        toast.success(t('starred.successMsg', { count, toolCount: agentCount }))
-      }
-    } catch (e: any) {
-      console.error('Push to agents failed:', e)
-    } finally {
-      setPushingToAgents(false)
-    }
-  }
-
-  const handlePushToAgents = async () => {
-    const agentNames = [...selectedAgents]
-    const missing = await CheckMissingAgentPushDirs(agentNames)
-    if (missing && missing.length > 0) {
-      setMissingDirs(missing as {name: string, dir: string}[])
-      setShowMkdirDialog(true)
-    } else {
-      await doPushToAgents()
-    }
-  }
-
-  const confirmMkdirAndPush = async () => {
-    setShowMkdirDialog(false)
-    setMissingDirs([])
-    await doPushToAgents()
-  }
-
-  const handlePushToAgentsForce = async () => {
-    try {
-      for (const conflict of pushConflicts) {
-        await PushStarSkillsToAgentsForce([conflict.skillPath], [conflict.agentName])
-      }
-      setShowPushConflictDialog(false)
-      setSelectMode(false)
-      setSelectedPaths(new Set())
-      setPushConflicts([])
-      toast.success(t('starred.successMsg', { count: selectedPaths.size, toolCount: selectedAgents.size }))
-    } catch (e: any) {
-      console.error('Force push failed:', e)
-    }
-  }
-
-  const toggleAgent = (name: string) => {
-    setSelectedAgents(prev => {
-      const next = new Set(prev)
-      next.has(name) ? next.delete(name) : next.add(name)
-      return next
-    })
-  }
-
   const filteredRepoSkills = useMemo(
     () => filterAndSortSkills(repoSkills, search, sortOrder, skill => skill.name ?? ''),
     [repoSkills, search, sortOrder],
@@ -310,17 +234,6 @@ export default function StarredRepos() {
     }
     return counts
   }, [allSkills])
-
-  const toolBtnStyle = (active: boolean) => active ? {
-    background: 'var(--accent-glow)',
-    color: 'var(--accent-primary)',
-    border: '1px solid var(--border-accent)',
-    boxShadow: 'var(--glow-accent-sm)',
-  } : {
-    background: 'var(--bg-elevated)',
-    color: 'var(--text-secondary)',
-    border: '1px solid var(--border-base)',
-  }
 
   useEffect(() => {
     if (!selectMode || !skillGridVisible) return
@@ -373,17 +286,6 @@ export default function StarredRepos() {
           <div className="flex flex-wrap items-center gap-2">
             <GlassButton size="md" icon={<CheckSquare />} iconPosition="start" onClick={() => toggleSelectAll(skills)}>
               {selectedPaths.size === skills.length ? t('common.deselectAll') : t('common.selectAll')}
-            </GlassButton>
-            <GlassButton
-              size="md"
-              material="tinted"
-              className="bg-[var(--color-success)] text-white"
-              icon={<ArrowUpToLine />}
-              iconPosition="start"
-              onClick={() => { setSelectedAgents(new Set()); setShowPushToolDialog(true) }}
-              disabled={selectedPaths.size === 0}
-            >
-              {t('starred.pushToToolsCount')} {selectedPaths.size > 0 ? `(${selectedPaths.size})` : ''}
             </GlassButton>
             <GlassButton
               size="md"
@@ -566,79 +468,6 @@ export default function StarredRepos() {
         </GlassDialogContent>
       </GlassDialog>
 
-      {/* Mkdir confirmation dialog */}
-      <GlassDialog open={showMkdirDialog} onOpenChange={open => { if (!open) { setShowMkdirDialog(false); setMissingDirs([]) } }}>
-        <GlassDialogContent className="w-[min(460px,calc(100%-2rem))]">
-          <GlassDialogIcon>
-            <FolderPlus style={{ color: 'var(--accent-primary)' }} />
-          </GlassDialogIcon>
-          <GlassDialogTitle>{t('starred.mkdirTitle')}</GlassDialogTitle>
-          <GlassDialogDescription>{t('starred.mkdirDesc')}</GlassDialogDescription>
-          <ul className="min-h-0 space-y-1.5 max-h-40 overflow-y-auto">
-            {missingDirs.map(d => (
-              <li key={d.name} className="text-sm rounded-lg px-3 py-2" style={{ background: 'var(--bg-surface)' }}>
-                <span className="font-medium">{d.name}</span>
-                <span className="text-xs block truncate opacity-60" title={d.dir}>{d.dir}</span>
-              </li>
-            ))}
-          </ul>
-          <GlassDialogFooter>
-            <GlassDialogClose onClick={() => { setShowMkdirDialog(false); setMissingDirs([]) }}>{t('common.cancel')}</GlassDialogClose>
-            <GlassDialogClose variant="solid" action={() => confirmMkdirAndPush()}>{t('starred.createAndPush')}</GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassDialogContent>
-      </GlassDialog>
-
-      {/* Push to agent dialog */}
-      <GlassDialog
-        open={showPushToolDialog}
-        onOpenChange={(next, details) => {
-          if (next) return
-          // Push keeps the pane open until doPushToAgents finishes (it may also
-          // open the mkdir dialog on top while this one stays up).
-          if (details.reason === 'close-press') {
-            details.cancel()
-            return
-          }
-          setShowPushToolDialog(false)
-        }}
-      >
-        <GlassDialogContent className="w-[min(420px,calc(100%-2rem))]">
-          <GlassDialogIcon>
-            <ArrowUpToLine style={{ color: 'var(--accent-primary)' }} />
-          </GlassDialogIcon>
-          <GlassDialogTitle>{t('starred.pushToTools')}</GlassDialogTitle>
-          <GlassDialogDescription>{t('starred.pushDialogDesc')}</GlassDialogDescription>
-          {agents.length === 0 ? (
-            <p className="text-sm py-4 text-center opacity-60">{t('starred.noTools')}</p>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {agents.map((agent: any) => (
-                <button
-                  key={agent.name}
-                  onClick={() => toggleAgent(agent.name)}
-                  className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-all duration-200"
-                  style={toolBtnStyle(selectedAgents.has(agent.name))}
-                >
-                  <ToolIcon name={agent.name} size={16} />
-                  {agent.name}
-                </button>
-              ))}
-            </div>
-          )}
-          <GlassDialogFooter>
-            <GlassDialogClose onClick={() => setShowPushToolDialog(false)}>{t('common.cancel')}</GlassDialogClose>
-            <GlassDialogClose
-              variant="solid"
-              onClick={() => void handlePushToAgents()}
-              disabled={pushingToAgents || selectedAgents.size === 0 || agents.length === 0}
-            >
-              {pushingToAgents ? t('starred.pushingToTools') : t('starred.pushToNTools', { count: selectedAgents.size })}
-            </GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassDialogContent>
-      </GlassDialog>
-
       {/* HTTP auth dialog */}
       <GlassDialog
         open={showHttpAuthDialog}
@@ -720,47 +549,6 @@ export default function StarredRepos() {
           </ul>
           <GlassDialogFooter>
             <GlassDialogClose>{t('common.close')}</GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassDialogContent>
-      </GlassDialog>
-
-      {/* Push conflict dialog */}
-      <GlassDialog
-        open={showPushConflictDialog}
-        onOpenChange={(next, details) => {
-          if (next) return
-          // Overwrite keeps the pane open until handlePushToAgentsForce finishes.
-          if (details.reason === 'close-press') {
-            details.cancel()
-            return
-          }
-          setShowPushConflictDialog(false)
-        }}
-      >
-        <GlassDialogContent className="w-[min(420px,calc(100%-2rem))]">
-          <GlassDialogIcon>
-            <AlertCircle style={{ color: 'var(--color-warning)' }} />
-          </GlassDialogIcon>
-          <GlassDialogTitle>{t('starred.conflictsTitle')}</GlassDialogTitle>
-          <GlassDialogDescription>{t('starred.conflictsDesc')}</GlassDialogDescription>
-          <ul className="min-h-0 space-y-1 max-h-40 overflow-y-auto">
-            {pushConflicts.map(c => (
-              <li
-                key={`${c.skillPath}|${c.agentName}`}
-                className="text-sm px-3 py-1.5 rounded"
-                style={{ background: 'var(--bg-surface)' }}
-              >
-                {c.skillName} → {c.agentName}
-              </li>
-            ))}
-          </ul>
-          <GlassDialogFooter>
-            <GlassDialogClose onClick={() => { setShowPushConflictDialog(false); setSelectMode(false); setSelectedPaths(new Set()); setPushConflicts([]) }}>
-              {t('starred.skipConflicts')}
-            </GlassDialogClose>
-            <GlassDialogClose variant="solid" onClick={() => void handlePushToAgentsForce()}>
-              {t('starred.overwriteAll')}
-            </GlassDialogClose>
           </GlassDialogFooter>
         </GlassDialogContent>
       </GlassDialog>
@@ -925,9 +713,9 @@ function SkillGrid({ skills, loading, selectMode, selectedPaths, onToggle, showR
             source={sourceType}
             subtitle={showRepo ? sk.repoName : undefined}
             imported={sk.imported}
-            pushedAgents={sk.pushedAgents}
+            installedAgents={sk.installedAgents ?? []}
             showImported={visibility.includes('imported')}
-            showPushedAgents={visibility.includes('pushedAgents')}
+            showInstalledAgents={visibility.includes('installedAgents')}
             showSelection={selectMode}
             selected={selectedPaths.has(sk.path)}
             onToggle={() => selectMode && onToggle(sk.path)}

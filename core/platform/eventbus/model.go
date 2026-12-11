@@ -5,16 +5,14 @@ import backupdomain "github.com/shinerio/skillflow/core/backup/domain"
 type EventType string
 
 const (
-	EventBackupStarted    EventType = "backup.started"
-	EventBackupProgress   EventType = "backup.progress"
-	EventBackupCompleted  EventType = "backup.completed"
-	EventBackupFailed     EventType = "backup.failed"
-	EventSyncCompleted    EventType = "sync.completed"
-	EventUpdateAvailable  EventType = "update.available"
-	EventSkillsUpdated    EventType = "skills.updated"
-	EventSkillConflict    EventType = "skill.conflict"
-	EventStarSyncProgress EventType = "star.sync.progress"
-	EventStarSyncDone     EventType = "star.sync.done"
+	EventBackupStarted      EventType = "backup.started"
+	EventBackupProgress     EventType = "backup.progress"
+	EventBackupCompleted    EventType = "backup.completed"
+	EventBackupFailed       EventType = "backup.failed"
+	EventSkillsUpdated      EventType = "skills.updated"
+	EventSkillsUpdateFailed EventType = "skills.update_failed"
+	EventStarSyncProgress   EventType = "star.sync.progress"
+	EventStarSyncDone       EventType = "star.sync.done"
 
 	EventGitSyncStarted   EventType = "git.sync.started"
 	EventGitSyncCompleted EventType = "git.sync.completed"
@@ -47,16 +45,22 @@ type BackupCompletedPayload struct {
 	CompletedAt string                    `json:"completedAt,omitempty"`
 }
 
-type UpdateAvailablePayload struct {
-	SkillID    string `json:"skillId"`
-	SkillName  string `json:"skillName"`
-	CurrentSHA string `json:"currentSha"`
-	LatestSHA  string `json:"latestSha"`
+// SkillsUpdatedPayload is emitted per skill after a forced update succeeds.
+// Frontend aggregates (debounced) into a single "auto-updated N skills" strip.
+type SkillsUpdatedPayload struct {
+	SkillID            string `json:"skillId"`
+	SkillName          string `json:"skillName"`
+	Trigger            string `json:"trigger"`
+	LocalEditsBackedUp bool   `json:"localEditsBackedUp,omitempty"`
 }
 
-type ConflictPayload struct {
-	SkillName  string `json:"skillName"`
-	TargetPath string `json:"targetPath"`
+// SkillsUpdateFailedPayload is emitted per skill when a forced update fails.
+// Frontend dedupes by skill+reason until the state changes.
+type SkillsUpdateFailedPayload struct {
+	SkillID   string `json:"skillId"`
+	SkillName string `json:"skillName"`
+	Reason    string `json:"reason"`
+	Trigger   string `json:"trigger"`
 }
 
 type StarSyncProgressPayload struct {

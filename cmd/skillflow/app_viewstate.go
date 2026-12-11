@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -55,11 +56,17 @@ func (a *App) installedSkillsFingerprint() (string, error) {
 		return "", err
 	}
 
+	installsFingerprint, err := fileContentFingerprint(filepath.Join(dataDir, "agent_installs_local.json"))
+	if err != nil {
+		return "", err
+	}
+
 	parts := []string{
 		strconv.Itoa(cfg.RepoScanMaxDepth),
 		string(agentsConfig),
 		metaFingerprint,
 		metaLocalFingerprint,
+		installsFingerprint,
 	}
 	for _, agent := range cfg.Agents {
 		pushDirFingerprint, err := directorySummaryFingerprint(agent.PushDir)
@@ -116,4 +123,15 @@ func (a *App) buildAgentPresenceIndex(idx *skillquery.InstalledIndex) *agentdoma
 
 func directorySummaryFingerprint(path string) (string, error) {
 	return readmodelskills.DirectorySummaryFingerprint(path)
+}
+
+func fileContentFingerprint(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return viewstate.HashFingerprint("missing", path), nil
+		}
+		return "", err
+	}
+	return viewstate.HashFingerprint(string(data)), nil
 }

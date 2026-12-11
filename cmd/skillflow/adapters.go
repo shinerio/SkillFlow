@@ -7,6 +7,8 @@ import (
 	agentgateway "github.com/shinerio/skillflow/core/agentintegration/app/port/gateway"
 	agentdomain "github.com/shinerio/skillflow/core/agentintegration/domain"
 	agentgatewayinfra "github.com/shinerio/skillflow/core/agentintegration/infra/gateway"
+	agentinstallrepo "github.com/shinerio/skillflow/core/agentintegration/infra/installrepo"
+	agentlink "github.com/shinerio/skillflow/core/agentintegration/infra/link"
 	backupapp "github.com/shinerio/skillflow/core/backup/app"
 	backupdomain "github.com/shinerio/skillflow/core/backup/domain"
 	"github.com/shinerio/skillflow/core/config"
@@ -47,7 +49,11 @@ func resolveAgentGateway(profile agentdomain.AgentProfile) agentgateway.AgentGat
 }
 
 func newAgentIntegrationService() *agentapp.Service {
-	return agentapp.NewService(resolveAgentGateway)
+	return agentapp.NewServiceWithInstallRepository(
+		resolveAgentGateway,
+		agentinstallrepo.NewFilesystemStore(appDataDirFunc()),
+		agentlink.Links{},
+	)
 }
 
 type appSkillsourceGitClient struct{}

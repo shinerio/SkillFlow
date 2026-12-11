@@ -30,12 +30,12 @@ func TestHubMultipleSubscribers(t *testing.T) {
 	defer hub.Unsubscribe(ch1)
 	defer hub.Unsubscribe(ch2)
 
-	hub.Publish(eventbus.Event{Type: eventbus.EventSyncCompleted})
+	hub.Publish(eventbus.Event{Type: eventbus.EventSkillsUpdated})
 
 	for _, ch := range []<-chan eventbus.Event{ch1, ch2} {
 		select {
 		case evt := <-ch:
-			assert.Equal(t, eventbus.EventSyncCompleted, evt.Type)
+			assert.Equal(t, eventbus.EventSkillsUpdated, evt.Type)
 		case <-time.After(100 * time.Millisecond):
 			t.Fatal("subscriber did not receive event")
 		}

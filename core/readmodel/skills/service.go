@@ -3,6 +3,7 @@ package skills
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 
 	agentdomain "github.com/shinerio/skillflow/core/agentintegration/domain"
@@ -25,10 +26,16 @@ type PresenceProvider interface {
 	Resolve(ctx context.Context, idx *skillquery.InstalledIndex, maxDepth int, profiles []agentdomain.AgentProfile) (*agentdomain.AgentPresenceIndex, error)
 }
 
+// InstallRecordProvider exposes the device-local managed install registry.
+type InstallRecordProvider interface {
+	InstallRecords() (map[string]map[string]agentdomain.SkillInstall, error)
+}
+
 type Service struct {
 	installed InstalledSkillProvider
 	sources   SourceCandidateProvider
 	presence  PresenceProvider
+	installs  InstallRecordProvider
 	cache     *viewstate.Manager
 }
 
@@ -39,6 +46,49 @@ func NewService(installed InstalledSkillProvider, sources SourceCandidateProvide
 		presence:  presence,
 		cache:     cache,
 	}
+}
+
+// WithInstallRecords wires the managed install registry used for card display.
+func (s *Service) WithInstallRecords(provider InstallRecordProvider) *Service {
+	s.installs = provider
+	return s
+}
+
+func (s *Service) installRecords() map[string]map[string]agentdomain.SkillInstall {
+	if s.installs == nil {
+		return nil
+	}
+	records, err := s.installs.InstallRecords()
+	if err != nil {
+		return nil
+	}
+	return records
+}
+
+// installedAgentsByLogicalKey maps each installed skill's logical key to its
+// managed install agent names, for starred-card badges.
+func installedAgentsByLogicalKey(installed []*skilldomain.InstalledSkill, records map[string]map[string]agentdomain.SkillInstall) map[string][]string {
+	result := map[string][]string{}
+	for _, sk := range installed {
+		if sk == nil {
+			continue
+		}
+		agents := records[sk.ID]
+		if len(agents) == 0 {
+			continue
+		}
+		key, err := skilldomain.LogicalKey(sk)
+		if err != nil || strings.TrimSpace(key) == "" {
+			continue
+		}
+		names := make([]string, 0, len(agents))
+		for name := range agents {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		result[key] = names
+	}
+	return result
 }
 
 func (s *Service) ListInstalledSkills(ctx context.Context, input InstalledSkillsInput) ([]InstalledSkillEntry, error) {
@@ -56,7 +106,7 @@ func (s *Service) ListInstalledSkills(ctx context.Context, input InstalledSkills
 	if err != nil {
 		return nil, err
 	}
-	entries := buildInstalledSkillEntries(installed, presence, input.DefaultCategory)
+	entries := buildInstalledSkillEntries(installed, presence, s.installRecords(), input.DefaultCategory)
 	if entries == nil {
 		entries = []InstalledSkillEntry{}
 	}
@@ -81,7 +131,7 @@ func (s *Service) ListAllStarSkills(ctx context.Context, input StarSkillsInput) 
 	if err != nil {
 		return nil, err
 	}
-	_, idx, err := s.loadInstalledIndex()
+	installed, idx, err := s.loadInstalledIndex()
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +139,7 @@ func (s *Service) ListAllStarSkills(ctx context.Context, input StarSkillsInput) 
 	if err != nil {
 		return nil, err
 	}
-	resolved := resolveSourceCandidates(candidates, idx, presence)
+	resolved := resolveSourceCandidates(candidates, idx, presence, installedAgentsByLogicalKey(installed, s.installRecords()))
 	if resolved == nil {
 		resolved = []StarSkillEntry{}
 	}
@@ -108,7 +158,7 @@ func (s *Service) ListRepoStarSkills(ctx context.Context, repoURL string, input 
 	if err != nil {
 		return nil, err
 	}
-	_, idx, err := s.loadInstalledIndex()
+	installed, idx, err := s.loadInstalledIndex()
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +167,7 @@ func (s *Service) ListRepoStarSkills(ctx context.Context, repoURL string, input 
 		return nil, err
 	}
 
-	resolved := resolveSourceCandidates(candidates, idx, presence)
+	resolved := resolveSourceCandidates(candidates, idx, presence, installedAgentsByLogicalKey(installed, s.installRecords()))
 	if resolved == nil {
 		return []StarSkillEntry{}, nil
 	}

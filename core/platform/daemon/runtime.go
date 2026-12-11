@@ -52,6 +52,7 @@ type Runtime struct {
 	MemoryPushService *memorycatalogapp.PushService
 	startupOnce       sync.Once
 	stopAutoSync      chan struct{}
+	stopSkillUpdate   chan struct{}
 }
 
 type StartupTask struct {
@@ -189,6 +190,49 @@ func (rt *Runtime) StopAutoSyncTimer() {
 	if rt.stopAutoSync != nil {
 		close(rt.stopAutoSync)
 		rt.stopAutoSync = nil
+	}
+}
+
+// StartSkillUpdateTimer starts (or restarts) the periodic forced skill update
+// ticker (issue #104). interval <= 0 disables the timer.
+func (rt *Runtime) StartSkillUpdateTimer(interval time.Duration, update func()) {
+	if rt == nil {
+		return
+	}
+	if rt.stopSkillUpdate != nil {
+		close(rt.stopSkillUpdate)
+		rt.stopSkillUpdate = nil
+	}
+	if interval <= 0 {
+		return
+	}
+	stop := make(chan struct{})
+	rt.stopSkillUpdate = stop
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				if update != nil {
+					update()
+				}
+			case <-stop:
+				return
+			}
+		}
+	}()
+}
+
+// StopSkillUpdateTimer stops the ticker started by StartSkillUpdateTimer.
+// It is a no-op when no timer is running.
+func (rt *Runtime) StopSkillUpdateTimer() {
+	if rt == nil {
+		return
+	}
+	if rt.stopSkillUpdate != nil {
+		close(rt.stopSkillUpdate)
+		rt.stopSkillUpdate = nil
 	}
 }
 

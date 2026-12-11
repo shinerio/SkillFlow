@@ -23,13 +23,13 @@ func TestSaveAndLoadConfigWithAgentTerminology(t *testing.T) {
 	dir := t.TempDir()
 	svc := config.NewService(dir)
 	cfg := config.DefaultConfig(dir)
-	cfg.AutoPushAgents = []string{"codex", "antigravity"}
+	cfg.SkillInstallMode = "copy"
 
 	require.NoError(t, svc.Save(cfg))
 
 	loaded, err := svc.Load()
 	require.NoError(t, err)
-	assert.Equal(t, []string{"codex", "antigravity"}, loaded.AutoPushAgents)
+	assert.Equal(t, "copy", loaded.SkillInstallMode)
 
 	sharedData, err := os.ReadFile(filepath.Join(dir, "config.json"))
 	require.NoError(t, err)
@@ -40,7 +40,8 @@ func TestSaveAndLoadConfigWithAgentTerminology(t *testing.T) {
 	localData, err := os.ReadFile(filepath.Join(dir, "config_local.json"))
 	require.NoError(t, err)
 	assert.Contains(t, string(localData), `"agents"`)
-	assert.Contains(t, string(localData), `"autoPushAgents"`)
+	assert.NotContains(t, string(localData), `"autoPushAgents"`)
+	assert.NotContains(t, string(localData), `"autoUpdateSkills"`)
 	assert.NotContains(t, string(localData), `"tools"`)
 	assert.NotContains(t, string(localData), `"autoPushTools"`)
 }

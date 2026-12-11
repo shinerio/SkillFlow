@@ -26,11 +26,10 @@ func (a *App) handleRestoredCloudState(before cloudRestoreState, source string) 
 	}
 
 	_, err = a.newOrchestrationService().CompensateRestore(a.ctx, orchestration.RestoreCompensationCommand{
-		Before:             before,
-		Source:             source,
-		AgentProfiles:      cfg.Agents,
-		AutoPushAgentNames: cfg.AutoPushAgents,
-		ProxyURL:           a.gitProxyURL(),
+		Before:        before,
+		Source:        source,
+		AgentProfiles: cfg.Agents,
+		ProxyURL:      a.gitProxyURL(),
 	})
 	a.syncMCPAutoPushAgents()
 	return err

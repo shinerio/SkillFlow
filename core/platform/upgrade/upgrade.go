@@ -24,6 +24,9 @@ func Run(dataDir string) error {
 	if err := migrateJSONFile(filepath.Join(dataDir, "memory", "memory_local.json"), migrateMemoryLocalConfig); err != nil {
 		return err
 	}
+	if err := migrateInstallState(dataDir); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -78,14 +81,17 @@ func migrateSharedConfig(payload map[string]any) (bool, error) {
 func migrateLocalConfig(payload map[string]any, dataDir string) (bool, error) {
 	changed := false
 	changed = renameKey(payload, "tools", "agents") || changed
-	changed = renameKey(payload, "autoPushTools", "autoPushAgents") || changed
 	if names, renamed := renameAgentNames(payload["agents"]); renamed {
 		payload["agents"] = names
 		changed = true
 	}
-	if names, renamed := renameAgentNameList(payload["autoPushAgents"]); renamed {
-		payload["autoPushAgents"] = names
-		changed = true
+	// issue #104: auto-push / auto-update switches are removed; installation
+	// is explicit per skill and updates are forced on detection.
+	for _, key := range []string{"autoPushTools", "autoPushAgents", "autoUpdateSkills"} {
+		if _, ok := payload[key]; ok {
+			delete(payload, key)
+			changed = true
+		}
 	}
 	changed = remapAntigravityPaths(payload) || changed
 	if _, ok := payload["repoCacheDir"]; !ok || isEmptyJSONValue(payload["repoCacheDir"]) {
@@ -197,36 +203,6 @@ func renameAgentNames(value any) ([]any, bool) {
 				entry["name"] = antigravityAgentName
 				hasNew = true
 			}
-		}
-		result = append(result, item)
-	}
-	return result, changed
-}
-
-// renameAgentNameList does the same for a plain string list such as
-// autoPushAgents.
-func renameAgentNameList(value any) ([]any, bool) {
-	items, ok := value.([]any)
-	if !ok {
-		return nil, false
-	}
-	hasNew := false
-	for _, item := range items {
-		if name, ok := item.(string); ok && name == antigravityAgentName {
-			hasNew = true
-		}
-	}
-
-	result := make([]any, 0, len(items))
-	changed := false
-	for _, item := range items {
-		if name, ok := item.(string); ok && name == legacyGeminiAgentName {
-			changed = true
-			if hasNew {
-				continue
-			}
-			item = antigravityAgentName
-			hasNew = true
 		}
 		result = append(result, item)
 	}

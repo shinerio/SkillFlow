@@ -40,6 +40,24 @@ SkillFlow 采用 daemon/UI 双进程模型：
 - 前端业务调用不再直接依赖完整 Wails 后端绑定，而是由 `ui` 通过本地鉴权 loopback 网关转发给 `daemon`
 - 关闭或隐藏主窗口时，`ui` 进程会直接退出，但 `daemon` 会继续常驻；再次显示应用时会重新冷启动一个新的 `ui`
 
+## 后台定时器与启动任务
+
+壳层启动任务（`cmd/skillflow/app_startup.go`，仅 daemon/server 宿主执行）：
+
+| 任务 | 延迟 | 用途 |
+|------|------|------|
+| `git.pull` | 750ms | 启用 git 备份 provider 时的启动拉取 |
+| `starred.refresh` | 3s | 刷新全部收藏仓库缓存，随后强制应用待更新的技能 |
+| `skills.reconcile_installs` | 4s | 将安装记录与文件系统对账 |
+| `app.check_update` | 8s | 应用自更新检查（保持不变） |
+
+原 `skills.check_updates` 任务已删除：更新检测与应用合并为一个强制步骤。
+
+后台定时器位于 daemon 运行时（`core/platform/daemon`），由共享的 `daemonHost` 启动，UI 进程绝不运行：
+
+- 云自动备份定时器，由 `cloud.syncIntervalMinutes` 驱动（保持不变）
+- 固定 24h 的强制技能更新定时器（`StartSkillUpdateTimer`）：先刷新全部收藏仓库缓存，再对刷新成功的仓库强制应用待更新；设置重载时会重启该定时器
+
 ## 无头 Server 构建
 
 server 构建把同一个包变成单个无头进程，用于没有桌面会话的机器，例如 Linux 服务器。
@@ -140,14 +158,16 @@ server 构建不新增按资源划分的 REST API。浏览器客户端使用与�
 
 ```text
 <AppDataDir>/
-  config.json          # shared 的可同步设置负载
+  config.json          # shared 的可同步设置负载（含 skillInstallMode）
   config_local.json    # local-only 设置、路径、密钥与运行时状态
   star_repos.json      # skillsource 的仓库跟踪状态
   star_repos_local.json
+  agent_installs_local.json  # agentintegration 安装记录（skillID x agentName -> mode/installedAt）；仅本机保存
   skills/
     <category>/<skill>/
-  meta/
-  meta_local/
+  meta/                # 共享技能元数据（含 ContentHash 内容指纹）
+  meta_local/          # 本机专属技能元数据（含 lastUpdateError/lastUpdateErrorAt）
+  skill_update_backups/      # 强制覆盖前的本地修改备份（<name>-<时间戳>，每技能留 3 份）；排除出备份
   prompts/
     <category>/<name>/
   subagents/
@@ -165,6 +185,8 @@ server 构建不新增按资源划分的 REST API。浏览器客户端使用与�
 
 `config.json` 和 `config_local.json` 是通过 `core/config` 管理的扁平 shared/local 负载。字段归属是逻辑上的，而不是字面上的顶层 namespace，因此物理文件不需要与 bounded context 做 1:1 映射。
 
+备份范围由 `core/backup/infra/snapshot/path_filter.go` 过滤：排除目录为 `cache`、`runtime`、`logs`、`meta_local`、`skill_update_backups`、`.git`；匹配 `*local.json` 的文件（含 `agent_installs_local.json`）绝不进入云备份或 git 同步。因此安装记录仅本机保存：云恢复到新设备后技能显示为未安装，由用户重新安装。
+
 ## 配置归属
 
 `config.json` 和 `config_local.json` 是共享存储文件，但其中字段的逻辑归属仍然按上下文和 platform 关注点划分。
@@ -177,7 +199,7 @@ server 构建不新增按资源划分的 REST API。浏览器客户端使用与�
   - 收藏仓库 clone cache 的本地根目录
 - `agentintegration`
   - Agent 配置
-  - 自动推送策略
+  - 技能安装方式（`skillInstallMode`，共享；默认软链接，仅对新安装生效）
   - 仓库/智能体递归扫描深度
 - `backup`
   - 当前备份配置
@@ -196,13 +218,19 @@ server 构建不新增按资源划分的 REST API。浏览器客户端使用与�
 - `skillsource`
   - `star_repos.json` / `star_repos_local.json` 中的收藏仓库状态
   - 当前 `repoCacheDir` 下的 repo cache（默认 `<AppDataDir>/cache/repos`）
+- `agentintegration`
+  - `agent_installs_local.json` 中的安装记录（仅本机保存，经 `infra/installrepo` 原子读写）
+- `orchestration`
+  - `skill_update_backups/` 下强制覆盖前的本地修改备份（仅本机保存，排除出备份）
 
 实现归属：
 
 - app data 路径归属位于 `core/platform/appdata`
 - HTTP 网关及其选项位于 `core/platform/daemon`；把运行时接到网关的共享后端宿主位于 `cmd/skillflow/process_host.go`
 - 壳层的 proxy、window、log level、skipped update 偏好位于 `core/platform/shellsettings` 与 `core/platform/settingsstore`
-- import、push/pull、update、restore compensation 等跨上下文写流程位于 `core/orchestration`
+- import、安装/卸载、pull、强制更新、restore compensation 等跨上下文写流程位于 `core/orchestration`，按 `skillID` 串行化
+- 容忍链接源的目录复制位于 `core/platform/fscopy`（先经 `EvalSymlinks` 解析源根）；跨平台链接创建/识别位于 `core/agentintegration/infra/link`（Go 1.23+ 把 Windows junction 报告为 `ModeIrregular`，识别必须覆盖 `ModeSymlink | ModeIrregular`）
+- 一次性安装模型 cutover（存量拷贝收编、`ContentHash` 回填、清除旧 `autoUpdateSkills` / `autoPushAgents` 配置键）位于 `core/platform/upgrade`，在加载配置前执行
 - installed skills、starred skills、agent presence 的组合位于 `core/readmodel/skills` 与 `core/readmodel/viewstate`
 - `core/config` 是面向前端的设置门面与 split/merge 持久化适配器，底层委托给这些上下文与 platform 拥有的设置组件
 
@@ -213,6 +241,7 @@ Repository：
 - 已安装技能元数据存储
 - Prompt 库存储
 - Agent 配置存储
+- 技能安装记录存储（`agent_installs_local.json`）
 - 来源跟踪存储
 - 设置门面的持久化视图
 
@@ -228,6 +257,8 @@ Gateway：
 
 转发事件给前端仍然属于壳层集成职责。事件发布点应位于应用服务和 orchestration 服务附近。
 
+强制技能更新每个成功发布 `skills.updated`，payload 为 `{skillId, skillName, trigger, localEditsBackedUp}`；每个失败发布 `skills.update_failed`，payload 为 `{skillId, skillName, reason, trigger}`；前端聚合为状态条。旧的 `update.available`、`skill.conflict`、`sync.completed` 技能事件类型已删除。Web 端通过 daemon 事件流（`GET /events`，ndjson）投递同一 payload 形状。
+
 安装技能卡片、Agent 聚合存在状态等派生快照，应放在 `readmodel/` 或上下文本地的 `infra/projection/`，不应塞进领域模型。
 
 ## 日志与路径可移植性
@@ -239,4 +270,4 @@ Gateway：
 - 机器相关路径只保留在本地配置 namespace 中
 - 敏感信息不能写入日志
 
-*最后更新：2026-11-29*
+*最后更新：2026-12-12*

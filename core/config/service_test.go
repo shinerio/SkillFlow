@@ -20,7 +20,7 @@ func TestLoadDefaultConfig(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(dir, "cache", "repos"), cfg.RepoCacheDir)
 	assert.Equal(t, "Default", cfg.DefaultCategory)
-	assert.False(t, cfg.AutoUpdateSkills)
+	assert.Equal(t, "symlink", cfg.SkillInstallMode)
 	assert.Equal(t, config.DefaultLogLevel, cfg.LogLevel)
 	assert.Equal(t, config.DefaultRepoScanMaxDepth, cfg.RepoScanMaxDepth)
 	assert.NotEmpty(t, cfg.Agents)
@@ -50,8 +50,7 @@ func TestSaveAndLoadConfig(t *testing.T) {
 	svc := config.NewService(dir)
 	cfg := config.DefaultConfig(dir)
 	cfg.DefaultCategory = "MyCategory"
-	cfg.AutoUpdateSkills = true
-	cfg.AutoPushAgents = []string{"codex", "antigravity"}
+	cfg.SkillInstallMode = "copy"
 	cfg.RepoScanMaxDepth = 7
 	cfg.Proxy = config.ProxyConfig{
 		Mode: config.ProxyModeManual,
@@ -64,8 +63,7 @@ func TestSaveAndLoadConfig(t *testing.T) {
 	loaded, err := svc.Load()
 	require.NoError(t, err)
 	assert.Equal(t, "MyCategory", loaded.DefaultCategory)
-	assert.True(t, loaded.AutoUpdateSkills)
-	assert.Equal(t, []string{"codex", "antigravity"}, loaded.AutoPushAgents)
+	assert.Equal(t, "copy", loaded.SkillInstallMode)
 	assert.Equal(t, 7, loaded.RepoScanMaxDepth)
 	assert.Equal(t, cfg.Proxy, loaded.Proxy)
 	assert.Equal(t, "v1.2.3", loaded.SkippedUpdateVersion)
@@ -148,48 +146,24 @@ func TestSaveAndLoadCustomAgentFallsBackScanDirsToPushDir(t *testing.T) {
 	assert.Equal(t, []string{filepath.Join(dir, "push")}, customAgent.ScanDirs)
 }
 
-func TestAutoUpdateSkillsStoredOnlyInLocalConfig(t *testing.T) {
+func TestRemovedAutoSwitchesAreNeverPersisted(t *testing.T) {
 	dir := t.TempDir()
 	svc := config.NewService(dir)
 	cfg := config.DefaultConfig(dir)
-	cfg.AutoUpdateSkills = true
 
 	require.NoError(t, svc.Save(cfg))
 
 	sharedData, err := os.ReadFile(filepath.Join(dir, "config.json"))
 	require.NoError(t, err)
 	assert.NotContains(t, string(sharedData), "autoUpdateSkills")
-
-	localData, err := os.ReadFile(filepath.Join(dir, "config_local.json"))
-	require.NoError(t, err)
-	assert.Contains(t, string(localData), `"autoUpdateSkills": true`)
-
-	loaded, err := svc.Load()
-	require.NoError(t, err)
-	assert.True(t, loaded.AutoUpdateSkills)
-}
-
-func TestAutoPushAgentsStoredOnlyInLocalConfig(t *testing.T) {
-	dir := t.TempDir()
-	svc := config.NewService(dir)
-	cfg := config.DefaultConfig(dir)
-	cfg.AutoPushAgents = []string{" codex ", "antigravity", "codex", ""}
-
-	require.NoError(t, svc.Save(cfg))
-
-	sharedData, err := os.ReadFile(filepath.Join(dir, "config.json"))
-	require.NoError(t, err)
 	assert.NotContains(t, string(sharedData), "autoPushAgents")
+	assert.Contains(t, string(sharedData), `"skillInstallMode"`)
 
 	localData, err := os.ReadFile(filepath.Join(dir, "config_local.json"))
 	require.NoError(t, err)
-	assert.Contains(t, string(localData), `"autoPushAgents"`)
-	assert.Contains(t, string(localData), `"codex"`)
-	assert.Contains(t, string(localData), `"antigravity"`)
-
-	loaded, err := svc.Load()
-	require.NoError(t, err)
-	assert.Equal(t, []string{"codex", "antigravity"}, loaded.AutoPushAgents)
+	assert.NotContains(t, string(localData), "autoUpdateSkills")
+	assert.NotContains(t, string(localData), "autoPushAgents")
+	assert.NotContains(t, string(localData), "skillInstallMode")
 }
 
 func TestSaveAndLoadAgentSkillManagement(t *testing.T) {

@@ -47,7 +47,7 @@
 - **🔄 Break AI tool silos**: Reuse the exact same skills, memories, personas, and MCP servers across **Claude Code**, **Codex**, **Antigravity**, **OpenCode**, **GitHub Copilot**, **OpenClaw**, and custom agents (such as Cursor / Windsurf).
 - **🔌 Central MCP hub with secret gating**: Paste README JSON snippets or adopt existing local configs in one click; sync server structures safely via cloud backup while keeping secrets strictly local and gated before surgical merge into JSON, JSON5, and TOML agent configs.
 - **🧠 Modular memory system**: Maintain one shared **Main Memory** plus toggleable **Module Memories**, automatically synced to each agent in **Merge** (non-destructive) or **Takeover** mode.
-- **⚡ Stay fresh automatically**: Track Git skill repositories, detect upstream commits automatically, and push updates to your target agents in one click (or hands-free with Auto Update).
+- **⚡ Stay fresh automatically**: Track Git skill repositories and let upstream updates apply themselves — library copies and every managed agent install are force-updated hands-free, with your local edits backed up first.
 - **☁️ Consistent across devices**: Back up all sync-safe assets to **Git** or **Object Storage** (S3, OSS, COS, OBS, Azure Blob, GCS) while keeping machine paths and credentials strictly local.
 - **🖥️ Desktop & Headless Linux parity**: Native desktop experience on macOS and Windows with tray residency, plus a single static HTTP server binary for remote Linux workstations and servers.
 
@@ -100,16 +100,16 @@ You can add unlimited **Custom Agents** in **Settings → Agent Paths** by speci
 
 ### 1. My Skills
 
-Your central local library for organizing, updating, and distributing skills to every enabled agent.
+Your central local library for organizing skills and installing them to every enabled agent.
 
 ![My Skills](docs/screenshots/en/dashboard.png)
 
 **How to use:**
 1. **Import skills**: Click **Import** (or drag a skill folder straight onto the app window; on Web, click **Upload folder**).
 2. **Organize by scenario**: Create categories in the left sidebar and drag skill cards onto any category to move them.
-3. **Set Auto Sync targets**: Click agent chips in the top bar (e.g. `claude-code`, `codex`, `antigravity`). Enabling an agent immediately backfills existing skills and automatically pushes all future imports and cloud restores.
-4. **Manual Push & Batch Delete**: Use **Manual Push** for selective one-off pushes with conflict prompts (`Skip` / `Overwrite`), or **Batch Del** for multi-select cleanup.
-5. **Keep skills up to date**: Click **Update** to check Git-backed skills against cached repos (cards with upstream changes show an **Update available** badge), or turn on **Auto Update** to refresh installed skills automatically whenever starred repos sync.
+3. **Install to agents**: Click a skill card to view its details and SKILL.md, then use **Manage install** to check/uncheck target agents (e.g. `claude-code`, `codex`, `antigravity`) and install or uninstall in one confirmation. The install mode — **symlink** (default) or **copy** — is a global choice in Settings.
+4. **Batch Delete**: Use **Batch Del** for multi-select cleanup; managed symlinks are removed with the skill while copy installs are kept.
+5. **Updates are fully automatic**: Startup refresh, starred-repo refresh, and a 24-hour poll force-update Git-backed skills and all their managed installs — no update buttons, no toggles. Local edits are backed up before being overwritten, and a status strip reports what was updated.
 
 ---
 
@@ -178,7 +178,7 @@ Watch Git repositories of community or team skills and cherry-pick only what you
 **How to use:**
 1. **Track any Git repo**: Click **+ Add Repository** and paste an HTTPS or SSH URL (private repos prompt for HTTP credentials or guide SSH setup). Popular starter repos are pre-seeded on first launch.
 2. **Browse your way**: Switch between **Folder** view (repo cards with host and skill count) and **Flat** view (all discovered skills across all repos in one searchable grid).
-3. **Import or direct push**: Enter **Batch Import** mode to import selected skills into a category in **My Skills**, or push them straight to agents without cluttering your library first.
+3. **Import on demand**: Enter **Batch Import** mode to import selected skills into a category in **My Skills**; install them to agents afterwards via **Manage install**. Repo refreshes also auto-update skills you have already imported.
 
 ---
 
@@ -208,7 +208,7 @@ Configure agent paths, cloud profiles, network proxies, language, themes, and we
 1. **Agent Paths**: Enable/disable built-in agents, customize push/scan/memory/rules/subagent paths, or click **Add Custom Agent** for any other CLI or IDE agent.
 2. **Cloud Storage**: Switch between providers without losing drafts — each provider retains its own saved profile.
 3. **Proxy with instant connectivity test**: Choose **No proxy**, **System proxy**, or **Manual** (`http://`, `https://`, `socks5://`) and click **Test Connection** to verify reachability and latency before saving.
-4. **General & Appearance**: Switch between **English** and **中文**, pick from 4 visual themes (**Young**, **Dark**, **Light**, **Sport**) via Settings or the top-left sidebar palette icon, toggle **Launch at login**, adjust scan depth, or press `Ctrl+S` / `Cmd+S` to save immediately.
+4. **General & Appearance**: Switch between **English** and **中文**, pick from 4 visual themes (**Young**, **Dark**, **Light**, **Sport**) via Settings or the top-left sidebar palette icon, choose the **Skill Install Mode** (symlink / copy), toggle **Launch at login**, adjust scan depth, or press `Ctrl+S` / `Cmd+S` to save immediately.
 
 ---
 

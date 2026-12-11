@@ -28,6 +28,7 @@ All synced app content now lives under `<AppDataDir>`. Only the heavyweight star
 | `prompts/<category>/<name>/prompt.json` | Prompt metadata such as description, related images, and web links | Yes |
 | `meta/<skill-id>.json` | One sidecar metadata file per installed skill | Yes |
 | `meta_local/<skill-id>.local.json` | Local-only per-skill volatile metadata overlay | No |
+| `agent_installs_local.json` | Managed skill x agent install records (mode and time) | No |
 | `mcp/servers.json` | Sync-safe MCP server definitions and secret key declarations (no secret values) | Yes |
 | `mcp/mcp_local.json` | Local-only MCP secret values, auto-sync settings, and managed-server tracking | No |
 | `cache/viewstate/*.json` | Local derived UI/cache snapshots | No |
@@ -78,6 +79,7 @@ Before config is loaded, SkillFlow runs the one-time terminology cutover in `cor
   "defaultCategory": "Default",
   "logLevel": "info",
   "repoScanMaxDepth": 5,
+  "skillInstallMode": "symlink",
   "agents": [
     { "name": "claude-code", "enabled": true },
     { "name": "codex", "enabled": true },
@@ -119,6 +121,7 @@ Before config is loaded, SkillFlow runs the one-time terminology cutover in `cor
 | `defaultCategory` | string | Default category used when importing or creating skills. |
 | `logLevel` | string | Backend log level. Valid values are `debug`, `info`, and `error`. Invalid values are normalized to `error`. |
 | `repoScanMaxDepth` | number | Maximum recursive depth used when scanning agent directories and repos. Values are normalized to the `1-20` range, with `5` as the default. |
+| `skillInstallMode` | string | Default mode for installing skills into agents: `symlink` (default) or `copy`. **Applies to new installs only**; existing installs keep their mode, and unchecking then re-checking an agent reinstalls with the current mode. Invalid values normalize to `symlink`. On Windows, install falls back to copy when link creation is not permitted. |
 | `agents` | object[] | Built-in agent enable/disable state only. Path-related agent settings are stored in `config_local.json`. |
 | `agents[].name` | string | Built-in agent name such as `claude-code`, `codex`, `copilot`, `antigravity`, `opencode`, or `openclaw`. |
 | `agents[].enabled` | boolean | Whether this built-in agent is enabled in the UI and scanning/push flows. |
@@ -155,15 +158,13 @@ Path: `<AppDataDir>/config_local.json`
 
 `config_local.json` stores machine-specific paths, local runtime state, and secrets. It is intentionally excluded from cloud backup and Git sync.
 
-The same startup cutover also rewrites legacy local keys such as `autoPushTools` / `tools` to `autoPushAgents` / `agents` before `config_local.json` is read.
+The same startup cutover also rewrites legacy `tools` to `agents` and deletes the retired `autoPushTools` / `autoPushAgents` / `autoUpdateSkills` keys before `config_local.json` is read (issue #104: installation is an explicit per-skill action and updates are forced on detection, so both auto switches no longer exist).
 
 ### Example
 
 ```json
 {
   "repoCacheDir": "/Users/demo/Library/Application Support/SkillFlow/cache/repos",
-  "autoUpdateSkills": true,
-  "autoPushAgents": ["codex", "antigravity"],
   "launchAtLogin": true,
   "agentSkillManagement": {
     "groups": ["frontend", "backend"],
@@ -247,8 +248,6 @@ The same startup cutover also rewrites legacy local keys such as `autoPushTools`
 | Key | Type | Meaning |
 |-----|------|---------|
 | `repoCacheDir` | string | Absolute local root used for cloned starred-repository caches. Defaults to `<AppDataDir>/cache/repos` when empty. |
-| `autoUpdateSkills` | boolean | Whether starred-repo refresh on this device should automatically update matching installed git-backed skills in **My Skills**. |
-| `autoPushAgents` | string[] | Agent names that should receive auto-push after import/update flows. Values are trimmed and deduplicated. |
 | `launchAtLogin` | boolean | Whether the desktop client should register itself as a login/startup item on the current machine. Local-only (never synced via cloud/git backup) and ignored/preserved by headless `-tags server` builds. |
 | `agentSkillManagement` | object | Local-only agent skill grouping and enable/disable state used by **My Agents**. |
 | `agentSkillManagement.groups` | string[] | Global skill-group names managed from **My Agents → All**. |
@@ -262,7 +261,7 @@ The same startup cutover also rewrites legacy local keys such as `autoPushTools`
 | `agents` | object[] | Agent path configuration. This includes built-in agents and all custom agents. |
 | `agents[].name` | string | Agent identifier. |
 | `agents[].scanDirs` | string[] | Local directories scanned for external skills from this agent. |
-| `agents[].pushDir` | string | Local target directory used when pushing skills to this agent. |
+| `agents[].pushDir` | string | Local target directory used when installing skills (symlink or copy) into this agent. |
 | `agents[].memoryPath` | string | Local path to the agent's main memory file used by **My Memory** push and **My Agents** memory preview. |
 | `agents[].rulesDir` | string | Local path to the agent's rules directory used by memory module push and preview. This may be empty for built-in agents that do not expose a first-party rules directory, such as Copilot. |
 | `agents[].agentsDir` | string | Local path to the agent's subagent/persona directory used by **My Subagents** install. Empty falls back to the built-in default (`~/.claude/agents`, `~/.gemini/config/agents` for Antigravity, `~/.config/opencode/agents`, `~/.copilot/agents`); custom agents with an empty value are not offered as subagent install targets. |
@@ -409,7 +408,8 @@ Each installed skill gets one JSON sidecar file named after `Skill.ID` rather th
   "SourceURL": "https://github.com/example/skill-collection.git",
   "SourceSubPath": "engineering/code-review",
   "SourceSHA": "8f3d4c2",
-  "LatestSHA": "31ad9be",
+  "LatestSHA": "",
+  "ContentHash": "content:9a1f…",
   "InstalledAt": "2026-03-10T09:30:00Z",
   "UpdatedAt": "2026-03-11T07:45:00Z"
 }
@@ -427,7 +427,8 @@ Each installed skill gets one JSON sidecar file named after `Skill.ID` rather th
 | `SourceURL` | string | Original source repository or source location URL for git-backed installs. Usually empty for manual imports. |
 | `SourceSubPath` | string | Relative path inside the source repo when the skill was imported from a subdirectory. |
 | `SourceSHA` | string | Commit SHA recorded when the installed skill was last imported or updated. |
-| `LatestSHA` | string | Latest remote SHA most recently discovered by the update checker. |
+| `LatestSHA` | string | Latest SHA discovered by update detection. Since issue #104 updates are forced and applied immediately, this is cleared on success and usually empty. |
+| `ContentHash` | string | Canonical content fingerprint of the library copy, recorded at import/update time. Forced updates compare it against the live directory to detect user edits: on mismatch the old content is backed up to `skill_update_backups/` before overwriting. Backfilled by the startup cutover for pre-existing skills. |
 | `InstalledAt` | string | Timestamp when the skill was first imported into SkillFlow. |
 | `UpdatedAt` | string | Timestamp when the skill metadata was last changed, such as category moves or updates. |
 
@@ -445,7 +446,9 @@ This file stores local-only, high-churn per-skill fields that should not be sync
 
 ```json
 {
-  "lastCheckedAt": "2026-03-11T08:00:00Z"
+  "lastCheckedAt": "2026-03-11T08:00:00Z",
+  "lastUpdateError": "local cache missing for repo: https://github.com/example/skill-collection.git",
+  "lastUpdateErrorAt": "2026-03-11T08:00:05Z"
 }
 ```
 
@@ -454,6 +457,47 @@ This file stores local-only, high-churn per-skill fields that should not be sync
 | Key | Type | Meaning |
 |-----|------|---------|
 | `lastCheckedAt` | string | Timestamp of the most recent update-check attempt on the current device. |
+| `lastUpdateError` | string | Reason of the most recent failed forced update; cleared on the next success. Shown in the skill detail dialog. |
+| `lastUpdateErrorAt` | string | Timestamp of the most recent failed forced update. |
+
+## `agent_installs_local.json`
+
+Path: `<AppDataDir>/agent_installs_local.json`
+
+The **managed install registry** for skill x agent pairs and the single source of truth for "installed to agent" state (issue #104). Device-local: the file name keeps the `*local.json` suffix so the backup path filter excludes it from cloud backup and Git sync. Installation is device-local state — after a cloud restore on a new device skills show as not installed and the user installs them explicitly.
+
+### Example
+
+```json
+{
+  "cutoverDone": true,
+  "installs": {
+    "0f4b6f23-4f1e-4c56-a1fa-7fa0f7ce1234": {
+      "claude-code": { "mode": "symlink", "installedAt": "2026-12-11T10:00:00Z" },
+      "codex": { "mode": "copy", "installedAt": "2026-12-11T10:00:00Z" }
+    }
+  }
+}
+```
+
+### Keys
+
+| Key | Type | Meaning |
+|-----|------|---------|
+| `cutoverDone` | boolean | One-time legacy adoption marker. The first startup cutover records existing pushed copies as `copy` installs and sets this to `true`; afterwards runtime reconciliation **never** adopts real directories, so content the user manually places into a push dir stays unmanaged and is never force-updated. |
+| `installs` | object | Two-level map `skillID -> agentName -> install record`. |
+| `installs.<skillID>.<agentName>.mode` | string | Actual install mode: `symlink` (symlink/junction) or `copy`. Records the actual mode after Windows or per-agent compatibility fallbacks. |
+| `installs.<skillID>.<agentName>.installedAt` | string | When the skill was installed into that agent (distinct from the library `InstalledAt`). |
+
+### Reconciliation rules
+
+On status reads and at startup, records and the filesystem validate each other: missing targets drop the record (skipped while the push dir root itself is missing, guarding unmounted drives); managed symlinks pointing at stale library paths (category move/rename, storage relocation) are recreated; unrecorded links pointing into the library for that skill are adopted; same-name real directories and links pointing outside the library are always unmanaged.
+
+## `skill_update_backups/`
+
+Path: `<AppDataDir>/skill_update_backups/<skill-name>-<timestamp>/`
+
+Pre-overwrite backups of locally edited library copies, taken when a forced update detects user edits (live content fingerprint differs from `ContentHash`). The 3 most recent backups per skill are kept and older ones pruned. Device-local directory on the backup exclusion list; never synced via cloud backup or Git.
 
 ## `memory/memory_local.json`
 

@@ -20,8 +20,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestHandleRestoredCloudStateAutoPushesNewlyRestoredSkills(t *testing.T) {
-	app, pushDir, _, _ := newRestoreTestApp(t, []string{"codex"})
+func TestHandleRestoredCloudStateDoesNotAutoInstallRestoredSkills(t *testing.T) {
+	app, pushDir, _, _ := newRestoreTestApp(t)
 	before := app.captureCloudRestoreState()
 	sourceDir := writeTestSkillDir(t, t.TempDir(), "demo-skill", "# Demo\nRestored\n")
 
@@ -30,22 +30,26 @@ func TestHandleRestoredCloudStateAutoPushesNewlyRestoredSkills(t *testing.T) {
 
 	require.NoError(t, app.handleRestoredCloudState(before, "test.restore"))
 
-	pushedPath := filepath.Join(pushDir, "demo-skill", "skill.md")
-	assert.FileExists(t, pushedPath)
-
-	pushedContent, err := os.ReadFile(pushedPath)
-	require.NoError(t, err)
-	assert.Equal(t, "# Demo\nRestored\n", string(pushedContent))
+	// Install records are device-local: restored skills show as not installed
+	// and the user installs them explicitly (issue #104).
+	_, err = os.Stat(filepath.Join(pushDir, "demo-skill"))
+	assert.True(t, os.IsNotExist(err))
 }
 
-func TestHandleRestoredCloudStateAutoPushesUpdatedExistingSkills(t *testing.T) {
-	app, pushDir, _, _ := newRestoreTestApp(t, []string{"codex"})
+func TestHandleRestoredCloudStateDoesNotTouchExistingManagedInstalls(t *testing.T) {
+	app, pushDir, _, _ := newRestoreTestApp(t)
+	// Copy mode so library edits do not propagate through a link.
+	cfg, err := app.config.Load()
+	require.NoError(t, err)
+	cfg.SkillInstallMode = "copy"
+	require.NoError(t, app.config.Save(cfg))
 	sourceDir := writeTestSkillDir(t, t.TempDir(), "demo-skill", "# Demo\nVersion 1\n")
 
 	sk, err := app.storage.Import(sourceDir, defaultCategoryName, skilldomain.SourceManual, "", "")
 	require.NoError(t, err)
-
-	app.autoPushImportedSkillsToAgents("test.setup", []*skilldomain.InstalledSkill{sk})
+	result, err := app.InstallSkillToAgents(sk.ID, []string{"codex"})
+	require.NoError(t, err)
+	require.Empty(t, result.Conflicts)
 	pushPath := filepath.Join(pushDir, "demo-skill", "skill.md")
 	assertFileContentEquals(t, pushPath, "# Demo\nVersion 1\n")
 
@@ -54,7 +58,8 @@ func TestHandleRestoredCloudStateAutoPushesUpdatedExistingSkills(t *testing.T) {
 	require.NoError(t, app.storage.UpdateMeta(sk))
 
 	require.NoError(t, app.handleRestoredCloudState(before, "test.restore"))
-	assertFileContentEquals(t, pushPath, "# Demo\nVersion 2\n")
+	// Copy installs are only refreshed by forced source updates, not restore.
+	assertFileContentEquals(t, pushPath, "# Demo\nVersion 1\n")
 }
 
 func TestHandleRestoredCloudStateClonesNewlyRestoredStarredRepos(t *testing.T) {
@@ -62,7 +67,7 @@ func TestHandleRestoredCloudStateClonesNewlyRestoredStarredRepos(t *testing.T) {
 		t.Skip("git not installed")
 	}
 
-	app, _, _, _ := newRestoreTestApp(t, nil)
+	app, _, _, _ := newRestoreTestApp(t)
 	before := app.captureCloudRestoreState()
 	sourceRepo := newLocalGitRepo(t)
 	repoURL := "https://example.com/restored/test.git"
@@ -113,7 +118,7 @@ func TestResolveGitConflictUseRemoteRunsRestoreCompensationAndHonorsConfiguredBr
 		cloneOrUpdateRepo = prevCloneOrUpdateRepo
 	})
 
-	app, pushDir, _, _ := newRestoreTestApp(t, []string{"codex"})
+	app, pushDir, _, _ := newRestoreTestApp(t)
 	dataDir := app.dataDir()
 
 	// Create a bare remote repo with the real backup on "master" (including a skill).
@@ -178,11 +183,12 @@ func TestResolveGitConflictUseRemoteRunsRestoreCompensationAndHonorsConfiguredBr
 	require.Len(t, skills, 1)
 	assert.Equal(t, "remote-skill", skills[0].Name)
 
-	pushedPath := filepath.Join(pushDir, "remote-skill", "skill.md")
-	assertFileContentEquals(t, pushedPath, "# Remote Skill\nFrom master\n")
+	// Restore no longer auto-installs into agents (issue #104).
+	_, err = os.Stat(filepath.Join(pushDir, "remote-skill"))
+	assert.True(t, os.IsNotExist(err))
 }
 
-func newRestoreTestApp(t *testing.T, autoPushAgents []string) (*App, string, string, string) {
+func newRestoreTestApp(t *testing.T) (*App, string, string, string) {
 	t.Helper()
 
 	dataDir := t.TempDir()
@@ -193,7 +199,6 @@ func newRestoreTestApp(t *testing.T, autoPushAgents []string) (*App, string, str
 
 	svc := config.NewService(dataDir)
 	cfg := config.DefaultConfig(dataDir)
-	cfg.AutoPushAgents = autoPushAgents
 	cfg.Agents = []config.AgentConfig{{
 		Name:     "codex",
 		ScanDirs: []string{pushDir},

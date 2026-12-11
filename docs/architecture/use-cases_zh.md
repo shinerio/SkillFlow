@@ -38,7 +38,8 @@
 
 - 对于仓库来源的 Skill，`CreateInstalledSkillFromSource` 必须强制执行 `repo + subpath -> 一个已安装 Skill` 的约束
 - `ImportLocalSkill` 需要在手动导入时基于规范化内容快照生成 `LogicalSkillKey`，并将其持久化保存，因为这类 skill 后续没有 `SkillSourceRef` 可供派生
-- 只刷新版本状态的更新检查仍然留在该上下文，只是来源线索来自 `skillsource`
+- 导入时在共享 meta 中记录 `ContentHash` 内容指纹；`OverwriteFromDir` 采用临时目录 + rename 的原子交换并刷新指纹，保持库路径稳定，托管软链接不失效
+- 强制更新失败诊断（`LastUpdateError` / `LastUpdateErrorAt`）持久化在 `meta_local/`，下次更新成功即清除
 
 ## `promptcatalog`
 
@@ -101,12 +102,15 @@
 - `RemoveAgentProfile`
 - `EnableAgentProfile`
 - `DisableAgentProfile`
-- `PushInstalledSkills`
-- `PushInstalledSkillsForce`
+- `InstallSkillToAgents`
+- `UninstallSkillFromAgents`
+- `RefreshManagedInstalls`
+- `RepairSkillLinks`
+- `CleanupSkillInstalls`
+- `ReconcileInstalls`
 - `PullSkillsFromAgent`
 - `PullSkillsFromAgentForce`
 - `DeleteAgentSkill`
-- `ReconcileAutoPushPolicy`
 
 ### Queries
 
@@ -114,12 +118,17 @@
 - `ListAgentProfiles`
 - `ScanAgentSkills`
 - `ListAgentSkills`
-- `CheckMissingAgentPushDirs`
-- `ResolveAgentSkillPresence`
+- `BuildPresenceIndex`
+- `SkillInstallStatus`
+- `InstallRecords`
+- `ManagedInstallPaths`
 
 ### 说明
 
-- push / pull 冲突判定属于这个上下文，不应散落在壳层适配器或来源管理代码里
+- 安装记录（`agent_installs_local.json`，仅本机保存）是对账后"已安装到智能体"状态的真相源；presence index 仅用于非托管同名内容警告与拉取候选
+- 安装方式严格全局（`skillInstallMode`，默认软链接，仅对新安装生效）；已核验不跟随链接的智能体降级为拷贝，链接创建失败也兜底为拷贝并在结果中报告
+- 拉取冲突判定与安装覆盖警告属于这个上下文，不应散落在壳层适配器或来源管理代码里
+- 遗留的 `PushSkills` / `CheckMissingPushDirs` 服务方法作为端口能力暂保留，但已无生产调用方；App 面的推送入口已删除
 - 该上下文应消费 `skillcatalog` 发布的 summary，而不是直接持有其聚合
 
 ## `skillsource`
@@ -197,27 +206,53 @@
 典型顺序：
 
 1. 从 `skillsource` 读取候选来源数据
-2. 在 `skillcatalog` 中创建或对齐已安装 Skill
-3. 如有配置，通过 `agentintegration` 自动推送到 Agent
-4. 如有配置，通过 `backup` 触发自动备份
+2. 在 `skillcatalog` 中创建或对齐已安装 Skill（记录 `SourceSHA` 与 `ContentHash`）
+3. 如有配置，通过 `backup` 触发自动备份
+
+导入只进库，不再自动推送；安装到智能体是显式的按技能操作。
 
 ### `ImportLocalSkillOrchestrator`
 
 典型顺序：
 
 1. 校验本地来源目录
-2. 在 `skillcatalog` 中创建已安装 Skill
-3. 如有配置，自动推送到 Agent
-4. 如有配置，触发自动备份
+2. 在 `skillcatalog` 中创建已安装 Skill（记录内容指纹）
+3. 如有配置，触发自动备份
 
-### `UpdateInstalledSkillOrchestrator`
+### `UpdateInstalledSkillOrchestrator`（强制更新）
 
 典型顺序：
 
-1. 从 `skillsource` 解析来源线索
-2. 在 `skillcatalog` 中更新已安装 Skill 内容和版本状态
-3. 通过 `agentintegration` 刷新已推送副本
-4. 如有配置，触发自动备份
+1. 从 `skillsource` 解析缓存来源目录与最新 SHA
+2. 本地修改保护：比对当前库目录哈希与存储的 `ContentHash`；不一致时先把被修改的目录备份到 `skill_update_backups/<name>-<时间戳>/`（每技能保留最近 3 份）
+3. 在 `skillcatalog` 中原子覆盖库内副本（临时目录 + rename 交换，路径不变）
+4. 置 `SourceSHA = latestSHA`，清空 `LatestSHA` 与 `lastUpdateError`
+5. 通过 `agentintegration` 执行 `RefreshManagedInstalls`：有记录的拷贝安装重新拷贝；软链接安装只做健康检查，因为库内容会沿链接自动传播
+6. 触发自动备份
+
+更新是强制的：没有开关、没有确认。操作按 `skillID` 串行化。
+
+### `AutoUpdateInstalledSkills` 流程
+
+检测与应用是一步完成，作用范围是库内所有 GitHub 来源技能（无来源 SHA 的手动导入不参与）：
+
+1. 按逻辑键分组，比对缓存来源 SHA 与 `SourceSHA`（可限定为本次刷新成功的仓库 URL）
+2. 对每个落后的技能立即执行上述强制更新
+3. 失败按技能隔离：error 日志 + `meta_local` 中的 `lastUpdateError` / `lastUpdateErrorAt`，不阻塞其他技能
+4. 每个成功发布 `skills.updated`（payload `skillId`、`skillName`、`trigger`、`localEditsBackedUp`），每个失败发布 `skills.update_failed`（payload `skillId`、`skillName`、`reason`、`trigger`）
+
+触发点：启动 `starred.refresh` 完成、`UpdateStarredRepo` / `UpdateAllStarredRepos` 成功、仅 daemon 角色的 24h 定时器（先刷新全部收藏仓库缓存，再强制应用）。
+
+### 安装 / 卸载协调
+
+- `InstallSkillToAgents`：从 `skillcatalog` 读取技能，对照安装记录拒绝"另一同名库内技能已安装"的智能体（返回结构化冲突），再按全局方式通过 `agentintegration` 安装；按智能体降级与拷贝兜底在 `InstallResult` 中报告
+- `UninstallSkillFromAgents`：链接只删链接、不触碰库内容；托管拷贝目录删除；非托管内容绝不删除
+- `DeleteSkillWithInstalls`：先清理托管链接与记录（`CleanupSkillInstalls`），再删除库内技能；拷贝副本保留在磁盘上但转为非托管
+- `MoveSkillCategory` / `RenameSkillCategory`：库路径变化后立即修复托管软链接（`RepairSkillLinks`）；启动对账作为存储迁移等场景的兜底
+
+### 拉取防护
+
+`PullFromAgent` 把托管安装路径（有记录的安装与指向本库的链接）排除出拉取候选，杜绝 force 拉取先删库内副本、再从悬空链接导入。force 拉取的冲突删除与显式删库走同一联动（`CleanupSkillInstalls` + 删除）。
 
 ### `RestoreSystemOrchestrator`
 
@@ -225,8 +260,10 @@
 
 1. 通过 `backup` 恢复备份内容
 2. 重建各上下文的本地设置、缓存和 projection
-3. 刷新派生 read model
-4. 发布恢复后的事件
+3. 为新恢复的收藏仓库执行 clone
+4. 刷新派生 read model 并发布恢复后的事件
+
+恢复的技能不会自动安装：安装记录仅本机保存、不随云备份迁移，因此恢复到新设备后显示"未安装"，由用户重新安装。
 
 这些 orchestrator 属于 `core/orchestration`，对应的 Wails transport method 必须走这条路径。
 
@@ -240,7 +277,7 @@
 
 - 技能库设置，例如 `defaultCategory` -> `skillcatalog`
 - 源仓库缓存设置，例如 `repoCacheDir` -> `skillsource`，同时由壳层重建依赖 repo cache 的运行时适配器
-- Agent 配置、自动推送和递归扫描深度 -> `agentintegration`
+- Agent 配置、技能安装方式（`skillInstallMode`，共享，仅对新安装生效）和递归扫描深度 -> `agentintegration`；安装记录本身是 `agent_installs_local.json` 中的运行时状态，不是设置项
 - 备份 provider 选择、同步间隔与云配置拆分 -> `backup`
 - 开机自启、代理、日志级别、跳过更新版本、窗口状态等壳层偏好 -> `cmd/skillflow` 与 `platform/`
 
@@ -250,10 +287,10 @@ Prompt 持久化目前直接位于 `prompts/` 目录树，且不通过 Settings 
 
 启动时序应保留在 `cmd/skillflow/app_startup.go`、`cmd/skillflow/main.go`、`cmd/skillflow/process_bootstrap_mode*.go` 这类壳层启动文件中：
 
-- 加载设置
+- 加载设置（先执行启动升级 cutover，含一次性安装记录收编与 `ContentHash` 回填）
 - 初始化壳层适配器
-- 刷新或修复运行时状态
-- 调度后台来源刷新、更新检查和备份任务
+- 刷新或修复运行时状态（含安装记录对账）
+- 调度后台来源刷新、强制技能更新和备份任务
 
 ## Read Model
 
@@ -265,7 +302,7 @@ Prompt 持久化目前直接位于 `prompts/` 目录树，且不通过 Settings 
 
 - `skillcatalog` 的已安装技能
 - `skillsource` 的版本线索
-- `agentintegration` 的已推送状态
+- `agentintegration` 的托管安装记录（`installedAgents`，卡片展示的真相源）
 
 ### `MyAgentsReadModel`
 
@@ -281,7 +318,7 @@ Prompt 持久化目前直接位于 `prompts/` 目录树，且不通过 Settings 
 
 - `skillsource` 的 StarRepo 与 SkillSource
 - `skillcatalog` 的已安装状态覆盖
-- `agentintegration` 的已推送状态覆盖
+- `agentintegration` 安装记录的已安装智能体覆盖（"已导入 / 已安装到 N 个智能体"徽章）
 
 ## Settings Facade
 
@@ -290,7 +327,7 @@ Prompt 持久化目前直接位于 `prompts/` 目录树，且不通过 Settings 
 当前实现使用 `core/config` 作为 `GetConfig` / `SaveConfig` 的设置门面，统一合并：
 
 - `skillcatalog` 的技能库设置
-- `agentintegration` 的 Agent 与自动推送设置
+- `agentintegration` 的 Agent 配置与技能安装方式
 - `backup` 的备份设置
 - 壳层 / platform 设置
 
@@ -304,7 +341,7 @@ Prompt 持久化目前直接位于 `prompts/` 目录树，且不通过 Settings 
 
 - `ListSkills` -> `readmodel/skills`
 - `ListAllStarSkills` / `ListRepoStarSkills` -> `readmodel/skills`
-- `ImportLocal` / `PushToAgents` / `PullFromAgent` / `UpdateSkill` -> `core/orchestration`
+- `ImportLocal` / `PullFromAgent` / `InstallSkillToAgents` / `UninstallSkillFromAgents` / `DeleteSkill(s)` / `MoveSkillCategory` / `RenameCategory` -> `core/orchestration`
 - `ImportStarSkills` -> `orchestration/ImportSkillFromSourceOrchestrator`
 - `GetConfig` / `SaveConfig` -> `core/config` 门面 + 壳层 `SettingsSaveCoordinator`
 - `CreatePrompt` -> `promptcatalog/app`
@@ -317,4 +354,4 @@ Prompt 持久化目前直接位于 `prompts/` 目录树，且不通过 Settings 
 - 跨上下文写流程必须显式存在
 - UI 文案如 `imported` 可以与内部语义 `installed` 不同，但这种映射不属于领域层
 
-*最后更新：2026-11-29*
+*最后更新：2026-12-12*

@@ -69,7 +69,6 @@ func (c *settingsSaveCoordinator) Save(cfg config.AppConfig) error {
 		return err
 	}
 	c.app.rebuildPathBoundServices(cfg.RepoCacheDir)
-	c.syncExistingSkillsForNewAutoPushAgents(prevCfg, cfg)
 	if prevCfg.LaunchAtLogin != cfg.LaunchAtLogin {
 		if err := c.app.syncLaunchAtLogin(cfg.LaunchAtLogin); err != nil {
 			persistedCfg := cfg
@@ -96,43 +95,3 @@ func (c *settingsSaveCoordinator) Save(cfg config.AppConfig) error {
 	return nil
 }
 
-func (c *settingsSaveCoordinator) syncExistingSkillsForNewAutoPushAgents(prevCfg, nextCfg config.AppConfig) {
-	prevTargets := make(map[string]struct{}, len(prevCfg.AutoPushAgents))
-	for _, name := range prevCfg.AutoPushAgents {
-		prevTargets[name] = struct{}{}
-	}
-
-	newTargets := make([]string, 0, len(nextCfg.AutoPushAgents))
-	for _, name := range nextCfg.AutoPushAgents {
-		if _, existed := prevTargets[name]; existed {
-			continue
-		}
-		newTargets = append(newTargets, name)
-	}
-	if len(newTargets) == 0 {
-		return
-	}
-
-	skills, err := c.app.storage.ListAll()
-	if err != nil {
-		c.app.logErrorf("sync existing skills to new auto push agents failed: load skills failed: %v", err)
-		return
-	}
-	if len(skills) == 0 {
-		c.app.logInfof("sync existing skills to new auto push agents skipped: reason=no-skills agentCount=%d", len(newTargets))
-		return
-	}
-
-	skillIDs := make([]string, 0, len(skills))
-	for _, sk := range skills {
-		skillIDs = append(skillIDs, sk.ID)
-	}
-
-	c.app.logInfof("sync existing skills to new auto push agents started: skillCount=%d agentCount=%d", len(skillIDs), len(newTargets))
-	conflicts, err := c.app.PushToAgents(skillIDs, newTargets)
-	if err != nil {
-		c.app.logErrorf("sync existing skills to new auto push agents failed: %v", err)
-		return
-	}
-	c.app.logInfof("sync existing skills to new auto push agents completed: skillCount=%d agentCount=%d conflicts=%d", len(skillIDs), len(newTargets), len(conflicts))
-}

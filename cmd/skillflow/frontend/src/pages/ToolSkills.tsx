@@ -968,7 +968,7 @@ export default function ToolSkills() {
                       }))}
                       disabled={visibleNotImportedPaths.length === 0}
                     >
-                      {allNotImportedSelected ? t('common.deselectAll') : t('syncPull.selectNotImported')}
+                      {allNotImportedSelected ? t('common.deselectAll') : t('toolSkills.selectNotImported')}
                     </GlassButton>
                     <GlassButton
                       size="lg"
@@ -1389,7 +1389,7 @@ export default function ToolSkills() {
               </div>
 
               {scanning ? (
-                <p className="text-sm pl-5" style={{ color: 'var(--text-muted)' }}>{t('syncPull.scanning')}</p>
+                <p className="text-sm pl-5" style={{ color: 'var(--text-muted)' }}>{t('toolSkills.scanning')}</p>
               ) : scanError ? (
                 <div className="flex items-start gap-2 rounded-lg px-4 py-3 text-sm" style={{ background: 'rgba(248,113,113,0.1)', border: '1px solid rgba(248,113,113,0.3)', color: 'var(--color-error)' }}>
                   <AlertCircle size={16} className="mt-0.5 shrink-0" />
@@ -1398,10 +1398,10 @@ export default function ToolSkills() {
               ) : scanned.length === 0 ? (
                 <div className="flex items-center gap-2 rounded-lg px-4 py-3 text-sm" style={{ background: 'rgba(251,191,36,0.1)', border: '1px solid rgba(251,191,36,0.3)', color: 'var(--color-warning)' }}>
                   <AlertCircle size={16} className="shrink-0" />
-                  <span>{t('syncPull.emptyWarning')}</span>
+                  <span>{t('toolSkills.emptyWarning')}</span>
                 </div>
               ) : filteredScanned.length === 0 ? (
-                <p className="text-sm pl-5" style={{ color: 'var(--text-disabled)' }}>{t('syncPull.noMatch')}</p>
+                <p className="text-sm pl-5" style={{ color: 'var(--text-disabled)' }}>{t('toolSkills.noMatch')}</p>
               ) : (
                 <div className="grid grid-cols-3 xl:grid-cols-4 gap-4">
                   {filteredScanned.map(sk => (

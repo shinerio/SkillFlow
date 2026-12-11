@@ -30,13 +30,36 @@ func TestBuildInstalledSkillEntriesUsesDefaultCategoryAndPresence(t *testing.T) 
 			SourceSHA:     "sha-1",
 			LatestSHA:     "sha-2",
 		},
-	}, presence, "General")
+	}, presence, map[string]map[string]domain.SkillInstall{
+		"id-1": {"claude-code": {Mode: domain.InstallModeSymlink}},
+	}, "General")
 
 	require.Len(t, entries, 1)
 	assert.Equal(t, "General", entries[0].Category)
 	assert.True(t, entries[0].Pushed)
 	assert.Equal(t, []string{"codex"}, entries[0].PushedAgents)
 	assert.True(t, entries[0].Updatable)
+	assert.Equal(t, []string{"claude-code"}, entries[0].InstalledAgents, "card display must come from install records")
+}
+
+func TestBuildInstalledSkillEntriesWithoutRecordsShowsNotInstalled(t *testing.T) {
+	logical := logicalkey.Git("github.com/acme/skills", "alpha")
+	presence := domain.NewAgentPresenceIndex()
+	presence.Add("codex", logical)
+
+	entries := buildInstalledSkillEntries([]*skilldomain.InstalledSkill{
+		{
+			ID:            "id-1",
+			Name:          "alpha",
+			Source:        skilldomain.SourceGitHub,
+			SourceURL:     "https://github.com/acme/skills",
+			SourceSubPath: "alpha",
+		},
+	}, presence, nil, "Default")
+
+	require.Len(t, entries, 1)
+	assert.True(t, entries[0].Pushed, "presence still reports unmanaged same-name content")
+	assert.Empty(t, entries[0].InstalledAgents, "without records the skill is not managed-installed")
 }
 
 func TestResolveSourceCandidatesUsesGitLogicalKeyAndContentAliasPresence(t *testing.T) {
@@ -68,7 +91,9 @@ func TestResolveSourceCandidatesUsesGitLogicalKeyAndContentAliasPresence(t *test
 			RepoName: "skills",
 			Source:   "github.com/acme/skills",
 		},
-	}, idx, presence)
+	}, idx, presence, map[string][]string{
+		logicalkey.Git("github.com/acme/skills", "alpha"): {"claude-code"},
+	})
 
 	require.Len(t, candidates, 1)
 	assert.Equal(t, logicalkey.Git("github.com/acme/skills", "alpha"), candidates[0].LogicalKey)
@@ -77,4 +102,5 @@ func TestResolveSourceCandidatesUsesGitLogicalKeyAndContentAliasPresence(t *test
 	assert.True(t, candidates[0].Updatable)
 	assert.True(t, candidates[0].Pushed)
 	assert.Equal(t, []string{"claude"}, candidates[0].PushedAgents)
+	assert.Equal(t, []string{"claude-code"}, candidates[0].InstalledAgents)
 }

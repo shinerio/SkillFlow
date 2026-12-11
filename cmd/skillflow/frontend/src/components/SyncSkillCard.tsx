@@ -17,9 +17,11 @@ interface Props {
   imported?: boolean
   updatable?: boolean
   pushedAgents?: string[]
+  installedAgents?: string[]
   showImported?: boolean
   showUpdatable?: boolean
   showPushedAgents?: boolean
+  showInstalledAgents?: boolean
   selected: boolean
   onToggle: () => void
 }
@@ -30,9 +32,11 @@ export default function SyncSkillCard({
   imported,
   updatable,
   pushedAgents = [],
+  installedAgents = [],
   showImported = false,
   showUpdatable = false,
   showPushedAgents = false,
+  showInstalledAgents = false,
   selected,
   onToggle,
 }: Props) {
@@ -109,6 +113,11 @@ export default function SyncSkillCard({
       key: 'updatable',
       label: t('common.updatable'),
       tone: 'warning' as const,
+    }] : []),
+    ...(showInstalledAgents && installedAgents.length > 0 ? [{
+      key: 'installedAgents',
+      label: t('starred.installedToNAgents', { count: installedAgents.length }),
+      tone: 'success' as const,
     }] : []),
   ]
 

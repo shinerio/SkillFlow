@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"path/filepath"
 
 	"github.com/shinerio/skillflow/core/orchestration"
 	platformgit "github.com/shinerio/skillflow/core/platform/git"
@@ -61,7 +62,7 @@ func (a *App) newSkillsReadmodelService() *readmodelskills.Service {
 		a.newSkillsourceService(),
 		a.newPresenceResolver(),
 		a.ensureViewCache(),
-	)
+	).WithInstallRecords(newAgentIntegrationService())
 }
 
 func (a *App) newOrchestrationService() *orchestration.Service {
@@ -76,6 +77,7 @@ func (a *App) newOrchestrationService() *orchestration.Service {
 		ResolveRepoSubPathSHA: platformgit.GetSubPathSHA,
 		Logger:                appOrchestrationLogger{app: a},
 		DefaultCategory:       defaultCategoryName,
+		SkillUpdateBackupDir:  filepath.Join(a.dataDir(), "skill_update_backups"),
 	})
 }
 

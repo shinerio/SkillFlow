@@ -16,6 +16,7 @@ import { orderCloudProviders } from '../lib/cloudProviderOrder'
 import { DEFAULT_PROXY_TEST_URL, buildProxyConnectionPayload } from '../lib/proxyConnection'
 import { buildSettingsPathRows } from '../lib/settingsPaths'
 import { buildCustomAgentProfile, createEmptyCustomAgentDraft, validateCustomAgentDraft } from '../lib/agentSettings'
+import { normalizeSkillInstallMode } from '../lib/skillInstall'
 import { GetConfig, SaveConfig, ListCloudProviders, CheckAppUpdateAndNotify, TestProxyConnection } from '../lib/backend'
 
 type WebAccessInfo = { source: string; configured: boolean; loopbackOnly: boolean; tls: boolean }
@@ -1443,6 +1444,23 @@ export default function SettingsPage() {
             <p className="mt-2 text-xs leading-5" style={{ color: 'var(--text-muted)' }}>
               {t('settings.themeHint')}
             </p>
+          </div>
+
+          {/* Skill install mode (issue #104): strict global setting, shared config.json */}
+          <div>
+            <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.skillInstallMode')}</p>
+            <GlassTabs
+              aria-label={t('settings.skillInstallMode')}
+              className="mb-2"
+              value={normalizeSkillInstallMode(cfg.skillInstallMode)}
+              onValueChange={value => setCfg((p: any) => ({ ...p, skillInstallMode: normalizeSkillInstallMode(value) }))}
+              highlightClassName="bg-[var(--bg-elevated)]"
+              options={[
+                { value: 'symlink', label: t('settings.skillInstallModeSymlink') },
+                { value: 'copy', label: t('settings.skillInstallModeCopy') },
+              ]}
+            />
+            <p className="text-xs leading-5" style={{ color: 'var(--text-muted)' }}>{t('settings.skillInstallModeHint')}</p>
           </div>
 
           <div>

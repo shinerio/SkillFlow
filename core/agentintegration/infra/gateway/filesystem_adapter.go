@@ -3,7 +3,6 @@ package gateway
 import (
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -11,8 +10,10 @@ import (
 	"strings"
 
 	agentdomain "github.com/shinerio/skillflow/core/agentintegration/domain"
+	"github.com/shinerio/skillflow/core/agentintegration/infra/link"
 	"github.com/shinerio/skillflow/core/config"
 	"github.com/shinerio/skillflow/core/platform/configfile"
+	"github.com/shinerio/skillflow/core/platform/fscopy"
 	skilldomain "github.com/shinerio/skillflow/core/skillcatalog/domain"
 )
 
@@ -83,7 +84,9 @@ func (f *FilesystemAdapter) PullWithMaxDepth(_ context.Context, sourceDir string
 			return
 		}
 		for _, entry := range entries {
-			if entry.IsDir() {
+			// Linked skill directories (symlink or Windows junction) must be
+			// traversed too; DirEntry.IsDir() alone reports false for them.
+			if link.EntryIsDirLike(dir, entry) {
 				walk(filepath.Join(dir, entry.Name()), depth+1)
 			}
 		}
@@ -93,7 +96,7 @@ func (f *FilesystemAdapter) PullWithMaxDepth(_ context.Context, sourceDir string
 		return nil, err
 	}
 	for _, entry := range entries {
-		if entry.IsDir() {
+		if link.EntryIsDirLike(sourceDir, entry) {
 			walk(filepath.Join(sourceDir, entry.Name()), 0)
 		}
 	}
@@ -517,33 +520,8 @@ func isSkillMd(name string) bool {
 	return strings.ToLower(name) == "skill.md"
 }
 
+// copyDir delegates to fscopy so a symlinked source root (e.g. a linked
+// skill directory pulled back from an agent) is resolved before walking.
 func copyDir(src, dst string) error {
-	return filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, _ := filepath.Rel(src, path)
-		target := filepath.Join(dst, rel)
-		if info.IsDir() {
-			return os.MkdirAll(target, info.Mode())
-		}
-		return copyFile(path, target)
-	})
-}
-
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-
-	out, err := os.Create(dst)
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-
-	_, err = io.Copy(out, in)
-	return err
+	return fscopy.Dir(src, dst)
 }
