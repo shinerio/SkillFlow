@@ -9,7 +9,12 @@ import SkillListControls from '../components/SkillListControls'
 import SkillStatusStrip from '../components/SkillStatusStrip'
 import SkillTooltip from '../components/SkillTooltip'
 import SyncSkillCard from '../components/SyncSkillCard'
-import AnimatedDialog from '../components/ui/AnimatedDialog'
+import { Field, FieldLabel } from '@ui-sdk/react/field'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from '@/components/liquid-glass'
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
+import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { toast } from '@/components/liquid-glass/glass-toast'
 import { ToolIcon } from '../config/toolIcons'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useSkillStatusVisibility } from '../contexts/SkillStatusVisibilityContext'
@@ -443,7 +448,8 @@ export default function ToolSkills() {
   const showingPullMode = selectedTarget !== 'all' && activePanel === 'skills' && pullMode
   const showingManageView = selectedTarget !== 'all' && activePanel === 'skills' && !pullMode && agentSkillViewMode === 'manage'
   const showingBrowseView = selectedTarget !== 'all' && activePanel === 'skills' && !pullMode && agentSkillViewMode === 'browse'
-  const toolbarSecondaryButtonClassName = 'btn-secondary flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg disabled:opacity-40'
+  // A toolbar row holding a GlassSelect is a 48px row: every control in it takes lg.
+  const toolbarControlSize = showingPullMode ? 'lg' : 'md'
 
   const selectTarget = async (target: string) => {
     setSelectedTarget(target)
@@ -689,6 +695,16 @@ export default function ToolSkills() {
     setSelectedAllGroupKey(toolSkillsSidebarAllKey)
   }, [allGroupSidebarItems, selectedAllGroupKey, selectedTarget])
 
+  const pullDoneNotified = useRef(false)
+  useEffect(() => {
+    if (pullDone && !pullDoneNotified.current) {
+      pullDoneNotified.current = true
+      toast.success(t('toolSkills.pullDone'))
+    } else if (!pullDone) {
+      pullDoneNotified.current = false
+    }
+  }, [pullDone, t])
+
   const scanForPull = useCallback(async (agentName: string) => {
     setScanning(true)
     setScanned([])
@@ -791,10 +807,10 @@ export default function ToolSkills() {
             <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('toolSkills.groupCount', { count: group.skills.length })}</span>
             <div className="flex-1" />
             {isNamedGroup && (
-              <>
-                <button onClick={() => void toggleGroup(group.groupName, true)} className="text-xs px-3 py-1.5 rounded-lg" style={{ background: 'var(--bg-elevated)' }}>{t('toolSkills.enableGroup')}</button>
-                <button onClick={() => void toggleGroup(group.groupName, false)} className="text-xs px-3 py-1.5 rounded-lg" style={{ background: 'var(--bg-elevated)' }}>{t('toolSkills.disableGroup')}</button>
-              </>
+              <GlassButtonGroup aria-label={displayGroupName} material="clear" size="md">
+                <GlassButtonGroupItem onClick={() => void toggleGroup(group.groupName, true)}>{t('toolSkills.enableGroup')}</GlassButtonGroupItem>
+                <GlassButtonGroupItem onClick={() => void toggleGroup(group.groupName, false)}>{t('toolSkills.disableGroup')}</GlassButtonGroupItem>
+              </GlassButtonGroup>
             )}
           </div>
           <div className="grid grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
@@ -858,165 +874,126 @@ export default function ToolSkills() {
             </div>
 
             {isMemoryPanelAvailable(selectedTarget) && (
-              <div className="flex items-center gap-1 rounded-xl p-1" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-base)' }}>
-                {([
-                  ['skills', t('toolSkills.panelSkills')],
-                  ['memory', t('toolSkills.panelMemory')],
-                  ['mcp', t('toolSkills.panelMcp')],
-                ] as const).map(([panel, label]) => {
-                  const selected = activePanel === panel
-                  return (
-                    <button
-                      key={panel}
-                      type="button"
-                      onClick={() => void selectPanel(panel)}
-                      className="rounded-lg px-3 py-1.5 text-sm transition-all duration-150"
-                      style={selected ? {
-                        background: 'var(--active-surface)',
-                        color: 'var(--active-text)',
-                        border: '1px solid var(--active-border)',
-                        boxShadow: 'var(--active-shadow)',
-                      } : {
-                        color: 'var(--text-muted)',
-                        border: '1px solid transparent',
-                      }}
-                    >
-                      {label}
-                    </button>
-                  )
-                })}
-              </div>
+              <GlassTabs
+                aria-label={t('toolSkills.panelTabs')}
+                size={toolbarControlSize}
+                value={activePanel}
+                onValueChange={value => { void selectPanel(value as ToolSkillsPanel) }}
+                highlightClassName="bg-[var(--bg-elevated)]"
+                options={[
+                  { value: 'skills', label: t('toolSkills.panelSkills') },
+                  { value: 'memory', label: t('toolSkills.panelMemory') },
+                  { value: 'mcp', label: t('toolSkills.panelMcp') },
+                ]}
+              />
             )}
 
             <div className="flex-1" />
 
             {selectedTarget === 'all' ? (
-              <button
-                type="button"
+              <GlassButton
+                size="md"
+                material="tinted"
+                className="bg-[var(--btn-primary-bg)] text-white"
                 onClick={openCreateGroupDialog}
-                className="btn-primary px-3 py-1.5 text-sm rounded-lg"
               >
                 {t('toolSkills.createGroup')}
-              </button>
+              </GlassButton>
             ) : activePanel === 'skills' ? (
               <>
-                <button
-                  type="button"
+                <GlassButton
+                  size={toolbarControlSize}
+                  material={agentSkillViewMode === 'manage' ? 'tinted' : 'clear'}
+                  className={agentSkillViewMode === 'manage' ? 'bg-[var(--accent-glow)] text-[var(--accent-primary)]' : undefined}
+                  icon={<Layers3 />}
+                  iconPosition="start"
                   onClick={toggleManageView}
                   disabled={scanning || pulling}
-                  className={toolbarSecondaryButtonClassName}
-                  style={agentSkillViewMode === 'manage' ? {
-                    background: 'var(--accent-glow)',
-                    color: 'var(--accent-primary)',
-                    border: '1px solid var(--border-accent)',
-                  } : undefined}
                 >
-                  <Layers3 size={14} />
                   {agentSkillViewMode === 'manage' ? t('toolSkills.exitManageView') : t('toolSkills.enterManageView')}
-                </button>
+                </GlassButton>
                 {agentSkillViewMode === 'manage' ? null : selectMode ? (
                   <>
-                    <button
-                      onClick={toggleSelectAll}
-                      className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg transition-colors"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      <CheckSquare size={14} />
+                    <GlassButton size="md" icon={<CheckSquare />} iconPosition="start" onClick={toggleSelectAll}>
                       {allSelected ? t('common.deselectAll') : t('common.selectAll')}
-                    </button>
-                    <button
-                      onClick={() => void handleBatchDelete()}
+                    </GlassButton>
+                    <GlassButton
+                      size="md"
+                      material="tinted"
+                      className="bg-[var(--color-error)] text-white"
+                      icon={<Trash2 />}
+                      iconPosition="start"
+                      onClick={handleBatchDelete}
                       disabled={selectedPaths.size === 0 || deleting}
-                      className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg disabled:opacity-40 text-white"
-                      style={{ background: 'var(--color-error)' }}
                     >
                       {t('common.delete')} {selectedPaths.size > 0 ? `(${selectedPaths.size})` : ''}
-                    </button>
-                    <button
+                    </GlassButton>
+                    <GlassButton
+                      size="md"
                       onClick={() => {
                         setSelectMode(false)
                         setSelectedPaths(new Set())
                       }}
-                      className="px-3 py-1.5 text-sm rounded-lg"
-                      style={{ color: 'var(--text-muted)' }}
                     >
                       {t('common.cancel')}
-                    </button>
+                    </GlassButton>
                   </>
                 ) : pullMode ? (
                   <>
-                    <label
-                      className="flex items-center gap-2 px-3 py-1.5 text-sm rounded-lg"
-                      style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-base)', color: 'var(--text-secondary)' }}
-                    >
-                      <span>{t('toolSkills.pullTargetCategory')}</span>
-                      <select
-                        value={pullState.targetCategory}
-                        onChange={event => setPullState(prev => ({ ...prev, targetCategory: event.target.value }))}
-                        className="rounded-md px-2 py-1 text-sm outline-none"
-                        style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
-                      >
-                        {availableCategories.map(category => (
-                          <option key={category} value={category}>{category}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <button
+                    <GlassSelect
+                      label={<span className="text-xs font-medium opacity-60">{t('toolSkills.pullTargetCategory')}</span>}
+                      className="w-48"
+                      value={pullState.targetCategory}
+                      onValueChange={value => setPullState(prev => ({ ...prev, targetCategory: value ?? prev.targetCategory }))}
+                      options={availableCategories.map(category => ({ value: category, label: category }))}
+                    />
+                    <GlassButton
+                      size="lg"
+                      icon={<CheckSquare />}
+                      iconPosition="start"
                       onClick={() => setPullState(prev => ({
                         ...prev,
                         selectedPaths: toggleToolSkillsPullAllVisible(prev.selectedPaths, filteredScanned.map(skill => skill.path)),
                       }))}
-                      className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg"
-                      style={{ color: 'var(--text-muted)' }}
                     >
-                      <CheckSquare size={14} />
                       {allPullSelected ? t('common.deselectAll') : t('common.selectAll')}
-                    </button>
-                    <button
+                    </GlassButton>
+                    <GlassButton
+                      size="lg"
+                      icon={<CheckSquare />}
+                      iconPosition="start"
                       onClick={() => setPullState(prev => ({
                         ...prev,
                         selectedPaths: toggleToolSkillsPullVisibleNotImported(prev.selectedPaths, visibleNotImportedPaths),
                       }))}
                       disabled={visibleNotImportedPaths.length === 0}
-                      className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg disabled:opacity-40"
-                      style={{ color: 'var(--text-muted)' }}
                     >
-                      <CheckSquare size={14} />
                       {allNotImportedSelected ? t('common.deselectAll') : t('syncPull.selectNotImported')}
-                    </button>
-                    <button
-                      onClick={() => void handleStartPull()}
+                    </GlassButton>
+                    <GlassButton
+                      size="lg"
+                      material="tinted"
+                      className="bg-[var(--btn-primary-bg)] text-white"
+                      icon={pulling ? <RefreshCw className="animate-spin" /> : <ArrowDownToLine />}
+                      iconPosition="start"
+                      onClick={handleStartPull}
                       disabled={!pullReady || pulling}
-                      className="btn-primary flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg disabled:opacity-60"
                     >
-                      {pulling ? <RefreshCw size={14} className="animate-spin" /> : <ArrowDownToLine size={14} />}
                       {t('toolSkills.manualPullStart', { count: pullState.selectedPaths.length })}
-                    </button>
-                    <button
-                      onClick={exitPullMode}
-                      className="px-3 py-1.5 text-sm rounded-lg"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
+                    </GlassButton>
+                    <GlassButton size="lg" onClick={exitPullMode}>
                       {t('common.cancel')}
-                    </button>
+                    </GlassButton>
                   </>
                 ) : (
                   <>
-                    <button
-                      onClick={() => void enterPullMode()}
-                      className={toolbarSecondaryButtonClassName}
-                    >
-                      <ArrowDownToLine size={14} />
+                    <GlassButton size="md" icon={<ArrowDownToLine />} iconPosition="start" onClick={() => void enterPullMode()}>
                       {t('toolSkills.manualPull')}
-                    </button>
+                    </GlassButton>
                     {filteredPushSkills.length > 0 && (
-                      <button
-                        onClick={() => setSelectMode(true)}
-                        className={toolbarSecondaryButtonClassName}
-                      >
-                        <CheckSquare size={14} />
+                      <GlassButton size="md" icon={<CheckSquare />} iconPosition="start" onClick={() => setSelectMode(true)}>
                         {t('toolSkills.batchDelete')}
-                      </button>
+                      </GlassButton>
                     )}
                   </>
                 )}
@@ -1114,15 +1091,15 @@ export default function ToolSkills() {
                 <Brain size={14} style={{ color: 'var(--accent-primary)' }} className="shrink-0" />
                 <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{t('toolSkills.memoryTitle')}</span>
                 <div className="flex-1" />
-                <button
-                  onClick={() => void loadMemoryPreview(selectedTarget)}
+                <GlassButton
+                  size="md"
+                  icon={<RefreshCw className={memoryLoading ? 'animate-spin' : ''} />}
+                  iconPosition="start"
+                  onClick={() => loadMemoryPreview(selectedTarget)}
                   disabled={memoryLoading}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg disabled:opacity-40"
-                  style={{ background: 'var(--bg-elevated)' }}
                 >
-                  <RefreshCw size={14} className={memoryLoading ? 'animate-spin' : ''} />
                   {t('toolSkills.memoryRefresh')}
-                </button>
+                </GlassButton>
               </div>
 
               {memoryError ? (
@@ -1143,15 +1120,17 @@ export default function ToolSkills() {
                             : <p className="text-xs" style={{ color: 'var(--text-disabled)' }}>{t('toolSkills.memoryNotConfigured')}</p>
                           }
                         </div>
-                        <button
+                        <GlassButton
+                          size="md"
+                          material="tinted"
+                          className="bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                          icon={<FolderOpenDot />}
+                          iconPosition="start"
                           onClick={() => { if (memoryPreview.memoryPath) void shell.OpenPath(memoryPreview.memoryPath) }}
                           disabled={!memoryPreview.memoryPath}
-                          className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg disabled:opacity-40"
-                          style={{ background: 'var(--bg-elevated)' }}
                         >
-                          <FolderOpenDot size={14} />
                           {t('toolSkills.openFile')}
-                        </button>
+                        </GlassButton>
                       </div>
                       <div className="mt-4 rounded-lg border p-3 max-h-56 overflow-y-auto" style={{ borderColor: 'var(--border-base)', background: 'var(--bg-panel)' }}>
                         {!memoryPreview.memoryPath ? (
@@ -1173,15 +1152,15 @@ export default function ToolSkills() {
                         : <span className="text-xs" style={{ color: 'var(--text-disabled)' }}>{t('toolSkills.noPushDir')}</span>
                       }
                       <div className="flex-1" />
-                      <button
+                      <GlassButton
+                        size="md"
+                        icon={<FolderOpenDot />}
+                        iconPosition="start"
                         onClick={() => { if (memoryPreview.rulesDir) void shell.OpenPath(memoryPreview.rulesDir) }}
                         disabled={!memoryPreview.rulesDir}
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg disabled:opacity-40"
-                        style={{ background: 'var(--bg-elevated)' }}
                       >
-                        <FolderOpenDot size={14} />
                         {t('toolSkills.openDir')}
-                      </button>
+                      </GlassButton>
                     </div>
 
                     {!memoryPreview.rulesDir ? (
@@ -1208,14 +1187,16 @@ export default function ToolSkills() {
                                 </div>
                                 <p className="text-xs break-all" style={{ color: 'var(--text-muted)' }}>{entry.path}</p>
                               </div>
-                              <button
-                                onClick={() => void shell.OpenPath(entry.path)}
-                                className="p-1 rounded"
-                                style={{ color: 'var(--text-muted)' }}
+                              <GlassButton
+                                size="md"
+                                material="tinted"
+                                className="w-10 !px-0 shrink-0 bg-[var(--bg-overlay)] text-[var(--text-muted)]"
+                                aria-label={t('toolSkills.openFile')}
                                 title={t('toolSkills.openFile')}
+                                onClick={() => shell.OpenPath(entry.path)}
                               >
-                                <FolderOpenDot size={13} />
-                              </button>
+                                <FolderOpenDot />
+                              </GlassButton>
                             </div>
                             <div className="mt-3 rounded-lg border p-3 max-h-40 overflow-y-auto" style={{ borderColor: 'var(--border-base)', background: 'var(--bg-panel)' }}>
                               <pre className="whitespace-pre-wrap break-words text-sm m-0" style={{ color: 'var(--text-primary)' }}>{entry.content || t('toolSkills.emptyContent')}</pre>
@@ -1234,15 +1215,15 @@ export default function ToolSkills() {
                 <Plug size={14} style={{ color: 'var(--accent-primary)' }} className="shrink-0" />
                 <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{t('toolSkills.mcpTitle')}</span>
                 <div className="flex-1" />
-                <button
-                  onClick={() => void loadMcpPreview(selectedTarget)}
+                <GlassButton
+                  size="md"
+                  icon={<RefreshCw className={mcpLoading ? 'animate-spin' : ''} />}
+                  iconPosition="start"
+                  onClick={() => loadMcpPreview(selectedTarget)}
                   disabled={mcpLoading}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg disabled:opacity-40"
-                  style={{ background: 'var(--bg-elevated)' }}
                 >
-                  <RefreshCw size={14} className={mcpLoading ? 'animate-spin' : ''} />
                   {t('toolSkills.mcpRefresh')}
-                </button>
+                </GlassButton>
               </div>
 
               {mcpError && (
@@ -1268,15 +1249,17 @@ export default function ToolSkills() {
                         </p>
                       )}
                     </div>
-                    <button
+                    <GlassButton
+                      size="md"
+                      material="tinted"
+                      className="bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                      icon={<FolderOpenDot />}
+                      iconPosition="start"
                       onClick={() => { if (mcpPreview.mcpConfigPath) void shell.OpenPath(mcpPreview.mcpConfigPath) }}
                       disabled={!mcpPreview.mcpConfigPath}
-                      className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg disabled:opacity-40"
-                      style={{ background: 'var(--bg-elevated)' }}
                     >
-                      <FolderOpenDot size={14} />
                       {t('toolSkills.openFile')}
-                    </button>
+                    </GlassButton>
                   </div>
 
                   {mcpPreview.parseError ? (
@@ -1363,29 +1346,32 @@ export default function ToolSkills() {
 
                             <div className="mt-auto pt-2 flex items-center justify-between gap-2" style={{ borderTop: '1px solid var(--border-base)' }}>
                               {!srv.inLibrary ? (
-                                <button
-                                  type="button"
+                                <GlassButton
+                                  size="md"
+                                  material="tinted"
+                                  className="bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                                  icon={<Download />}
+                                  iconPosition="start"
                                   disabled={mcpActionBusy === srv.name}
-                                  onClick={() => void handleImportAgentMcpServer(srv.name)}
-                                  className="btn-secondary flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs disabled:opacity-50"
+                                  onClick={() => handleImportAgentMcpServer(srv.name)}
                                 >
-                                  <Download size={12} />
                                   {t('toolSkills.importToMyMcp')}
-                                </button>
+                                </GlassButton>
                               ) : (
                                 <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                                   ✓ {t('toolSkills.inLibraryMcp')}
                                 </span>
                               )}
-                              <button
-                                type="button"
+                              <GlassButton
+                                size="md"
+                                material="tinted"
+                                className="bg-[var(--color-error)] text-white"
+                                icon={<Trash2 />}
+                                iconPosition="start"
                                 onClick={() => setMcpRemoveTarget(srv.name)}
-                                className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg"
-                                style={{ color: 'var(--color-error)' }}
                               >
-                                <Trash2 size={12} />
                                 {t('toolSkills.removeMcp')}
-                              </button>
+                              </GlassButton>
                             </div>
                           </div>
                         )
@@ -1442,13 +1428,6 @@ export default function ToolSkills() {
             </section>
           ) : showingManageView ? (
             <>
-              {pullDone && (
-                <div className="flex items-center gap-2 rounded-lg px-4 py-3 text-sm" style={{ background: 'rgba(52,211,153,0.1)', border: '1px solid rgba(52,211,153,0.3)', color: 'var(--color-success)' }}>
-                  <Check size={16} className="shrink-0" />
-                  <span>{t('toolSkills.pullDone')}</span>
-                </div>
-              )}
-
               <section className="space-y-8">
                 {filteredManagedSkills.length === 0 ? (
                   <div className="space-y-2 rounded-2xl p-5" style={{ background: 'var(--bg-base)', border: '1px dashed var(--border-base)' }}>
@@ -1482,13 +1461,6 @@ export default function ToolSkills() {
             </>
           ) : showingBrowseView ? (
             <>
-              {pullDone && (
-                <div className="flex items-center gap-2 rounded-lg px-4 py-3 text-sm" style={{ background: 'rgba(52,211,153,0.1)', border: '1px solid rgba(52,211,153,0.3)', color: 'var(--color-success)' }}>
-                  <Check size={16} className="shrink-0" />
-                  <span>{t('toolSkills.pullDone')}</span>
-                </div>
-              )}
-
               <section>
                 <div className="flex items-center gap-2 mb-4">
                   <ArrowUpToLine size={14} style={{ color: 'var(--color-success)' }} className="shrink-0" />
@@ -1588,141 +1560,155 @@ export default function ToolSkills() {
         }}
       />
 
-      <AnimatedDialog
+      <GlassDialog
         open={groupDialogMode !== null}
-        onClose={groupDialogSaving ? undefined : closeGroupDialog}
-        width="w-[420px]"
-        zIndex={65}
+        dismissible={!groupDialogSaving}
+        onOpenChange={(open, details) => {
+          if (open) return
+          // The pane is fully controlled by parent state: Save keeps it open until the
+          // save succeeds (failure shows the error below the field).
+          if (details.reason === 'close-press') {
+            details.cancel()
+            return
+          }
+          if (!groupDialogSaving) closeGroupDialog()
+        }}
       >
-        <div className="flex items-center gap-2 mb-3">
-          <Layers3 size={18} style={{ color: 'var(--accent-primary)' }} />
-          <span className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
+        <GlassDialogContent className="w-[min(26.25rem,calc(100%-2rem))]">
+          <GlassDialogIcon>
+            <Layers3 style={{ color: 'var(--accent-primary)' }} />
+          </GlassDialogIcon>
+          <GlassDialogTitle>
             {groupDialogMode === 'create'
               ? t('toolSkills.groupDialogCreateTitle')
               : t('toolSkills.groupDialogRenameTitle')}
-          </span>
-        </div>
-        <p className="text-sm leading-6" style={{ color: 'var(--text-secondary)' }}>
-          {groupDialogMode === 'create'
-            ? t('toolSkills.groupDialogCreateDesc')
-            : t('toolSkills.groupDialogRenameDesc')}
-        </p>
-        <label className="mt-5 block text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-          {t('toolSkills.groupNameLabel')}
-        </label>
-        <input
-          autoFocus
-          value={groupDraftName}
-          onChange={event => {
-            setGroupDraftName(event.target.value)
-            if (groupDialogError) setGroupDialogError('')
-          }}
-          onKeyDown={event => {
-            if (event.key === 'Enter') {
-              event.preventDefault()
-              void submitGroupDialog()
-            }
-          }}
-          placeholder={t('toolSkills.groupNamePlaceholder')}
-          disabled={groupDialogSaving}
-          className="mt-2 w-full rounded-xl px-3 py-2.5 text-sm outline-none"
-          style={{ background: 'var(--bg-base)', color: 'var(--text-primary)', border: '1px solid var(--border-base)' }}
-        />
-        {normalizedGroupDraftName === '' ? (
-          <p className="mt-3 text-sm" style={{ color: 'var(--color-warning)' }}>{t('toolSkills.groupNameRequired')}</p>
-        ) : isDuplicateGroupName ? (
-          <p className="mt-3 text-sm" style={{ color: 'var(--color-warning)' }}>{t('toolSkills.groupNameDuplicate')}</p>
-        ) : groupDialogError ? (
-          <p className="mt-3 text-sm" style={{ color: 'var(--color-error)' }}>{groupDialogError}</p>
-        ) : null}
-        <div className="mt-6 flex items-center justify-end gap-3">
-          <button onClick={closeGroupDialog} disabled={groupDialogSaving} className="btn-secondary">
-            {t('common.cancel')}
-          </button>
-          <button
-            onClick={() => void submitGroupDialog()}
-            disabled={groupDialogSaving || normalizedGroupDraftName === '' || isDuplicateGroupName}
-            className="btn-primary disabled:opacity-40"
-          >
-            {groupDialogSaving ? t('common.saving') : t('common.save')}
-          </button>
-        </div>
-      </AnimatedDialog>
+          </GlassDialogTitle>
+          <GlassDialogDescription>
+            {groupDialogMode === 'create'
+              ? t('toolSkills.groupDialogCreateDesc')
+              : t('toolSkills.groupDialogRenameDesc')}
+          </GlassDialogDescription>
+          <Field name="agent-skill-group-name">
+            <FieldLabel className="mb-2 block text-xs font-medium opacity-60">{t('toolSkills.groupNameLabel')}</FieldLabel>
+            <GlassInput
+              size="lg"
+              value={groupDraftName}
+              onValueChange={value => {
+                setGroupDraftName(value)
+                if (groupDialogError) setGroupDialogError('')
+              }}
+              onKeyDown={event => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  void submitGroupDialog()
+                }
+              }}
+              placeholder={t('toolSkills.groupNamePlaceholder')}
+              disabled={groupDialogSaving}
+              clearLabel={t('common.clear')}
+              className="w-full"
+            />
+          </Field>
+          {normalizedGroupDraftName === '' ? (
+            <p className="text-sm" style={{ color: 'var(--color-warning)' }}>{t('toolSkills.groupNameRequired')}</p>
+          ) : isDuplicateGroupName ? (
+            <p className="text-sm" style={{ color: 'var(--color-warning)' }}>{t('toolSkills.groupNameDuplicate')}</p>
+          ) : groupDialogError ? (
+            <p className="text-sm" style={{ color: 'var(--color-error)' }}>{groupDialogError}</p>
+          ) : null}
+          <GlassDialogFooter>
+            <GlassDialogClose onClick={closeGroupDialog} disabled={groupDialogSaving}>
+              {t('common.cancel')}
+            </GlassDialogClose>
+            <GlassDialogClose
+              variant="solid"
+              onClick={() => void submitGroupDialog()}
+              disabled={groupDialogSaving || normalizedGroupDraftName === '' || isDuplicateGroupName}
+            >
+              {groupDialogSaving ? t('common.saving') : t('common.save')}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
-      <AnimatedDialog
+      <GlassDialog
         open={groupDeleteTarget !== null}
-        onClose={() => {
+        onOpenChange={(open, details) => {
+          if (open) return
+          // Delete keeps the pane open until it succeeds; a failure shows the error below.
+          if (details.reason === 'close-press') {
+            details.cancel()
+            return
+          }
           setGroupDeleteTarget(null)
           setGroupDialogError('')
         }}
-        width="w-[420px]"
-        zIndex={65}
       >
-        <div className="flex items-center gap-2 mb-3">
-          <AlertCircle size={18} style={{ color: 'var(--color-error)' }} />
-          <span className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-            {t('toolSkills.groupDialogDeleteTitle')}
-          </span>
-        </div>
-        <p className="text-sm leading-6" style={{ color: 'var(--text-secondary)' }}>
-          {t('toolSkills.groupDialogDeleteDesc')}
-        </p>
-        {groupDeleteTarget && (
-          <div
-            className="mt-4 rounded-xl px-3 py-3 text-sm"
-            style={{ background: 'var(--bg-base)', color: 'var(--text-primary)', border: '1px solid var(--border-base)' }}
-          >
-            {groupDeleteTarget}
-          </div>
-        )}
-        {groupDialogError && (
-          <p className="mt-4 text-sm" style={{ color: 'var(--color-error)' }}>{groupDialogError}</p>
-        )}
-        <div className="mt-6 flex items-center justify-end gap-3">
-          <button
-            onClick={() => {
-              setGroupDeleteTarget(null)
-              setGroupDialogError('')
-            }}
-            className="btn-secondary"
-          >
-            {t('common.cancel')}
-          </button>
-          <button onClick={() => void confirmDeleteGroup()} className="btn-primary" style={{ background: 'var(--color-error)' }}>
-            {t('common.confirm')}
-          </button>
-        </div>
-      </AnimatedDialog>
+        <GlassDialogContent className="w-[min(26.25rem,calc(100%-2rem))]">
+          <GlassDialogIcon>
+            <AlertCircle style={{ color: 'var(--color-error)' }} />
+          </GlassDialogIcon>
+          <GlassDialogTitle>{t('toolSkills.groupDialogDeleteTitle')}</GlassDialogTitle>
+          <GlassDialogDescription>{t('toolSkills.groupDialogDeleteDesc')}</GlassDialogDescription>
+          {groupDeleteTarget && (
+            <div
+              className="rounded-xl px-3 py-3 text-sm"
+              style={{ background: 'var(--bg-base)', color: 'var(--text-primary)', border: '1px solid var(--border-base)' }}
+            >
+              {groupDeleteTarget}
+            </div>
+          )}
+          {groupDialogError && (
+            <p className="text-sm" style={{ color: 'var(--color-error)' }}>{groupDialogError}</p>
+          )}
+          <GlassDialogFooter>
+            <GlassDialogClose
+              onClick={() => {
+                setGroupDeleteTarget(null)
+                setGroupDialogError('')
+              }}
+            >
+              {t('common.cancel')}
+            </GlassDialogClose>
+            <GlassDialogClose variant="solid" onClick={() => void confirmDeleteGroup()}>
+              {t('common.delete')}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
-      <AnimatedDialog
+      <GlassDialog
         open={mcpRemoveTarget !== null}
-        onClose={() => setMcpRemoveTarget(null)}
-        width="w-[420px]"
-        zIndex={65}
+        onOpenChange={(open, details) => {
+          if (open) return
+          // Remove keeps the pane open until it succeeds; a failure surfaces in the panel behind.
+          if (details.reason === 'close-press') {
+            details.cancel()
+            return
+          }
+          setMcpRemoveTarget(null)
+        }}
       >
-        <div className="flex items-center gap-2 mb-3">
-          <AlertCircle size={18} style={{ color: 'var(--color-error)' }} />
-          <span className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-            {t('toolSkills.confirmRemoveMcpTitle')}
-          </span>
-        </div>
-        <p className="text-sm leading-6" style={{ color: 'var(--text-secondary)' }}>
-          {t('toolSkills.confirmRemoveMcpDesc', { agent: selectedTarget, name: mcpRemoveTarget ?? '' })}
-        </p>
-        <div className="mt-6 flex items-center justify-end gap-3">
-          <button onClick={() => setMcpRemoveTarget(null)} className="btn-secondary px-4 py-2 rounded-lg text-sm">
-            {t('common.cancel')}
-          </button>
-          <button
-            onClick={() => void confirmRemoveAgentMcpServer()}
-            disabled={Boolean(mcpActionBusy)}
-            className="px-4 py-2 rounded-lg text-sm text-white disabled:opacity-50"
-            style={{ background: 'var(--color-error)' }}
-          >
-            {t('common.confirm')}
-          </button>
-        </div>
-      </AnimatedDialog>
+        <GlassDialogContent className="w-[min(26.25rem,calc(100%-2rem))]">
+          <GlassDialogIcon>
+            <AlertCircle style={{ color: 'var(--color-error)' }} />
+          </GlassDialogIcon>
+          <GlassDialogTitle>{t('toolSkills.confirmRemoveMcpTitle')}</GlassDialogTitle>
+          <GlassDialogDescription>
+            {t('toolSkills.confirmRemoveMcpDesc', { agent: selectedTarget, name: mcpRemoveTarget ?? '' })}
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose onClick={() => setMcpRemoveTarget(null)}>{t('common.cancel')}</GlassDialogClose>
+            <GlassDialogClose
+              variant="solid"
+              onClick={() => void confirmRemoveAgentMcpServer()}
+              disabled={Boolean(mcpActionBusy)}
+            >
+              {t('common.delete')}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   )
 }

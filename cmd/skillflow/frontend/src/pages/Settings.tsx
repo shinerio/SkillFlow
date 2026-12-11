@@ -2,7 +2,11 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { isWeb, shell } from '../lib/shell'
 import { backendClient } from '../lib/backendClient'
 import { Plus, Trash2, Settings, Globe, FolderOpen, RefreshCw, Sun, Moon, Sparkles, Check, Activity } from 'lucide-react'
-import AnimatedDialog from '../components/ui/AnimatedDialog'
+import { GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
+import { toast } from '@/components/liquid-glass/glass-toast'
 import { ToolIcon } from '../config/toolIcons'
 import { useThemeContext } from '../contexts/ThemeContext'
 import { type Theme } from '../hooks/useTheme'
@@ -60,12 +64,45 @@ function WebAccessSection() {
       </p>
       {!managed && (
         <div className="flex flex-wrap gap-2">
-          <input type="password" value={current} onChange={e => setCurrent(e.target.value)} placeholder={t('web.access.current')} className="input-base flex-1 min-w-[140px] font-mono" />
-          <input type="password" value={next} onChange={e => setNext(e.target.value)} placeholder={t('web.access.new')} className="input-base flex-1 min-w-[140px] font-mono" />
-          <input type="password" value={confirm} onChange={e => setConfirm(e.target.value)} placeholder={t('web.access.confirm')} className="input-base flex-1 min-w-[140px] font-mono" />
-          <button onClick={() => { void save() }} disabled={busy || !next} className="btn-primary px-3 py-1.5 rounded-lg text-sm disabled:opacity-50">
+          <GlassInput
+            size="md"
+            type="password"
+            value={current}
+            onValueChange={value => setCurrent(value)}
+            placeholder={t('web.access.current')}
+            clearLabel={t('common.clear')}
+            className="min-w-[140px] flex-1 w-auto"
+            inputClassName="font-mono"
+          />
+          <GlassInput
+            size="md"
+            type="password"
+            value={next}
+            onValueChange={value => setNext(value)}
+            placeholder={t('web.access.new')}
+            clearLabel={t('common.clear')}
+            className="min-w-[140px] flex-1 w-auto"
+            inputClassName="font-mono"
+          />
+          <GlassInput
+            size="md"
+            type="password"
+            value={confirm}
+            onValueChange={value => setConfirm(value)}
+            placeholder={t('web.access.confirm')}
+            clearLabel={t('common.clear')}
+            className="min-w-[140px] flex-1 w-auto"
+            inputClassName="font-mono"
+          />
+          <GlassButton
+            size="md"
+            material="tinted"
+            className="bg-[var(--btn-primary-bg)] text-white"
+            onClick={save}
+            disabled={busy || !next}
+          >
             {busy ? t('common.saving') : t('web.access.change')}
-          </button>
+          </GlassButton>
         </div>
       )}
       {managed && <p className="text-xs" style={{ color: 'var(--color-warning)' }}>{t('web.access.managed')}</p>}
@@ -379,25 +416,6 @@ function ThemeOptionCard({ option, active, onSelect }: { option: ThemeOption; ac
   )
 }
 
-function Toggle({ enabled, onToggle }: { enabled: boolean; onToggle: () => void }) {
-  return (
-    <div
-      onClick={onToggle}
-      className="w-9 h-5 rounded-full relative cursor-pointer transition-all duration-200"
-      style={{
-        background: enabled ? 'var(--accent-secondary)' : 'var(--bg-overlay)',
-        boxShadow: enabled ? 'var(--glow-accent-sm)' : 'none',
-        border: '1px solid var(--border-base)',
-      }}
-    >
-      <div
-        className={`absolute top-0.5 w-4 h-4 bg-white rounded-full transition-transform duration-200 ${enabled ? 'translate-x-4' : 'translate-x-0.5'}`}
-        style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.3)' }}
-      />
-    </div>
-  )
-}
-
 export default function SettingsPage() {
   const { theme, setTheme } = useThemeContext()
   const { t, lang, setLang } = useLanguage()
@@ -414,10 +432,8 @@ export default function SettingsPage() {
   const [appDataDir, setAppDataDir] = useState('')
   const [logDir, setLogDir] = useState('')
   const [checkingUpdate, setCheckingUpdate] = useState(false)
-  const [updateResult, setUpdateResult] = useState<string | null>(null)
   const [proxyTestURL, setProxyTestURL] = useState(DEFAULT_PROXY_TEST_URL)
   const [testingProxy, setTestingProxy] = useState(false)
-  const [proxyTestResult, setProxyTestResult] = useState<{ tone: 'success' | 'error', text: string } | null>(null)
   const cfgRef = useRef<any>(null)
   const savingRef = useRef(false)
 
@@ -520,16 +536,15 @@ export default function SettingsPage() {
 
   const checkUpdate = async () => {
     setCheckingUpdate(true)
-    setUpdateResult(null)
     try {
       const info = await CheckAppUpdateAndNotify()
       if (info.hasUpdate) {
-        setUpdateResult(t('settings.updateFound', { version: info.latestVersion }))
+        toast.success(t('settings.updateFound', { version: info.latestVersion }))
       } else {
-        setUpdateResult(t('settings.updateLatest', { version: info.currentVersion }))
+        toast.info(t('settings.updateLatest', { version: info.currentVersion }))
       }
     } catch (e: any) {
-      setUpdateResult(t('settings.updateFailed', { msg: e?.message ?? String(e) }))
+      toast.error(t('settings.updateFailed', { msg: e?.message ?? String(e) }))
     } finally {
       setCheckingUpdate(false)
     }
@@ -538,37 +553,27 @@ export default function SettingsPage() {
   const testProxyConnection = async () => {
     const payload = buildProxyConnectionPayload(proxyTestURL, cfg?.proxy)
     setTestingProxy(true)
-    setProxyTestResult(null)
     try {
       const result = await TestProxyConnection(payload.targetURL, payload.proxy)
       if (result.success) {
-        setProxyTestResult({
-          tone: 'success',
-          text: t('settings.proxyTestSuccess', {
-            url: result.targetURL,
-            status: String(result.statusCode),
-            ms: String(result.elapsedMs),
-          }),
-        })
+        toast.success(t('settings.proxyTestSuccess', {
+          url: result.targetURL,
+          status: String(result.statusCode),
+          ms: String(result.elapsedMs),
+        }))
       } else {
-        setProxyTestResult({
-          tone: 'error',
-          text: t('settings.proxyTestFailure', {
-            url: result.targetURL,
-            msg: result.message,
-            ms: String(result.elapsedMs),
-          }),
-        })
+        toast.error(t('settings.proxyTestFailure', {
+          url: result.targetURL,
+          msg: result.message,
+          ms: String(result.elapsedMs),
+        }))
       }
     } catch (e: any) {
-      setProxyTestResult({
-        tone: 'error',
-        text: t('settings.proxyTestFailure', {
-          url: payload.targetURL,
-          msg: e?.message ?? String(e),
-          ms: '0',
-        }),
-      })
+      toast.error(t('settings.proxyTestFailure', {
+        url: payload.targetURL,
+        msg: e?.message ?? String(e),
+        ms: '0',
+      }))
     } finally {
       setTestingProxy(false)
     }
@@ -755,56 +760,40 @@ export default function SettingsPage() {
           <Settings size={18} /> {t('settings.title')}
         </h2>
         <div className="flex flex-wrap items-center gap-3 xl:justify-end">
-          {updateResult && (
-            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{updateResult}</span>
-          )}
           {appVersion && (
             <span className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
               {appVersion === 'dev' ? 'dev' : appVersion.startsWith('v') ? appVersion : `v${appVersion}`}
             </span>
           )}
-          <button
+          <GlassButton
+            size="md"
+            icon={<RefreshCw className={checkingUpdate ? 'animate-spin' : ''} />}
+            iconPosition="start"
             onClick={checkUpdate}
             disabled={checkingUpdate}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg transition-colors disabled:opacity-50"
-            style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)', border: '1px solid var(--border-base)' }}
           >
-            <RefreshCw size={12} className={checkingUpdate ? 'animate-spin' : ''} />
             {checkingUpdate ? t('settings.checkingUpdate') : t('settings.checkUpdate')}
-          </button>
+          </GlassButton>
         </div>
       </div>
 
       {/* Tabs */}
-      <div
-        className="mb-6 flex w-fit max-w-full flex-wrap gap-1 rounded-xl p-1"
-        style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-base)' }}
-      >
-        {(['agents', 'cloud', 'network', 'general'] as Tab[]).map(tabKey => {
+      <GlassTabs
+        aria-label={t('settings.title')}
+        className="mb-6 max-w-full"
+        value={tab}
+        onValueChange={value => setTab(value)}
+        highlightClassName="bg-[var(--bg-elevated)]"
+        options={(['agents', 'cloud', 'network', 'general'] as Tab[]).map(tabKey => {
           const labels: Record<Tab, string> = {
             agents: t('settings.tabTools'),
             cloud: t('settings.tabCloud'),
             general: t('settings.tabGeneral'),
             network: t('settings.tabNetwork'),
           }
-          return (
-            <button
-              key={tabKey}
-              onClick={() => setTab(tabKey)}
-              className="px-4 py-1.5 rounded-lg text-sm transition-all duration-200"
-              style={tab === tabKey ? {
-                background: 'var(--bg-overlay)',
-                color: 'var(--text-primary)',
-                boxShadow: 'var(--glow-accent-sm)',
-                border: '1px solid var(--border-accent)',
-              } : {
-                color: 'var(--text-muted)',
-                border: '1px solid transparent',
-              }}
-            >{labels[tabKey]}</button>
-          )
+          return { value: tabKey, label: labels[tabKey] }
         })}
-      </div>
+      />
 
       {/* Agents tab */}
       {tab === 'agents' && (
@@ -820,10 +809,12 @@ export default function SettingsPage() {
                   <ToolIcon name={agent.name} size={28} />
                   <span className="font-medium text-sm" style={{ color: 'var(--text-primary)' }}>{agent.name}</span>
                 </div>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('settings.toolEnabled')}</span>
-                  <Toggle enabled={agent.enabled} onToggle={() => updateAgent(agent.name, 'enabled', !agent.enabled)} />
-                </label>
+                <Checkbox
+                  size="sm"
+                  label={t('settings.toolEnabled')}
+                  checked={!!agent.enabled}
+                  onChange={checked => updateAgent(agent.name, 'enabled', checked)}
+                />
               </div>
 
               <div className="space-y-3">
@@ -1014,211 +1005,262 @@ export default function SettingsPage() {
                   {t('settings.addCustomToolDialogHint')}
                 </p>
               </div>
-              <button
+              <GlassButton
+                size="md"
+                material="tinted"
+                className="bg-[var(--btn-primary-bg)] text-white"
+                icon={<Plus />}
+                iconPosition="start"
                 onClick={() => {
                   setCustomAgentError('')
                   setCustomAgentScanDirInput('')
                   setCustomAgentDraft(createEmptyCustomAgentDraft())
                   setShowAddCustomToolDialog(true)
                 }}
-                className="btn-primary px-3 py-1.5 rounded-lg text-sm flex items-center gap-1"
               >
-                <Plus size={14} /> {t('settings.addCustomTool')}
-              </button>
+                {t('settings.addCustomTool')}
+              </GlassButton>
             </div>
           </div>
 
-          <AnimatedDialog open={showAddCustomToolDialog} onClose={closeAddCustomToolDialog} width="w-[560px] max-w-[calc(100vw-2rem)]">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  {t('settings.addCustomToolDialogTitle')}
-                </h3>
-                <p className="mt-1 text-xs leading-5" style={{ color: 'var(--text-muted)' }}>
-                  {t('settings.addCustomToolDialogHint')}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-5 space-y-4">
-              <div>
-                <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.toolName')}</p>
-                <input
-                  value={customAgentDraft.name}
-                  onChange={e => {
-                    setCustomAgentError('')
-                    setCustomAgentDraft(prev => ({ ...prev, name: e.target.value }))
-                  }}
-                  placeholder={t('settings.toolName')}
-                  className="input-base"
-                />
-              </div>
-
-              <section
-                className="rounded-xl p-3"
-                style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
-              >
-                <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em]" style={{ color: 'var(--text-muted)' }}>
-                  {t('settings.skillPathsSection')}
-                </p>
+          <GlassDialog
+            open={showAddCustomToolDialog}
+            onOpenChange={(next, details) => {
+              if (next) return
+              // The pane is fully controlled by the parent: Save keeps it open until
+              // validation passes (success closes it, failure shows the error below).
+              if (details.reason === 'close-press') {
+                details.cancel()
+                return
+              }
+              closeAddCustomToolDialog()
+            }}
+          >
+            <GlassDialogContent className="w-[min(35rem,calc(100%-2rem))]">
+              <GlassDialogIcon>
+                <Plus style={{ color: 'var(--accent-primary)' }} />
+              </GlassDialogIcon>
+              <GlassDialogTitle>{t('settings.addCustomToolDialogTitle')}</GlassDialogTitle>
+              <GlassDialogDescription>{t('settings.addCustomToolDialogHint')}</GlassDialogDescription>
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
                 <div>
-                  <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.addCustomToolSkillPath')}</p>
-                  <div className="flex gap-2">
-                    <input
-                      value={customAgentDraft.pushDir}
-                      onChange={e => {
-                        setCustomAgentError('')
-                        setCustomAgentDraft(prev => ({ ...prev, pushDir: e.target.value }))
-                      }}
-                      placeholder="/path/to/push"
-                      className="input-base flex-1 font-mono"
-                    />
-                    <button
-                      onClick={() => pickDir(dir => setCustomAgentDraft(prev => ({ ...prev, pushDir: dir })), customAgentDraft.pushDir)}
-                      className="btn-secondary px-2.5 rounded-lg"
-                      title={t('settings.selectDir')}
-                    >
-                      <FolderOpen size={14} />
-                    </button>
-                  </div>
-                  <p className="mt-2 text-xs leading-5" style={{ color: 'var(--text-muted)' }}>
-                    {t('settings.customToolScanPathHint')}
+                  <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.toolName')}</p>
+                  <GlassInput
+                    size="lg"
+                    value={customAgentDraft.name}
+                    onValueChange={value => {
+                      setCustomAgentError('')
+                      setCustomAgentDraft(prev => ({ ...prev, name: value }))
+                    }}
+                    placeholder={t('settings.toolName')}
+                    clearLabel={t('common.clear')}
+                    className="w-full"
+                  />
+                </div>
+
+                <section
+                  className="rounded-xl p-3"
+                  style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
+                >
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em]" style={{ color: 'var(--text-muted)' }}>
+                    {t('settings.skillPathsSection')}
                   </p>
-                </div>
-
-                <div className="mt-3">
-                  <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.scanPaths')}</p>
-                  <div className="space-y-2">
-                    {customAgentDraft.scanDirs.map((dir, index) => (
-                      <div key={`custom-agent-scan-${index}`} className="flex gap-2">
-                        <input
-                          value={dir}
-                          onChange={e => updateCustomAgentScanDir(index, e.target.value)}
-                          placeholder="/path/to/scan"
-                          className="input-base flex-1 font-mono"
-                        />
-                        <button
-                          onClick={() => pickDir(path => updateCustomAgentScanDir(index, path), dir)}
-                          className="btn-secondary px-2.5 rounded-lg"
-                          title={t('settings.selectDir')}
-                        >
-                          <FolderOpen size={14} />
-                        </button>
-                        <button
-                          onClick={() => removeCustomAgentScanDir(index)}
-                          className="btn-secondary px-2.5 rounded-lg"
-                          title={t('settings.deleteScanPath')}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    ))}
+                  <div>
+                    <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.addCustomToolSkillPath')}</p>
+                    <div className="flex gap-2">
+                      <GlassInput
+                        size="md"
+                        value={customAgentDraft.pushDir}
+                        onValueChange={value => {
+                          setCustomAgentError('')
+                          setCustomAgentDraft(prev => ({ ...prev, pushDir: value }))
+                        }}
+                        placeholder="/path/to/push"
+                        clearLabel={t('common.clear')}
+                        className="min-w-0 flex-1 w-auto"
+                        inputClassName="font-mono"
+                      />
+                      <GlassButton
+                        size="md"
+                        material="tinted"
+                        className="w-10 !px-0 bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                        aria-label={t('settings.selectDir')}
+                        title={t('settings.selectDir')}
+                        icon={<FolderOpen />}
+                        onClick={() => pickDir(dir => setCustomAgentDraft(prev => ({ ...prev, pushDir: dir })), customAgentDraft.pushDir)}
+                      />
+                    </div>
+                    <p className="mt-2 text-xs leading-5" style={{ color: 'var(--text-muted)' }}>
+                      {t('settings.customToolScanPathHint')}
+                    </p>
                   </div>
-                  <div className="mt-2 flex gap-2">
-                    <input
-                      value={customAgentScanDirInput}
-                      onChange={e => {
+
+                  <div className="mt-3">
+                    <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.scanPaths')}</p>
+                    <div className="space-y-2">
+                      {customAgentDraft.scanDirs.map((dir, index) => (
+                        <div key={`custom-agent-scan-${index}`} className="flex gap-2">
+                          <GlassInput
+                            size="md"
+                            value={dir}
+                            onValueChange={value => updateCustomAgentScanDir(index, value)}
+                            placeholder="/path/to/scan"
+                            clearLabel={t('common.clear')}
+                            className="min-w-0 flex-1 w-auto"
+                            inputClassName="font-mono"
+                          />
+                          <GlassButton
+                            size="md"
+                            material="tinted"
+                            className="w-10 !px-0 bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                            aria-label={t('settings.selectDir')}
+                            title={t('settings.selectDir')}
+                            icon={<FolderOpen />}
+                            onClick={() => pickDir(path => updateCustomAgentScanDir(index, path), dir)}
+                          />
+                          <GlassButton
+                            size="md"
+                            material="tinted"
+                            className="w-10 !px-0 bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                            aria-label={t('settings.deleteScanPath')}
+                            title={t('settings.deleteScanPath')}
+                            icon={<Trash2 />}
+                            onClick={() => removeCustomAgentScanDir(index)}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-2 flex gap-2">
+                      <GlassInput
+                        size="md"
+                        value={customAgentScanDirInput}
+                        onValueChange={value => {
+                          setCustomAgentError('')
+                          setCustomAgentScanDirInput(value)
+                        }}
+                        placeholder="/path/to/scan"
+                        clearLabel={t('common.clear')}
+                        className="min-w-0 flex-1 w-auto"
+                        inputClassName="font-mono"
+                      />
+                      <GlassButton
+                        size="md"
+                        material="tinted"
+                        className="w-10 !px-0 bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                        aria-label={t('settings.selectDir')}
+                        title={t('settings.selectDir')}
+                        icon={<FolderOpen />}
+                        onClick={() => pickDir(setCustomAgentScanDirInput, customAgentScanDirInput)}
+                      />
+                      <GlassButton
+                        size="md"
+                        material="tinted"
+                        className="bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                        icon={<Plus />}
+                        iconPosition="start"
+                        onClick={addCustomAgentScanDir}
+                      >
+                        {t('settings.addPath')}
+                      </GlassButton>
+                    </div>
+                  </div>
+                </section>
+
+                <section
+                  className="rounded-xl p-3"
+                  style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
+                >
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em]" style={{ color: 'var(--text-muted)' }}>
+                    {t('settings.memoryPathsSection')}
+                  </p>
+
+                  <div className="mb-3">
+                    <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.agentMemoryPath')}</p>
+                    <GlassInput
+                      size="md"
+                      value={customAgentDraft.memoryPath}
+                      onValueChange={value => {
                         setCustomAgentError('')
-                        setCustomAgentScanDirInput(e.target.value)
+                        setCustomAgentDraft(prev => ({ ...prev, memoryPath: value }))
                       }}
-                      placeholder="/path/to/scan"
-                      className="input-base flex-1 font-mono"
+                      placeholder={t('settings.agentMemoryPathPlaceholder')}
+                      clearLabel={t('common.clear')}
+                      className="w-full"
+                      inputClassName="font-mono"
                     />
-                    <button
-                      onClick={() => pickDir(setCustomAgentScanDirInput, customAgentScanDirInput)}
-                      className="btn-secondary px-2.5 rounded-lg"
-                      title={t('settings.selectDir')}
-                    >
-                      <FolderOpen size={14} />
-                    </button>
-                    <button
-                      onClick={addCustomAgentScanDir}
-                      className="btn-secondary px-3 py-1.5 rounded-lg text-sm flex items-center gap-1"
-                    >
-                      <Plus size={14} /> {t('settings.addPath')}
-                    </button>
                   </div>
-                </div>
-              </section>
 
-              <section
-                className="rounded-xl p-3"
-                style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
-              >
-                <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em]" style={{ color: 'var(--text-muted)' }}>
-                  {t('settings.memoryPathsSection')}
-                </p>
+                  <div>
+                    <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.agentRulesDir')}</p>
+                    <div className="flex gap-2">
+                      <GlassInput
+                        size="md"
+                        value={customAgentDraft.rulesDir}
+                        onValueChange={value => {
+                          setCustomAgentError('')
+                          setCustomAgentDraft(prev => ({ ...prev, rulesDir: value }))
+                        }}
+                        placeholder={t('settings.agentRulesDirPlaceholder')}
+                        clearLabel={t('common.clear')}
+                        className="min-w-0 flex-1 w-auto"
+                        inputClassName="font-mono"
+                      />
+                      <GlassButton
+                        size="md"
+                        material="tinted"
+                        className="w-10 !px-0 bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                        aria-label={t('settings.selectDir')}
+                        title={t('settings.selectDir')}
+                        icon={<FolderOpen />}
+                        onClick={() => pickDir(dir => setCustomAgentDraft(prev => ({ ...prev, rulesDir: dir })), customAgentDraft.rulesDir)}
+                      />
+                    </div>
+                  </div>
 
-                <div className="mb-3">
-                  <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.agentMemoryPath')}</p>
-                  <input
-                    value={customAgentDraft.memoryPath}
-                    onChange={e => {
-                      setCustomAgentError('')
-                      setCustomAgentDraft(prev => ({ ...prev, memoryPath: e.target.value }))
-                    }}
-                    placeholder={t('settings.agentMemoryPathPlaceholder')}
-                    className="input-base font-mono"
-                  />
-                </div>
+                  <div className="mt-3">
+                    <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.agentAgentsDir')}</p>
+                    <div className="flex gap-2">
+                      <GlassInput
+                        size="md"
+                        value={customAgentDraft.agentsDir}
+                        onValueChange={value => {
+                          setCustomAgentError('')
+                          setCustomAgentDraft(prev => ({ ...prev, agentsDir: value }))
+                        }}
+                        placeholder={t('settings.agentAgentsDirPlaceholder')}
+                        clearLabel={t('common.clear')}
+                        className="min-w-0 flex-1 w-auto"
+                        inputClassName="font-mono"
+                      />
+                      <GlassButton
+                        size="md"
+                        material="tinted"
+                        className="w-10 !px-0 bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                        aria-label={t('settings.selectDir')}
+                        title={t('settings.selectDir')}
+                        icon={<FolderOpen />}
+                        onClick={() => pickDir(dir => setCustomAgentDraft(prev => ({ ...prev, agentsDir: dir })), customAgentDraft.agentsDir)}
+                      />
+                    </div>
+                  </div>
 
-                <div>
-                  <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.agentRulesDir')}</p>
-                  <div className="flex gap-2">
-                    <input
-                      value={customAgentDraft.rulesDir}
-                      onChange={e => {
+                  <div className="mt-3">
+                    <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.agentMcpConfigPath')}</p>
+                    <GlassInput
+                      size="md"
+                      value={customAgentDraft.mcpConfigPath}
+                      onValueChange={value => {
                         setCustomAgentError('')
-                        setCustomAgentDraft(prev => ({ ...prev, rulesDir: e.target.value }))
+                        setCustomAgentDraft(prev => ({ ...prev, mcpConfigPath: value }))
                       }}
-                      placeholder={t('settings.agentRulesDirPlaceholder')}
-                      className="input-base flex-1 font-mono"
+                      placeholder={t('settings.agentMcpConfigPathPlaceholder')}
+                      clearLabel={t('common.clear')}
+                      className="w-full"
+                      inputClassName="font-mono"
                     />
-                    <button
-                      onClick={() => pickDir(dir => setCustomAgentDraft(prev => ({ ...prev, rulesDir: dir })), customAgentDraft.rulesDir)}
-                      className="btn-secondary px-2.5 rounded-lg"
-                      title={t('settings.selectDir')}
-                    >
-                      <FolderOpen size={14} />
-                    </button>
                   </div>
-                </div>
-
-                <div className="mt-3">
-                  <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.agentAgentsDir')}</p>
-                  <div className="flex gap-2">
-                    <input
-                      value={customAgentDraft.agentsDir}
-                      onChange={e => {
-                        setCustomAgentError('')
-                        setCustomAgentDraft(prev => ({ ...prev, agentsDir: e.target.value }))
-                      }}
-                      placeholder={t('settings.agentAgentsDirPlaceholder')}
-                      className="input-base font-mono"
-                    />
-                    <button
-                      onClick={() => pickDir(dir => setCustomAgentDraft(prev => ({ ...prev, agentsDir: dir })), customAgentDraft.agentsDir)}
-                      className="btn-secondary px-2.5 rounded-lg"
-                      title={t('settings.selectDir')}
-                    >
-                      <FolderOpen size={14} />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="mt-3">
-                  <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.agentMcpConfigPath')}</p>
-                  <input
-                    value={customAgentDraft.mcpConfigPath}
-                    onChange={e => {
-                      setCustomAgentError('')
-                      setCustomAgentDraft(prev => ({ ...prev, mcpConfigPath: e.target.value }))
-                    }}
-                    placeholder={t('settings.agentMcpConfigPathPlaceholder')}
-                    className="input-base font-mono"
-                  />
-                </div>
-              </section>
+                </section>
+              </div>
 
               {customAgentError && (
                 <div
@@ -1229,22 +1271,12 @@ export default function SettingsPage() {
                 </div>
               )}
 
-              <div className="flex justify-end gap-3">
-                <button
-                  onClick={closeAddCustomToolDialog}
-                  className="btn-secondary px-4 py-2 rounded-lg text-sm"
-                >
-                  {t('common.cancel')}
-                </button>
-                <button
-                  onClick={saveCustomAgentDraft}
-                  className="btn-primary px-4 py-2 rounded-lg text-sm"
-                >
-                  {t('settings.addCustomToolSave')}
-                </button>
-              </div>
-            </div>
-          </AnimatedDialog>
+              <GlassDialogFooter>
+                <GlassDialogClose onClick={closeAddCustomToolDialog}>{t('common.cancel')}</GlassDialogClose>
+                <GlassDialogClose variant="solid" onClick={saveCustomAgentDraft}>{t('settings.addCustomToolSave')}</GlassDialogClose>
+              </GlassDialogFooter>
+            </GlassDialogContent>
+          </GlassDialog>
         </div>
       )}
 
@@ -1288,20 +1320,25 @@ export default function SettingsPage() {
                 <>
                   <div>
                     <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.bucket')}</p>
-                    <input
+                    <GlassInput
+                      size="md"
                       value={cfg.cloud?.bucketName ?? ''}
-                      onChange={e => updateActiveCloud({ bucketName: e.target.value })}
-                      className="input-base"
+                      onValueChange={value => updateActiveCloud({ bucketName: value })}
+                      clearLabel={t('common.clear')}
+                      className="w-full"
                     />
                   </div>
 
                   <div>
                     <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.remotePath')}</p>
-                    <input
+                    <GlassInput
+                      size="md"
                       value={cloudRemotePathInput}
-                      onChange={e => updateActiveCloud({ remotePath: buildStoredCloudRemotePath(e.target.value) })}
+                      onValueChange={value => updateActiveCloud({ remotePath: buildStoredCloudRemotePath(value) })}
                       placeholder="team-a/nightly"
-                      className="input-base font-mono"
+                      clearLabel={t('common.clear')}
+                      className="w-full"
+                      inputClassName="font-mono"
                     />
                     <p className="mt-2 text-xs leading-5" style={{ color: 'var(--text-muted)' }}>
                       {t('settings.remotePathHint')}
@@ -1335,34 +1372,37 @@ export default function SettingsPage() {
               {selectedProvider.fields.map((f: any) => (
                 <div key={f.key}>
                   <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{getCloudFieldLabel(cfg.cloud?.provider, f.key, f.label, t)}</p>
-                  <input
+                  <GlassInput
+                    size="md"
                     type={f.secret ? 'password' : 'text'}
                     placeholder={f.placeholder ?? ''}
                     value={cfg.cloud?.credentials?.[f.key] ?? ''}
-                    onChange={e => updateActiveCloud({
-                      credentials: { ...(cfg.cloud?.credentials ?? {}), [f.key]: e.target.value },
+                    onValueChange={value => updateActiveCloud({
+                      credentials: { ...(cfg.cloud?.credentials ?? {}), [f.key]: value },
                     })}
-                    className="input-base font-mono"
+                    clearLabel={t('common.clear')}
+                    className="w-full"
+                    inputClassName="font-mono"
                   />
                 </div>
               ))}
               <div>
                 <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.syncInterval')}</p>
-                <input
+                <GlassInput
+                  size="md"
                   type="number"
                   min={0}
-                  value={cfg.cloud?.syncIntervalMinutes ?? 0}
-                  onChange={e => updateActiveCloud({ syncIntervalMinutes: parseInt(e.target.value) || 0 })}
-                  className="input-base w-32"
+                  value={String(cfg.cloud?.syncIntervalMinutes ?? 0)}
+                  onValueChange={value => updateActiveCloud({ syncIntervalMinutes: parseInt(value) || 0 })}
+                  clearLabel={t('common.clear')}
+                  className="w-32"
                 />
               </div>
-              <label className="flex items-center gap-3 cursor-pointer">
-                <Toggle
-                  enabled={!!cfg.cloud?.enabled}
-                  onToggle={() => updateActiveCloud({ enabled: !cfg.cloud?.enabled })}
-                />
-                <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>{t('settings.enableAutoBackup')}</span>
-              </label>
+              <Checkbox
+                label={t('settings.enableAutoBackup')}
+                checked={!!cfg.cloud?.enabled}
+                onChange={checked => updateActiveCloud({ enabled: checked })}
+              />
             </>
           )}
         </div>
@@ -1375,27 +1415,16 @@ export default function SettingsPage() {
           {/* Language */}
           <div>
             <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.language')}</p>
-            <div className="flex gap-2">
-              {(['zh', 'en'] as const).map(l => (
-                <button
-                  key={l}
-                  onClick={() => setLang(l)}
-                  className="px-4 py-1.5 rounded-lg text-sm transition-all duration-200"
-                  style={lang === l ? {
-                    background: 'var(--accent-glow)',
-                    color: 'var(--accent-primary)',
-                    border: '1px solid var(--border-accent)',
-                    boxShadow: 'var(--glow-accent-sm)',
-                  } : {
-                    background: 'var(--bg-elevated)',
-                    color: 'var(--text-secondary)',
-                    border: '1px solid var(--border-base)',
-                  }}
-                >
-                  {l === 'zh' ? '中文' : 'English'}
-                </button>
-              ))}
-            </div>
+            <GlassTabs
+              aria-label={t('settings.language')}
+              value={lang}
+              onValueChange={value => setLang(value)}
+              highlightClassName="bg-[var(--bg-elevated)]"
+              options={[
+                { value: 'zh', label: '中文' },
+                { value: 'en', label: 'English' },
+              ]}
+            />
           </div>
 
           {/* Theme */}
@@ -1418,31 +1447,18 @@ export default function SettingsPage() {
 
           <div>
             <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.logLevel')}</p>
-            <div className="flex gap-2 mb-2">
-              {([
-                ['debug', 'Debug'],
-                ['info', 'Info'],
-                ['error', 'Error'],
-              ] as [string, string][]).map(([level, label]) => (
-                <button
-                  key={level}
-                  onClick={() => setCfg((p: any) => ({ ...p, logLevel: level }))}
-                  className="px-3 py-1.5 rounded-lg text-sm transition-all duration-200"
-                  style={(cfg.logLevel ?? 'error') === level ? {
-                    background: 'var(--accent-glow)',
-                    color: 'var(--accent-primary)',
-                    border: '1px solid var(--border-accent)',
-                    boxShadow: 'var(--glow-accent-sm)',
-                  } : {
-                    background: 'var(--bg-elevated)',
-                    color: 'var(--text-secondary)',
-                    border: '1px solid var(--border-base)',
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <GlassTabs
+              aria-label={t('settings.logLevel')}
+              className="mb-2"
+              value={cfg.logLevel ?? 'error'}
+              onValueChange={value => setCfg((p: any) => ({ ...p, logLevel: value }))}
+              highlightClassName="bg-[var(--bg-elevated)]"
+              options={[
+                { value: 'debug', label: 'Debug' },
+                { value: 'info', label: 'Info' },
+                { value: 'error', label: 'Error' },
+              ]}
+            />
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('settings.logLevelHint')}</p>
           </div>
           <div>
@@ -1450,24 +1466,19 @@ export default function SettingsPage() {
             {isWeb ? (
               <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{t('settings.launchAtLoginWebHint')}</p>
             ) : (
-              <label className="flex items-center gap-3 cursor-pointer">
-                <Toggle
-                  enabled={!!cfg.launchAtLogin}
-                  onToggle={() => setCfg((p: any) => ({ ...p, launchAtLogin: !p.launchAtLogin }))}
-                />
-                <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>{t('settings.launchAtLoginHint')}</span>
-              </label>
+              <Checkbox
+                label={t('settings.launchAtLoginHint')}
+                checked={!!cfg.launchAtLogin}
+                onChange={checked => setCfg((p: any) => ({ ...p, launchAtLogin: checked }))}
+              />
             )}
           </div>
           <div>
             <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.logDir')}</p>
             <div className="flex items-center gap-2">
-              <button
-                onClick={async () => { await shell.OpenLogDir() }}
-                className="btn-secondary px-3 py-1.5 rounded-lg text-sm"
-              >
+              <GlassButton size="md" onClick={() => shell.OpenLogDir()}>
                 {t('settings.openLogDir')}
-              </button>
+              </GlassButton>
               <span className="text-xs font-mono break-all" style={{ color: 'var(--text-muted)' }}>{logDir}</span>
             </div>
             <p className="mt-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>{t('settings.logDirHint')}</p>
@@ -1476,12 +1487,9 @@ export default function SettingsPage() {
             <div>
               <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.appDataDir')}</p>
               <div className="flex items-center gap-2">
-                <button
-                  onClick={async () => { await shell.OpenAppDataDir() }}
-                  className="btn-secondary px-3 py-1.5 rounded-lg text-sm"
-                >
+                <GlassButton size="md" onClick={() => shell.OpenAppDataDir()}>
                   {t('settings.openAppDataDir')}
-                </button>
+                </GlassButton>
                 <span className="text-xs font-mono break-all" style={{ color: 'var(--text-muted)' }}>{appDataDirRow.value}</span>
               </div>
               <p className="mt-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>{t('settings.appDataDirHint')}</p>
@@ -1491,34 +1499,40 @@ export default function SettingsPage() {
             <div>
               <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.repoCacheDir')}</p>
               <div className="flex gap-2">
-                <input
+                <GlassInput
+                  size="md"
                   value={repoCacheDirRow.value}
-                  onChange={e => setCfg((p: any) => ({ ...p, repoCacheDir: e.target.value }))}
-                  className="input-base flex-1 font-mono"
+                  onValueChange={value => setCfg((p: any) => ({ ...p, repoCacheDir: value }))}
+                  clearLabel={t('common.clear')}
+                  className="min-w-0 flex-1 w-auto"
+                  inputClassName="font-mono"
                 />
-                <button
-                  onClick={() => pickDir(d => setCfg((p: any) => ({ ...p, repoCacheDir: d })), repoCacheDirRow.value)}
-                  className="btn-secondary px-2.5 rounded-lg"
+                <GlassButton
+                  size="md"
+                  className="w-10 !px-0"
+                  aria-label={t('settings.selectDir')}
                   title={t('settings.selectDir')}
-                >
-                  <FolderOpen size={16} />
-                </button>
+                  icon={<FolderOpen />}
+                  onClick={() => pickDir(d => setCfg((p: any) => ({ ...p, repoCacheDir: d })), repoCacheDirRow.value)}
+                />
               </div>
               <p className="mt-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>{t('settings.repoCacheDirHint')}</p>
             </div>
           )}
           <div>
             <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.repoScanMaxDepth')}</p>
-            <input
+            <GlassInput
+              size="md"
               type="number"
               min={minRepoScanMaxDepth}
               max={maxRepoScanMaxDepth}
-              value={cfg.repoScanMaxDepth ?? defaultRepoScanMaxDepth}
-              onChange={e => setCfg((p: any) => ({
+              value={String(cfg.repoScanMaxDepth ?? defaultRepoScanMaxDepth)}
+              onValueChange={value => setCfg((p: any) => ({
                 ...p,
-                repoScanMaxDepth: clampRepoScanMaxDepth(parseInt(e.target.value, 10)),
+                repoScanMaxDepth: clampRepoScanMaxDepth(parseInt(value, 10)),
               }))}
-              className="input-base w-32"
+              clearLabel={t('common.clear')}
+              className="w-32"
             />
             <p className="mt-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>{t('settings.repoScanMaxDepthHint')}</p>
           </div>
@@ -1587,11 +1601,14 @@ export default function SettingsPage() {
           {proxyMode === 'manual' && (
             <div>
               <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.proxyUrl')}</p>
-              <input
+              <GlassInput
+                size="md"
                 value={cfg.proxy?.url ?? ''}
-                onChange={e => setProxyURL(e.target.value)}
+                onValueChange={value => setProxyURL(value)}
                 placeholder="http://127.0.0.1:7890"
-                className="input-base font-mono"
+                clearLabel={t('common.clear')}
+                className="w-full"
+                inputClassName="font-mono"
               />
               <p className="mt-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
                 {t('settings.proxyUrlHint')}
@@ -1609,48 +1626,45 @@ export default function SettingsPage() {
             </div>
             <div>
               <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.proxyTestUrl')}</p>
-              <input
+              <GlassInput
+                size="md"
                 value={proxyTestURL}
-                onChange={e => setProxyTestURL(e.target.value)}
+                onValueChange={value => setProxyTestURL(value)}
                 placeholder={DEFAULT_PROXY_TEST_URL}
-                className="input-base font-mono"
+                clearLabel={t('common.clear')}
+                className="w-full"
+                inputClassName="font-mono"
               />
               <p className="mt-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
                 {t('settings.proxyTestUrlHint')}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <button
+              <GlassButton
+                size="md"
+                material="tinted"
+                className="bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                icon={<RefreshCw className={testingProxy ? 'animate-spin' : ''} />}
+                iconPosition="start"
                 onClick={testProxyConnection}
                 disabled={testingProxy || !cfg}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg transition-colors disabled:opacity-50"
-                style={{ background: 'var(--bg-overlay)', color: 'var(--text-primary)', border: '1px solid var(--border-base)' }}
               >
-                <RefreshCw size={12} className={testingProxy ? 'animate-spin' : ''} />
                 {testingProxy ? t('settings.proxyTesting') : t('settings.proxyTestAction')}
-              </button>
-              {proxyTestResult && (
-                <span
-                  className="text-xs"
-                  style={proxyTestResult.tone === 'success'
-                    ? { color: 'var(--success)' }
-                    : { color: 'var(--danger)' }}
-                >
-                  {proxyTestResult.text}
-                </span>
-              )}
+              </GlassButton>
             </div>
           </div>
         </div>
       )}
 
-      <button
+      <GlassButton
+        size="md"
+        material="tinted"
+        className="mt-8 bg-[var(--btn-primary-bg)] text-white"
         onClick={save}
         disabled={saving}
-        className="btn-primary mt-8 px-6 py-2.5 rounded-lg text-sm"
       >
         {saving ? t('common.saving') : t('settings.saveSettings')}
-      </button>
+      </GlassButton>
     </div>
   )
 }
