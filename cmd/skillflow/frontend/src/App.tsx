@@ -254,9 +254,9 @@ function AppContent() {
             className="absolute top-0 left-0 right-0 h-px"
             style={{ background: 'linear-gradient(90deg, transparent, var(--shell-divider), transparent)', opacity: 0.9 }}
           />
-          <div className="flex items-center justify-between mb-6 px-2">
+          <div className="mb-6 flex items-center justify-between gap-2">
             <h1
-              className="inline-flex items-center gap-2 text-[17px] font-semibold tracking-[0.08em]"
+              className="inline-flex min-w-0 items-center gap-2 text-[16px] font-semibold tracking-[0.02em]"
               style={{ color: 'var(--brand-color)', textShadow: 'var(--brand-shadow)' }}
             >
               <img
