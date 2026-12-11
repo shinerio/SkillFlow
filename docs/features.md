@@ -59,7 +59,7 @@ A fixed left sidebar (w-56) provides navigation throughout the app.
 - Bottom-left **Feedback** button: opens the GitHub "new issue" page in the default browser.
 - Window close button behavior: clicking the top-left close button closes the current UI process instead of only hiding it. The background `daemon` remains in the tray/menu bar, so `Show SkillFlow` or launching the app again opens a fresh window.
 - Primary-page refresh behavior: route transitions remount the page subtree keyed by `location.pathname`, so re-entering pages such as **My Skills**, **My Agents**, **My Prompts**, and **Starred Repos** fetches fresh backend state again without requiring a manual in-page refresh.
-- Startup smoothing behavior: after the shell is ready, background startup jobs are staggered instead of launching together, so the first interactive second is less likely to compete with skill update checks, starred refresh, app update checks, and git startup pull at the same time.
+- Startup smoothing behavior: after the shell is ready, background startup jobs are staggered instead of launching together, so the first interactive second is less likely to compete with starred refresh (including automatic skill updates), app update checks, and git startup pull at the same time.
 - Process residency behavior: when the main window is active, SkillFlow runs a background `daemon` plus a visible `ui` process. When the window is hidden to the tray/menu bar, only the `daemon` remains resident; the `ui` process exits and releases its page memory.
 - Window reactivation behavior: when the window is hidden to the tray/menu bar, the UI process exits and releases its in-memory page state. Showing SkillFlow again starts a fresh UI process, so the window reopens from a cold start instead of restoring the previous routed page tree and in-progress interactions.
 - Initial window sizing: on launch, SkillFlow first restores the most recently saved window size from local-only `config_local.json`; if none is saved yet, it sizes itself against the current display with a larger desktop-friendly default, clamps to the available screen, and centers the window.
@@ -78,37 +78,43 @@ Central library for managing your skill collection.
 |---------|--------|
 | **Search input** | Wide search field for real-time case-insensitive filter by skill name; the toolbar wraps on narrower window widths so controls stay visible |
 | **Sort toggle** | Two-button toggle for alphabetical order by skill name: **A-Z** or **Z-A** |
-| **Update** (RefreshCw) | Calls backend `CheckUpdates()`; groups installed Git-backed skills by normalized repo source + subpath, compares installed `SourceSHA` against the same subpath inside the local repo cache, refreshes `LatestSHA` (synced) and `LastCheckedAt` (local-only), marks updatable cards with a red dot and Update action, and clears stale markers when an installed instance is already current. This checks only — it does not overwrite local files by itself |
-| **Manual Push** (ArrowUpFromLine) | Enters inline manual-push mode inside **My Skills** without leaving the page |
 | **Batch Delete** (CheckSquare) | Toggles multi-select mode |
 | **Import** (FolderOpen) | Opens native folder-picker → `ImportLocal(dir)` |
-| **Auto Update** (ToggleLeft / ToggleRight) | Uses a clear on/off state button in the old remote-install slot: when auto update is off, the control shows a muted "Turn Auto Update On" action; when it is on, it switches to a highlighted "Turn Auto Update Off" action. Successful toggles show a confirmation notice, and enabled state keeps the same local-only automatic update behavior after startup or manual starred-repo refresh |
 
-### Auto Push Targets
+The toolbar no longer offers **Update** or **Manual Push** buttons, an **Auto Update** toggle, or the "Auto Sync / Manual Push Targets" agent-chip strip: update detection and application are fully automatic (see [Skill Update Flow](#skill-update-flow)), and installs/uninstalls are managed per skill in the **Manage install** dialog. Imports (local folder import, pull from agents, starred-repo import, cloud restore) only add skills to the library; nothing is copied to agents automatically anymore.
 
-- A compact single-row strip under the toolbar shows the **Auto Push Targets** title and agent chips together, using the same icon-chip selection style as the inline manual-push mode.
-- The selection is persisted locally on the current device and reused for future imports into **My Skills**.
-- The toolbar **Auto Update** toggle is also persisted locally on the current device, alongside the auto-push target selection.
-- The button now exposes the next action instead of a static label, and also uses left/right toggle icons plus contrastful styling so the current state is visible before you click it.
-- Turning an agent on here immediately backfills the current library to that agent, so existing My Skills entries are pushed right away instead of waiting for the next import.
-- Any newly added skill in **My Skills** is automatically copied to the selected agents after the library import succeeds. This applies to local folder import, Pull from Agents, and Starred Repo import.
-- If a cloud restore brings skills onto the current device, SkillFlow auto-pushes any newly restored or newly updated library skills to the selected agents on this device.
-- Import auto-push remains non-destructive: if a selected agent already contains a same-name skill in its `PushDir`, SkillFlow skips that target instead of overwriting it.
-- Turning an agent off in this strip does not delete anything that was already pushed earlier; removing agent copies still requires manual deletion from **My Agents** or the agent directory.
+### Skill Detail Dialog (click a card)
 
-### Manual Push Mode
+Clicking a skill card opens a detail dialog, mirroring **My Subagents**:
 
-- Clicking **Manual Push** turns the dashboard into an inline batch-push surface instead of navigating to a separate page.
-- The current category filter, search query, and sort order define the candidate skill list for this push.
-- In manual-push mode:
-  - skill cards become selectable
-  - the strip below the toolbar switches from **Auto Push Targets** to **Manual Push Targets**
-  - users can select one or more enabled agents
-  - users can **Select All / Deselect All** for the currently visible filtered skills
-  - the toolbar shows **Start Push (n)** and **Cancel**
-- Manual push is enabled only when at least one target agent and one visible skill are selected.
-- Before pushing, SkillFlow still performs the same missing-directory confirmation used by the old dedicated push page.
-- Push conflicts still use the existing overwrite/skip dialog behavior, but the flow now completes inside **My Skills**.
+- The title is the skill name; the subtitle shows **category · source** (GitHub / manual).
+- GitHub-backed skills show the **Repository** URL and **Subpath**; manually imported skills show the "manual" source.
+- Shows **Imported at** — when the skill entered the library, distinct from when it was installed to an agent.
+- If the most recent automatic update failed, a red **Last auto-update failed** block shows the failure time and reason; it clears automatically after a successful update.
+- The body previews the full `SKILL.md` content, with **Open directory** and **Copy content** tool buttons in its top-right corner.
+- The footer offers **Close** and **Manage install**; clicking **Manage install** switches straight to the install dialog.
+
+### Manage Install Dialog
+
+Opened from the detail dialog footer or the card's hover gear button, mirroring the **My Subagents** install management:
+
+- Lists every **enabled agent with a configured push directory** (built-in + custom): each row shows the agent icon, a checkbox, the directory path, and a **read-only install-mode badge** (Symlink / Copy).
+- Checkboxes are pre-filled from the **install records** (the reconciled managed-install state).
+- When the target directory already contains **unmanaged same-name content** (including links pointing outside the library), the row shows an amber warning: "Existing content in this directory will be replaced".
+- **Same-name conflict**: when a same-named skill from another category is already installed to that agent, the row is disabled with an inline explanation naming the conflicting skill and category; the backend rejects such installs as well.
+- A hint at the top states the current **global install mode** (from **Settings → General → Skill Install Mode**): it applies to new installs only; uncheck and re-check an agent to reinstall with the current mode. There is no per-row mode switch, and mixed states produced by Windows fallback are shown truthfully per row.
+- Saving opens a **single confirmation** listing how many agents will be installed to / uninstalled from, plus warnings as applicable:
+  - uninstalling a copy removes the entire directory, including any files you added;
+  - uninstalling a symlink removes only the link; library files are untouched;
+  - the replacement warning is repeated when unmanaged content will be overwritten.
+- On confirm, the delta is applied: unchecked agents are uninstalled first, then newly checked agents are installed. Missing push directories are created automatically; there is no missing-directory confirmation anymore.
+- The install mode follows the global setting; on Windows, when links cannot be created, or for agents that do not follow links, the install falls back to copy with a notice naming the downgraded agents (compatibility matrix: `docs/agents/skill_install_link_compatibility.md`). Rejected same-name conflicts are listed inline in the dialog.
+- In Linux Web mode, installs/uninstalls and link creation happen on the server host; the dialog is identical to desktop.
+
+### Deleting a Library Skill
+
+- Deleting skills (hover delete button, context menu, or batch delete) first opens a **confirmation dialog** listing the number of skills to delete, the symlink installs that will be removed, and the copy installs that will be kept, and stating that library file deletion cannot be undone.
+- On confirmation, the skills' **managed symlinks and install records** are cleaned up first so no dangling links remain; **copy installs are kept** in the agent directories (they become unmanaged content and are no longer auto-updated).
 
 ### Select Mode (activated by "Batch Delete")
 
@@ -128,60 +134,53 @@ Central library for managing your skill collection.
   - **Rename** — shows inline text input; confirm with Enter, cancel with Escape; calls `RenameCategory()`. (Not available for `Default`.)
   - **Delete** — deletes the category immediately when it is empty; if it still contains skills, shows a blocking dialog telling the user to clear the category first. (`Default` remains undeletable.)
 - **New Category** (Plus icon at bottom) — shows inline text input; confirm with Enter or blur, cancel with Escape; calls `CreateCategory()`.
+- Moving a skill to another category or renaming a category immediately rebuilds the affected managed symlinks, so agent-side installs stay valid.
 
 ### Skill Grid
 
 - Grid layout: 3 columns, 4 on wide screens.
 - List performance behavior: page entry now prefers a local derived snapshot for installed skills when dependencies still match, and route transitions use a lighter fade-only animation to reduce navigation jank.
 - Dense-list animation fallback: when the visible Dashboard list exceeds 18 cards, staggered per-card entry motion is disabled automatically and cards render immediately instead of animating one-by-one.
-- Card status-strip overflow: status badges and pushed-agent icons now use deterministic truncation with compact `+N` overflow instead of per-card runtime measurement.
+- Card bottom status row: source badge (GitHub / manual) + **installed-agent icon row** (up to 4 icons, overflow collapsed into `+N`) + a green status dot (installed) or "Not installed" text; the data source is the **install records** (`installedAgents`), not directory presence.
+- **Click a card** — opens the skill detail dialog; **hover actions** — Manage install (gear) and Delete.
 - **Empty state** — "No Skills found" message with usage hint.
-- **Right-click skill menu** — includes move-to-category actions for every category other than the current one, plus delete and update where applicable.
+- **Right-click skill menu** — includes move-to-category actions for every category other than the current one, plus delete; there is no update item anymore.
 - **Drag-and-drop** — drag a skill card to a category in the sidebar to move it; when drag starts, a smaller floating card follows the cursor; once a sidebar category is targeted, the original card collapses into a thin line until drag ends. Dragging a folder from the OS file manager onto the window imports it directly.
 - **Window-level drag overlay** — semi-transparent indigo overlay with "Release to import Skill" message activates when a file is dragged over the window.
 - **Hover tooltip** — appears after 300 ms hovering over a card (see [Skill Tooltip](#9-skill-tooltip)).
 
 ### Skill Update Flow
 
-- Toolbar **Update** compares installed Git-backed skills against their locally cached repo clones and only marks cards as updatable.
-- Card-level **Update** is the action that copies the latest files from the local repo cache, overwrites the installed copy in **My Skills**, refreshes any same-skill copies that already exist in agent `PushDir`s, and force-updates all agents currently selected in **Auto Push Targets** (creating missing copies and overwriting existing copies there).
-- When **Auto Update** is enabled on the Dashboard, the same installed-skill update flow runs automatically after startup starred-repo refresh and after manual single-repo or refresh-all actions in **Starred Repos**.
-- Automatic updates still only create or overwrite agent copies for the agents selected in **Auto Push Targets**. Other agents keep their existing copies and surface **Updatable** when those copies fall behind the installed library version.
-- While a card update is running, that card keeps the Update action visible, disables repeat clicks, and spins the Refresh icon until the request finishes.
-- The Dashboard also shows a temporary top-of-page status banner for skill update progress, success, or failure so users can tell whether the click really triggered work.
-- Cache-based checks are grouped by the same logical git key used elsewhere in the app: normalized repo source + repo subpath.
-- When multiple installed instances point at the same logical git skill, one cached SHA lookup updates their check state together, but each installed instance still decides its own `updatable` state by comparing its own `SourceSHA`.
-- If the corresponding local repo cache is missing or stale, SkillFlow does not fall back to a direct GitHub API lookup here; users need the normal repo-cache sync path to refresh that clone first.
+Updates are fully automatic: there is no update button, no auto-update toggle, and no "updatable" intermediate state.
+
+- **Scope**: every GitHub-backed skill in the library (whether or not it is installed to any agent); manually imported skills do not participate.
+- **Triggers**: the startup starred-repo refresh, single-repo / refresh-all actions in **Starred Repos**, and a fixed **24-hour** polling timer (it does not run while the app is closed).
+- When an update is detected it is **force-applied immediately**:
+  1. Content-fingerprint comparison: if the library copy contains user edits, the old content is first backed up to `skill_update_backups/` under the app data directory (the 3 most recent backups per skill are kept), then overwritten.
+  2. The library copy is overwritten atomically (its path does not change).
+  3. `SourceSHA` advances to the latest SHA.
+  4. **Symlink installs** pick up the new content automatically (link health is verified and repaired when needed); **copy installs** are force-refreshed from the install records.
+  5. A `skills.updated` event is emitted; auto-backup is triggered when cloud backup is enabled.
+- **Status strip**: the Dashboard aggregates debounced update results into one green strip — "Auto-updated N skill(s)" (or "Auto-updated N skill(s); local edits backed up first for M" when backups happened) — which can be dismissed manually.
+- **Failure visibility**: failed skills show a red strip — "Auto-update failed for \"name\": reason" — deduplicated per skill + reason and dismissible; the failure reason and time are also persisted into skill metadata and shown in the detail dialog's **Last auto-update failed** block, clearing after a successful update. No failure badge lingers on cards.
+- **Concurrency protection**: automatic updates and install/uninstall/delete/refresh operations on the same skill are serialized behind a per-skill lock, so they never interleave.
+- Cache-based checks are grouped by the unified logical git key (normalized repo source + subpath); when the local repo cache is missing, SkillFlow does not fall back to a direct GitHub API lookup — the normal repo-cache sync path must refresh that clone first.
 
 ```text
-[Dashboard toolbar Update]
-          |
-          v
-     CheckUpdates()
-          |
-          v
-Compare installed SourceSHA with cached repo subpath SHA
-          |
-          +--> no newer SHA  -> keep card unchanged
-          |
-          +--> newer SHA     -> store LatestSHA -> show red dot / Update action
-
-[Dashboard card Update]
-          |
-          v
-   UpdateSkill(skillID)
-          |
-          v
-Copy latest repo subpath from local cache clone
-          |
-          v
-Overwrite installed folder in My Skills
-          |
-          v
-Refresh existing agent PushDir copies for that skill
-          |
-          v
-SourceSHA = LatestSHA -> clear update marker
+Triggers: startup starred refresh / Starred Repos refresh (one · all) / 24h poll
+         |
+         v
+(on poll) refresh cached repo clones -> compare cached subpath SHA with library SourceSHA per logical key
+         |
+         +--> no update -> nothing to do
+         |
+         +--> update found -> force-apply immediately (no toggle, no confirmation):
+                1. local edits? -> back up to skill_update_backups/ first (keep 3 per skill)
+                2. atomically overwrite the library copy (path unchanged)
+                3. SourceSHA = latest SHA
+                4. symlink installs propagate / copy installs refreshed from records
+                5. emit skills.updated -> debounced aggregation + green status strip
+                6. trigger auto-backup (when cloud backup is enabled)
 ```
 
 ---
@@ -192,7 +191,7 @@ The standalone **Push to Agents** page is no longer a primary navigation destina
 
 - `/sync/push` is preserved as a compatibility route.
 - Opening it now redirects to **My Skills** (`/`).
-- Manual push behavior now lives in the dashboard's inline **Manual Push** mode.
+- The old manual-push flow has been removed; skill installs are now managed per skill through the **Manage install** dialog in **My Skills**.
 
 ---
 
@@ -208,7 +207,7 @@ The standalone **Pull from Agents** page is no longer a primary navigation desti
 
 ## 5. Starred Repos
 
-Browse and import skills directly from watched Git repositories without installing them into your library first.
+Browse skills in watched Git repositories and import them into **My Skills** on demand.
 
 - Repo scanning is recursive across the full clone, so nested skill folders such as `plugins/<plugin>/skills/<name>` are included; `skill.md` matching is case-insensitive.
 - Repos whose root directory itself contains `SKILL.md` / `skill.md` are also treated as a single skill candidate.
@@ -236,9 +235,10 @@ Browse and import skills directly from watched Git repositories without installi
 | Button | Action |
 |--------|--------|
 | **Select All / Deselect All** | Toggles all visible skills |
-| **Push to Agents (n)** | Opens the push-to-agents dialog (legacy flow, still available from Starred Repos) |
 | **Import to My Skills (n)** | Opens the Import dialog |
 | **Cancel** | Exits select mode |
+
+Select mode keeps only **Import to My Skills**; the legacy direct "Push to Agents" entry and its push / conflict / missing-directory dialogs have been removed. To install into agents, import first and then use **Manage install** in **My Skills**.
 
 ### Repo Card (Folder View)
 
@@ -263,35 +263,37 @@ Browse and import skills directly from watched Git repositories without installi
 - Breadcrumb back button (ChevronLeft) to return to the repo grid.
 - Skills grid with same select/import behavior as flat view.
 - While repo skills are still loading, both the toolbar count label and the content pane show **Loading...** instead of a transient `0 skills` / `No Skills found` empty state.
-- Repo skill cards show only imported and pushed-agent state on this page.
+- Repo skill cards show only two states on this page: **Imported** and **Installed to N agent(s)**.
 - Imported badges are resolved from normalized repo source + subpath, so same-name skills from different repos are not conflated.
-- Pushed state is rendered as agent-brand icons with hover-to-reveal full agent lists.
+- The "Installed to N agent(s)" badge comes from the **install records** (managed installs); presence-based "pushed" state is no longer shown.
 
 ### Repo Sync vs Installed Skill Update
 
-- Repo-card **Update** and toolbar **Update All** refresh the locally cached clone for the starred repo.
-- This makes the latest repo contents visible in **Starred Repos** so the user can browse or import newer skill files.
-- If cloud restore syncs a newly starred repo onto this device, SkillFlow immediately clones that repo locally so search, import, and direct push-to-agents are ready without waiting for a manual update.
-- It does **not** overwrite the already installed copy in **My Skills**.
-- If a skill has already been imported into the library, updating that installed copy still happens from **My Skills (Dashboard)** via the card-level **Update** action.
+- Repo-card **Update** and toolbar **Update All** refresh the locally cached clone for the starred repo, making the latest repo contents visible in **Starred Repos** for browsing and importing newer skill files.
+- After a successful refresh, SkillFlow **automatically force-updates** the corresponding imported GitHub-backed library skills and all their managed installs (see [Skill Update Flow](#skill-update-flow)); no manual update button is needed anywhere.
+- If cloud restore syncs a newly starred repo onto this device, SkillFlow immediately clones that repo locally so search and import are ready without waiting for a manual update.
 
 ```text
                     Cross-page update flow
 
-[Starred Repo card Update]                  [My Skills card Update]
-            |                                          |
-            v                                          v
-   UpdateStarredRepo(url)                       UpdateSkill(skillID)
-            |                                          |
-            v                                          v
-Refresh cached repo clone                      Overwrite installed library copy
-            |                                          |
-            v                                          v
-Refresh Starred Repos list                     Clear update marker in My Skills
+[Repo card Update / toolbar Update All]
             |
-            +--> enables newer import candidates
-            x--> does NOT change installed My Skills files
+            v
+UpdateStarredRepo(url) / UpdateAllStarredRepos()
+            |
+            v
+Refresh cached repo clone -> refresh Starred Repos skill list
+            |
+            v
+Auto force-update imported library skills (no button, no toggle)
+            |
+            +--> overwrite library copy (local edits backed up first)
+            +--> symlink installs propagate / copy installs refreshed from records
 ```
+
+### Migrating Legacy Direct-Push Copies
+
+Older versions supported **pushing directly to agents** from Starred Repos without going through the library. That entry has been removed; historical copies that were never imported into the library are **unmanaged content**: they are not auto-updated and are never force-overwritten. Migration path: use **Manual Pull** in **My Agents** to import the copy into the library, then reinstall it to the target agents via **Manage install** in **My Skills**.
 
 ### Add Repo Dialog
 
@@ -323,27 +325,6 @@ Refresh Starred Repos list                     Clear update marker in My Skills
 - **"Import n"** — `ImportStarSkills(paths, repoURL, category)`.
 - **"Cancel"**.
 
-### Push to Agents Dialog
-
-- Description: "Copies skills directly to the agent directory; no need to import first."
-- Lists all enabled agents as checkboxes with their push directory paths shown.
-- **Empty state** message if no agents are configured.
-- **"Push to n agents"** button.
-- If conflicts exist, a follow-up dialog lists the exact `skill → agent` pairs that were skipped; **Overwrite All** only overwrites those listed pairs.
-- **"Cancel"**.
-
-### Missing Directory Confirmation
-
-Same behavior as the current manual-push flow in **My Skills**: confirms before creating absent push directories.
-
-### Push Conflict Dialog
-
-When skills already exist in the target agent directory:
-
-- Lists all conflicting skill names.
-- **"Overwrite All"** (amber) — `PushStarSkillsToAgentsForce()`.
-- **"Skip Conflicts"** — `PushStarSkillsToTools()` (already resolved; conflicts discarded).
-
 ---
 
 ## 6. Cloud Backup
@@ -373,17 +354,17 @@ Mirror your skill library to cloud storage. Two backend types are supported: **O
 - Deleted entries show a deletion label instead of a file size.
 - Refresh reloads the latest in-memory backup result for the current app session.
 - Scrollable, max-height container.
-- **Unified backup scope (all providers)** — backup always uses `AppDataDir` as the Git/cloud working root. Synced content lives there under `skills/`, `meta/`, and `prompts/`, while local-only `cache/`, `runtime/`, `logs/`, `meta_local/`, `.git/`, `config_local.json`, and `star_repos_local.json` are excluded. The starred-repo clone cache at `repoCacheDir` is local-only and never part of backup scope.
+- **Unified backup scope (all providers)** — backup always uses `AppDataDir` as the Git/cloud working root. Synced content lives there under `skills/`, `meta/`, and `prompts/`, while the local-only directories `cache/`, `runtime/`, `logs/`, `meta_local/`, `skill_update_backups/`, and `.git/`, plus every `*local.json` file such as `config_local.json`, `star_repos_local.json`, and `agent_installs_local.json`, are excluded. The starred-repo clone cache at `repoCacheDir` is local-only and never part of backup scope.
 - **Custom object-storage prefix** — object storage providers let the user choose a parent `remotePath`; SkillFlow always writes under `<bucket>/<remotePath>/skillflow/` (or `<bucket>/skillflow/` when the parent path is empty).
 - **Provider-specific cloud profiles** — each cloud provider keeps its own bucket/path/credential set; switching providers in Settings restores that provider's saved values instead of overwriting another provider's form state.
 - **Portable synced paths** — local paths persisted inside synced metadata (such as `meta/*.json`) are stored as forward-slash relative paths under `AppDataDir`, so restores continue to work across macOS and Windows.
 - **Local-only volatile skill metadata** — high-churn per-skill check timestamps (`LastCheckedAt`) are stored in local-only `meta_local/*.local.json` overlays, so they do not create cross-device git/cloud merge churn.
 - **Local-only starred-repo sync runtime state** — per-repo `lastSync` and `syncError` are stored in local-only `star_repos_local.json`, so background sync attempts on one device do not churn synced repo metadata on other devices.
 - **Local-only path config** — `config_local.json` stores machine-specific filesystem paths such as `repoCacheDir`, agent `ScanDirs` / `PushDir` / `MemoryPath` / `RulesDir`, and proxy settings; it is excluded from backup and git sync.
-- **Other local-only device state** — per-device choices and runtime shell state such as auto-push targets, launch-at-login registration, and the last saved window size remain in `config_local.json`, so restoring on one machine does not overwrite another machine's local behavior.
+- **Other local-only device state** — per-device choices and runtime shell state such as launch-at-login registration and the last saved window size remain in `config_local.json`; skill install records (`agent_installs_local.json`, tracking which agents a skill is installed to and with which mode) are likewise device-local. Restoring on one machine therefore does not overwrite another machine's local behavior; skills restored onto a new device show as not installed and need to be reinstalled via **Manage install**.
 - **Local-only cloud secrets** — sensitive cloud credentials (for example access key IDs, secret keys, and access tokens) are stored only in per-provider entries inside `config_local.json`; synced `config.json` keeps only non-sensitive cloud settings such as provider, bucket name, remote path, endpoint, repo URL, or branch.
 - **Git backup compatibility** — when Git backup uses a parent directory as the working tree, SkillFlow automatically moves any legacy nested `skills/.git` metadata aside so actual skill files remain trackable.
-- **Post-restore device compensation** — after a successful cloud restore, newly restored library skills are auto-pushed to this device's selected auto-push agents, and newly restored starred repos are cloned locally right away.
+- **Post-restore device compensation** — after a successful cloud restore, newly restored starred repos are cloned locally right away; newly restored library skills are **not** auto-installed to agents (install records are device-local). They show as not installed in **My Skills** and can be reinstalled via **Manage install**.
 
 ### Provider Coverage
 
@@ -397,9 +378,8 @@ Triggered automatically after any of these mutations (when cloud is enabled):
 - Delete skill / bulk delete
 - Create / update / delete prompt
 - Manual import
-- Install from GitHub
 - Pull from agent
-- Update skill
+- Automatic skill update (successful force-overwrite)
 - Import from starred repo
 
 Progress events surface in the UI via the Wails event system (`backup.started`, `backup.progress`, `backup.completed`, `backup.failed`).
@@ -420,7 +400,7 @@ When the **git** provider is selected:
 - **Conflict resolution dialog** — if `git pull` or `git push` detects a conflict or diverged history, a modal appears:
   - The dialog includes a conflict file list when available.
   - **"Keep Local"** — aborts the merge, force-pushes local state to remote. Calls `ResolveGitConflict(true)`.
-  - **"Keep Remote"** — aborts the merge, fetches the configured/detected remote branch, switches and resets local state to `origin/<branch>`, reloads disk state, and runs post-restore compensation (auto-pushing restored skills and cloning newly restored starred repos). Calls `ResolveGitConflict(false)`.
+  - **"Keep Remote"** — aborts the merge, fetches the configured/detected remote branch, switches and resets local state to `origin/<branch>`, reloads disk state, and runs post-restore compensation (cloning newly restored starred repos). Calls `ResolveGitConflict(false)`.
   - **"Resolve Manually"** — opens the Git backup root in the system file manager so the user can inspect and fix conflicted files directly.
   - The keep-local and keep-remote actions both reload app state from disk (skills/meta/config) and emit `git.sync.completed` on success.
 - **State refresh after pull** — after successful startup pull or manual pull, app state is immediately reloaded from disk so changed `meta/` and config files take effect.
@@ -442,7 +422,7 @@ For each built-in or custom agent:
 |---------|-------------|
 | **Enable toggle** | Enables or disables the agent across the app |
 | **Skill Paths section** | Dedicated grouped block for skill distribution paths |
-| **Push directory** | Single directory where skills are copied on push; supports both manual text entry and folder-picker button (FolderOpen icon), which opens at the current path or nearest existing parent |
+| **Push directory** | Single target directory where skills are installed (as symlinks or copies); supports both manual text entry and folder-picker button (FolderOpen icon), which opens at the current path or nearest existing parent |
 | **Scan directories** | Multiple directories searched when pulling; each row has a folder-picker button and a delete button; new directories added with an input + folder-picker + "Add" button, with the picker reopening at the current path or nearest existing parent. Built-in agents may use scan directories that differ from the push directory; Copilot defaults to `~/.copilot/skills` for push and scans its other shared sources separately |
 | **Memory Paths section** | Dedicated grouped block for memory-sync paths |
 | **Memory file** | Path to the agent's main memory file |
@@ -483,6 +463,7 @@ For each built-in or custom agent:
 |---------|-------------|
 | **Language** | Two buttons, **中文** and **English**, switch the entire frontend language immediately; shares the same state as the sidebar **Languages** button and persists to `localStorage` |
 | **Appearance theme** | Four visual presets shown as preview cards: **Young** (default, a softened paper-blue evolution of the previous sky-blue Light palette), **Dark** (refined graphite with muted mist-blue accents), **Light** (a low-saturation gray-white palette inspired by Messor), and **Sport** (mint shell layers with field-green accents for a sharper athletic feel); persisted to `localStorage`; changes apply immediately without restart; legacy stored `Light` preference auto-migrates to `Young` |
+| **Skill Install Mode** | Two-way choice: **Symlink (default)** / **Copy**. A strictly global setting: it applies to new installs only, existing installs keep their mode, and unchecking then re-checking an agent in the manage-install dialog reinstalls with the current mode. On Windows, installs fall back to copy with a notice when the system disallows links. Stored in the shared `config.json` and included in cloud backup |
 | **App data directory** | Fixed root for installed skills, prompts, metadata, and backup working state on the current device; shown read-only with a one-click open action |
 | **Repository cache directory** | Local-only root path for cloned starred repositories; manual text entry + folder-picker button that opens at the current path or nearest existing parent; defaults to `<AppDataDir>/cache/repos` |
 | **Skill recursive scan depth** | Maximum recursion depth used when scanning local agent directories and starred repos; default `5`; saved values are clamped to `1-20` to avoid pathological nested trees |
@@ -523,7 +504,7 @@ When Manual is selected, a URL input appears with format hint. Proxy settings ar
 
 ## 8. Skill Card
 
-Reusable card component shown in the My Skills grid and Sync pages.
+Reusable card component shown in **My Skills**, **Starred Repos**, and **My Agents**.
 
 ### Variants
 
@@ -531,25 +512,27 @@ Reusable card component shown in the My Skills grid and Sync pages.
 
 | Element | Description |
 |---------|-------------|
-| **Status strip** | Source badge plus any coexisting state badges (for example Update available + pushed-agent icons) rendered in one compact header row on the card; the strip prefers a single line when space allows, then automatically wraps instead of clipping badges away when cards become too narrow |
+| **Bottom status row** | Source badge (GitHub / manual) + installed-agent ToolIcon row (up to 4 icons, overflow collapsed into `+N`) + a green status dot (installed) or "Not installed" text; fed by the install records (`installedAgents`) |
 | **Skill name** | Two-line clamp; padded to avoid overlap with action buttons |
+| **Click the card** | Opens the skill detail dialog (metadata + SKILL.md preview + manage-install entry) |
 | **Open folder button** (FolderOpenDot, top-right) | `OpenPath(skill.path)` — opens directory in OS file manager; visible on hover only |
 | **Select checkbox** (top-left) | Visible in select mode only |
-| **Hover actions** (bottom-right) | Update (if available) · Copy · Delete — hidden until hover, except the Update action stays visible while that card is actively updating |
-| **Update action feedback** | Hover adds a lift/highlight animation; clicking switches the action into a disabled spinner state until the update finishes |
-| **Copy button** | Reads `skill.md` content, copies to clipboard, shows "Copied ✓" for 2 s |
+| **Hover actions** (bottom-right) | Manage install (gear) · Delete — hidden until hover |
 | **Drag handle** | Cards are draggable in normal mode; dragged `skillId` moves skill to drop target category |
-| **Right-click context menu** | Update (if available) · Move to [Category] (one item per other category) · Delete (red) |
+| **Right-click context menu** | Move to [Category] (one item per other category) · Delete (red) |
 
-**Sync card** (`SyncSkillCard`):
+The card no longer offers a copy button (copy moved into the detail dialog), an update button, or an "updatable" badge.
+
+**Source-page card** (`SyncSkillCard`, used by Starred Repos and My Agents):
 
 | Element | Description |
 |---------|-------------|
-| **Status strip** | Source badge plus only the page-selected state badges (for example imported, update-available, or pushed-agent icons) rendered together in one compact header row; cards keep imported and pushed-agent indicators on the same line when they fit, and automatically wrap them to a second row when the card width is too tight |
-| **Pushed-agent indicator** | Shows the exact agents whose `PushDir` already contains this logical skill via small agent-brand icons without an extra arrow prefix; overflows collapse into a compact count badge while hover still reveals the full list |
+| **Status strip** | Source badge plus only the page-selected state badges rendered together in one compact header row; coexisting badges stay on the same line when they fit and automatically wrap to a second row when the card width is too tight |
+| **Installed-agents badge** (Starred Repos) | "Installed to N agent(s)", taken from the install records (managed installs) |
+| **Pushed-agent indicator** (My Agents) | Shows the exact agents whose `PushDir` already contains this logical skill via small agent-brand icons (excluding the currently selected agent); overflows collapse into a compact count badge while hover still reveals the full list |
 | **Skill name** | Two-line clamp |
 | **Subtitle** | Category or repo name |
-| **Copy button** (hover) | Same clipboard behavior |
+| **Copy button** (hover) | Reads `skill.md` content, copies to clipboard, shows "Copied ✓" for 2 s |
 | **Open folder button** (hover) | Same as dashboard card |
 | **Selection checkbox** (bottom-right) | Shown when `showSelection = true` |
 
@@ -559,12 +542,12 @@ Reusable card component shown in the My Skills grid and Sync pages.
 |------|---------|
 | **installed** | The logical skill already exists in **My Skills** as at least one installed instance |
 | **imported** | External-page wording for **installed**; on GitHub / Starred Repos / agent views it means “already in My Skills” |
-| **pushed** | The logical skill already exists in an agent's configured **PushDir** |
-| **pushedAgents** | The exact agent names whose configured **PushDir** currently contains that logical skill; used for icon rendering on cards |
+| **installedAgents** | The skill's **managed install records** (after reconciliation): which agents it is installed to and with which mode (symlink / copy). The source of truth for the installed state on **My Skills** and **Starred Repos** cards |
+| **pushed** | The logical skill already exists in an agent's configured **PushDir** (resolved from directory presence) |
+| **pushedAgents** | The exact agent names whose configured **PushDir** currently contains that logical skill; used for icon rendering on the **My Agents** page |
 | **seenInAgentScan** | The logical skill was detected in one of an agent's configured **ScanDirs**; this means the agent already has it somewhere, but not necessarily because SkillFlow pushed it. This is currently used for grouping and correlation, not shown as a card badge. |
-| **updatable** | An installed Git-backed skill has a newer remote SHA than its installed `SourceSHA` |
 
-These statuses are resolved by the backend from a unified logical-key model; frontend pages no longer infer them independently from `Name` or `Path`.
+The "updatable" intermediate state is no longer surfaced: detected updates are force-applied automatically, and neither **My Skills** cards nor the **My Agents** page show an updatable badge anymore. These statuses are resolved by the backend from a unified logical-key model; frontend pages no longer infer them independently from `Name` or `Path`.
 
 ```text
                  Unified skill status picture
@@ -579,9 +562,9 @@ These statuses are resolved by the backend from a unified logical-key model; fro
                   installed = true
            external pages show imported = true
                         |
-                        +---- copy to agent PushDir ---> pushed = true
+                        +---- manage install (symlink/copy) --> installedAgents records
                         |
-                        +---- remote newer SHA -------> updatable = true
+                        +---- remote newer SHA --------------> automatic forced update (no button)
 
 [Agent ScanDirs] --- detect same logical skill ----> seenInAgentScan = true
 ```
@@ -605,7 +588,7 @@ A floating info panel that appears 300 ms after hovering over any skill card (da
 | **Header** | Icon (GitHub / folder) · skill name · source badge · category |
 | **Description** | Parsed from `skill.md` YAML frontmatter; shows "No description" if absent; "Loading…" while fetching |
 | **Frontmatter fields** | `argument_hint` (Tag icon) · `allowed_tools` (Wrench icon) · `context` (GitBranch icon) |
-| **Metadata** | Repository URL (trimmed, opens on click) · installed SHA · available update SHA (amber) · installed date · updated date |
+| **Metadata** | Current SHA (short hash) · imported date |
 
 ---
 
@@ -613,20 +596,14 @@ A floating info panel that appears 300 ms after hovering over any skill card (da
 
 ### 10.1 Conflict Dialog
 
-Shown one conflict at a time during push or pull when a skill already exists at the destination.
+Shown one conflict at a time when **pulling** skills from an agent or **importing prompts** and a same-named item already exists at the destination.
 
 - Displays: "[Skill name] already exists. How to handle?"
 - **"Skip"** — leaves existing file untouched, moves to next conflict.
 - **"Overwrite"** — calls the `*Force` variant, replaces only the exact conflicting skill-target pair.
 - Auto-closes when the conflict queue is empty.
 
-### 10.2 Missing Directory Dialog
-
-Appears before any push when target directories do not exist.
-
-- Lists each affected agent name and full directory path.
-- **"Create & Push"** — auto-creates directories then proceeds.
-- **"Cancel"** — aborts.
+Skill **installs** no longer use per-pair conflict dialogs: unmanaged same-name content is warned inline in the manage-install dialog and covered by the single confirmation (see [Manage Install Dialog](#manage-install-dialog)). The missing-directory confirmation dialog has been removed: missing push directories are created automatically during install.
 
 ---
 
@@ -640,7 +617,8 @@ Events emitted from the Go backend to the frontend via Wails runtime:
 | `backup.progress` | Each file uploaded | `{ currentFile: string }` |
 | `backup.completed` | Backup finished | `{ files: Array<{ path, size, action }> }` |
 | `backup.failed` | Backup error | — |
-| `update.available` | New cached commit found for a skill | `{ skillID, skillName, currentSHA, latestSHA }` |
+| `skills.updated` | One skill's automatic forced update succeeded | `{ skillId, skillName, trigger, localEditsBackedUp }` |
+| `skills.update_failed` | One skill's automatic forced update failed | `{ skillId, skillName, reason, trigger }` |
 | `star.sync.progress` | One repo synced | `{ repoURL, repoName, syncError }` |
 | `star.sync.done` | All repos synced | — |
 | `git.sync.started` | Git pull/push begins | — |
@@ -648,7 +626,7 @@ Events emitted from the Go backend to the frontend via Wails runtime:
 | `git.sync.failed` | Git sync error | — |
 | `git.conflict` | Git merge conflict detected | `{ message: string, files?: string[] }` |
 
-The Dashboard listens to `update.available` and marks affected skill cards with a red update dot in real time.
+The Dashboard listens to `skills.updated` and aggregates the events (debounced) into one list reload plus one green status strip ("Auto-updated N skill(s)"); it listens to `skills.update_failed` and shows a dismissible red strip deduplicated per skill + reason. **My Agents** also listens to `skills.updated` and refreshes automatically.
 The Backup page listens to all `git.*` events and surfaces the conflict resolution dialog on `git.conflict`.
 `App.tsx` listens to all three `app.update.*` events, parses the emitted `AppUpdateInfo` payload, and drives the update dialog state machine.
 
@@ -798,6 +776,7 @@ The result counter in the toolbar is panel-scoped:
   - **Browse**: keeps the existing push-path and scan-path card grids for the selected agent.
   - **Enablement Management**: reorganizes the current agent's manageable skills by the shared global groups and splits them into **Enabled** and **Disabled** card sections.
 - Browse keeps the existing multi-column grids so users can inspect real files in the push path and scan paths.
+- Pull candidates exclude SkillFlow's **managed installs** (recorded copies or links pointing into the library), so a force pull can never destroy a library skill; the "updatable" pill is no longer shown because updates are force-applied automatically.
 - In Enablement Management, each skill card shows the group, path count, and final enablement state for that agent, plus direct **Enable / Disable** and **Open Directory** actions.
 - Each real group inside Enablement Management also exposes **Enable Group / Disable Group** actions.
 - For Codex, enablement is persisted through `~/.codex/config.toml` `[[skills.config]]` entries. SkillFlow disables a path by writing `enabled = false` and re-enables it by removing the matching disabled entry.
@@ -1019,6 +998,7 @@ Browse, search, and distribute reusable agent persona definitions (subagents) ac
   - **Prompt import**: pick a JSON file in the browser; validation, conflict preview, overwrite selection, and cancellation behave the same as desktop.
   - **Prompt export**: exports the same JSON bundle and downloads it in the browser.
   - **Open path / log / data / backup directory**: the server path is copied to the clipboard with a visible notice; a remote browser cannot open the server host's file manager.
+- **Skill installs & automatic updates**: the manage-install dialog, the Skill Install Mode setting, and the auto-update status strips are identical to desktop; installs/uninstalls and symlink creation happen on the server host's filesystem, and update events reach the browser through `/events` with the same payload shape.
 - Auto-update remains Windows-desktop-only. The update dialog offers a download link and explains that the server binary must be replaced and the service restarted manually, as on macOS.
 - **Launch at login** is desktop-only. Headless server builds never create, modify, or remove OS desktop startup items (Windows Startup, macOS LaunchAgents, or XDG autostart), preserve any local desktop `launchAtLogin` value in `config_local.json`, and show a read-only hint in Settings → General directing operators to manage server startup with systemd, Docker, or the host service manager.
 - Security headers and same-origin CORS are applied to all responses; `/invoke` is limited to 8MB and `/api/upload` to 256MB. Serve the server behind TLS for any non-local access.
@@ -1050,4 +1030,4 @@ Manage Model Context Protocol (MCP) server definitions in one place, sync struct
 
 ---
 
-*Last updated: 2026-12-11*
+*Last updated: 2026-12-12*

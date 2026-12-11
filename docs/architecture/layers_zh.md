@@ -110,8 +110,9 @@ core/config/
 
 例如：
 
-- 从来源导入技能后再自动推送
-- 更新已安装技能后刷新已推送副本
+- 从来源导入技能进库（不再自动推送；安装到智能体是显式的协调操作）
+- 强制更新已安装技能并刷新托管安装（有记录的拷贝重新拷贝，软链接做健康检查）
+- 删除 / 移动 / 重命名库内技能时联动清理托管链接与安装记录
 - 恢复备份后重建派生状态
 
 壳层启动时序不属于领域编排，它应保留在 `cmd/skillflow/app_startup.go`、`cmd/skillflow/main.go`、`cmd/skillflow/process_bootstrap_mode*.go` 这类壳层启动文件中。
@@ -227,4 +228,4 @@ shared -> 不依赖具体上下文
 5. 在 `infra` 实现这些端口
 6. 通过 transport adapter、orchestration 服务或 read model 对外暴露
 
-*最后更新：2026-03-21*
+*最后更新：2026-12-12*

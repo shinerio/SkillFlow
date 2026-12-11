@@ -24,8 +24,8 @@ func TestStartupBackgroundTaskPlanUsesStaggeredDelays(t *testing.T) {
 	assert.Equal(t, 750*time.Millisecond, tasks[0].Delay)
 	assert.Equal(t, "starred.refresh", tasks[1].Name)
 	assert.Equal(t, 3*time.Second, tasks[1].Delay)
-	assert.Equal(t, "skills.check_updates", tasks[2].Name)
-	assert.Equal(t, 5250*time.Millisecond, tasks[2].Delay)
+	assert.Equal(t, "skills.reconcile_installs", tasks[2].Name)
+	assert.Equal(t, 4*time.Second, tasks[2].Delay)
 	assert.Equal(t, "app.check_update", tasks[3].Name)
 	assert.Equal(t, 8*time.Second, tasks[3].Delay)
 }
@@ -119,8 +119,8 @@ func TestStartupRunsUpgradeBeforeConfigLoad(t *testing.T) {
 	localData, err := os.ReadFile(filepath.Join(dir, "config_local.json"))
 	require.NoError(t, err)
 	assert.Contains(t, string(localData), `"agents"`)
-	assert.Contains(t, string(localData), `"autoPushAgents"`)
 	assert.Contains(t, string(localData), `"repoCacheDir"`)
+	assert.NotContains(t, string(localData), `"autoPushAgents"`)
 	assert.NotContains(t, string(localData), `"autoPushTools"`)
 	assert.NotContains(t, string(localData), `"skillsStorageDir"`)
 }

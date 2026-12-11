@@ -20,7 +20,7 @@ func (a *App) startupBackgroundTaskPlan() []startupBackgroundTask {
 	return []startupBackgroundTask{
 		{Name: "git.pull", Delay: 750 * time.Millisecond, Run: a.gitPullOnStartup},
 		{Name: "starred.refresh", Delay: 3 * time.Second, Run: a.updateStarredReposOnStartup},
-		{Name: "skills.check_updates", Delay: 5250 * time.Millisecond, Run: a.checkUpdatesOnStartup},
+		{Name: "skills.reconcile_installs", Delay: 4 * time.Second, Run: a.reconcileSkillInstallsOnStartup},
 		{Name: "app.check_update", Delay: 8 * time.Second, Run: a.checkAppUpdateOnStartup},
 	}
 }

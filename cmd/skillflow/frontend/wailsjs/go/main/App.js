@@ -42,14 +42,6 @@ export function CheckAppUpdateAndNotify() {
   return window['go']['main']['App']['CheckAppUpdateAndNotify']();
 }
 
-export function CheckMissingAgentPushDirs(arg1) {
-  return window['go']['main']['App']['CheckMissingAgentPushDirs'](arg1);
-}
-
-export function CheckUpdates() {
-  return window['go']['main']['App']['CheckUpdates']();
-}
-
 export function ClearAgentSkillGroup(arg1) {
   return window['go']['main']['App']['ClearAgentSkillGroup'](arg1);
 }
@@ -214,6 +206,10 @@ export function GetModulePushTargets(arg1) {
   return window['go']['main']['App']['GetModulePushTargets'](arg1);
 }
 
+export function GetSkillInstallStatus(arg1) {
+  return window['go']['main']['App']['GetSkillInstallStatus'](arg1);
+}
+
 export function GetSkillMeta(arg1) {
   return window['go']['main']['App']['GetSkillMeta'](arg1);
 }
@@ -260,6 +256,10 @@ export function ImportStarSkills(arg1, arg2, arg3) {
 
 export function ImportSubagentsFromDir(arg1, arg2) {
   return window['go']['main']['App']['ImportSubagentsFromDir'](arg1, arg2);
+}
+
+export function InstallSkillToAgents(arg1, arg2) {
+  return window['go']['main']['App']['InstallSkillToAgents'](arg1, arg2);
 }
 
 export function InstallSubagentsToAgents(arg1, arg2) {
@@ -316,6 +316,10 @@ export function ListPrompts() {
 
 export function ListRepoStarSkills(arg1) {
   return window['go']['main']['App']['ListRepoStarSkills'](arg1);
+}
+
+export function ListSkillInstallTargets() {
+  return window['go']['main']['App']['ListSkillInstallTargets']();
 }
 
 export function ListSkills() {
@@ -412,22 +416,6 @@ export function PushMemoryToAgent(arg1) {
 
 export function PushSelectedMemory(arg1, arg2, arg3) {
   return window['go']['main']['App']['PushSelectedMemory'](arg1, arg2, arg3);
-}
-
-export function PushStarSkillsToAgents(arg1, arg2) {
-  return window['go']['main']['App']['PushStarSkillsToAgents'](arg1, arg2);
-}
-
-export function PushStarSkillsToAgentsForce(arg1, arg2) {
-  return window['go']['main']['App']['PushStarSkillsToAgentsForce'](arg1, arg2);
-}
-
-export function PushToAgents(arg1, arg2) {
-  return window['go']['main']['App']['PushToAgents'](arg1, arg2);
-}
-
-export function PushToAgentsForce(arg1, arg2) {
-  return window['go']['main']['App']['PushToAgentsForce'](arg1, arg2);
 }
 
 export function ReadSkillFileContent(arg1) {
@@ -542,6 +530,10 @@ export function TestProxyConnection(arg1, arg2) {
   return window['go']['main']['App']['TestProxyConnection'](arg1, arg2);
 }
 
+export function UninstallSkillFromAgents(arg1, arg2) {
+  return window['go']['main']['App']['UninstallSkillFromAgents'](arg1, arg2);
+}
+
 export function UninstallSubagentsFromAgents(arg1, arg2) {
   return window['go']['main']['App']['UninstallSubagentsFromAgents'](arg1, arg2);
 }
@@ -556,10 +548,6 @@ export function UpdateMCPServerAgents(arg1, arg2, arg3) {
 
 export function UpdatePrompt(arg1, arg2, arg3, arg4, arg5, arg6, arg7) {
   return window['go']['main']['App']['UpdatePrompt'](arg1, arg2, arg3, arg4, arg5, arg6, arg7);
-}
-
-export function UpdateSkill(arg1) {
-  return window['go']['main']['App']['UpdateSkill'](arg1);
 }
 
 export function UpdateStarredRepo(arg1) {

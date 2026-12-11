@@ -10,6 +10,7 @@ var excludedDirs = []string{
 	"runtime",
 	"logs",
 	"meta_local",
+	"skill_update_backups",
 	".git",
 }
 

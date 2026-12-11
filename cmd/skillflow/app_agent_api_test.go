@@ -12,7 +12,7 @@ import (
 )
 
 func TestGetEnabledAgentsReturnsEnabledAgents(t *testing.T) {
-	app, _, _ := newAutoPushTestApp(t, []string{"codex"})
+	app, _, _ := newImportTestApp(t)
 
 	agents, err := app.GetEnabledAgents()
 	require.NoError(t, err)

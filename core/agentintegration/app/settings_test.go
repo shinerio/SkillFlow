@@ -103,11 +103,6 @@ func TestDefaultSettingsAgentsDirPerPlatform(t *testing.T) {
 	}
 }
 
-func TestNormalizeAutoPushAgentNames(t *testing.T) {
-	normalized := NormalizeAutoPushAgentNames([]string{" codex ", "antigravity", "codex", ""})
-	assert.Equal(t, []string{"codex", "antigravity"}, normalized)
-}
-
 func TestNormalizeRepoScanMaxDepth(t *testing.T) {
 	assert.Equal(t, DefaultRepoScanMaxDepth, NormalizeRepoScanMaxDepth(0))
 	assert.Equal(t, MaxRepoScanMaxDepth, NormalizeRepoScanMaxDepth(999))

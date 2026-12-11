@@ -24,9 +24,17 @@ type InstalledSkill struct {
 	SourceSubPath string
 	SourceSHA     string
 	LatestSHA     string
+	// ContentHash is the canonical content fingerprint of the library copy,
+	// recorded at import/update time. Forced updates compare it against the
+	// live directory to detect user edits before overwriting.
+	ContentHash   string
 	InstalledAt   time.Time
 	UpdatedAt     time.Time
 	LastCheckedAt time.Time
+	// LastUpdateError / LastUpdateErrorAt are device-local diagnostics for the
+	// most recent failed forced update; cleared on the next success.
+	LastUpdateError   string
+	LastUpdateErrorAt time.Time
 }
 
 func (s *InstalledSkill) IsGitHub() bool { return s.Source == SourceGitHub }

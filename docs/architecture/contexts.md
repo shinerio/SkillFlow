@@ -8,7 +8,7 @@
 | `promptcatalog` | core | prompt truth |
 | `subagentcatalog` | core | subagent persona library and install/uninstall into agent persona directories |
 | `mcpcatalog` | core | MCP server library, local secret readiness gating, and surgical distribution/adoption across agent MCP config files |
-| `agentintegration` | core | agent definitions, push/pull semantics, and agent-side skill enablement behavior |
+| `agentintegration` | core | agent definitions, skill install/uninstall (symlink or copy) and pull semantics, device-local install records, and agent-side skill enablement behavior |
 | `skillsource` | supporting | tracked repositories, logical skill sources, and source discovery |
 | `backup` | supporting | backup and restore planning |
 
@@ -45,6 +45,9 @@ Shell concerns such as tray, window state, launch-at-login, single-instance beha
 - `LogicalSkillKey` is the cross-context identity
 - name and absolute path are never the primary cross-context identifier
 - for repository-backed skills, `LogicalSkillKey` is derived from `SkillSourceRef` and should not be persisted as an independent field
+- `ContentHash` is the canonical content fingerprint of the library copy, recorded at import time and refreshed after every overwrite; it lives in shared `meta/` and drives forced-update local-edit protection
+- `LastUpdateError` / `LastUpdateErrorAt` are device-local diagnostics for the most recent failed forced update; they live in `meta_local/` and are cleared by the next successful update
+- `OverwriteFromDir` is an atomic swap (temporary sibling directory + rename), so the library path stays stable and managed symlinks pointing at it remain valid across updates
 
 ### Published Language
 
@@ -163,40 +166,60 @@ Shell concerns such as tray, window state, launch-at-login, single-instance beha
 
 - own agent profiles
 - own built-in agent profile defaults
-- own scan, push, and pull semantics
+- own the device-local install registry (`agent_installs_local.json`): the source of truth for "installed to agent" state after reconciliation
+- own install/uninstall semantics for skills (symlink or copy), including per-agent link-support downgrade and the Windows copy fallback
+- own the cross-platform link infrastructure (create / detect / resolve / repair; Windows junction support)
+- own scan and pull semantics, including link-aware scanning and managed-install pull protection
 - own agent-side skill enable/disable semantics
-- own push and pull conflict detection
-- own agent-side presence meaning
+- own pull conflict detection and install overwrite warnings
+- own agent-side presence meaning (unmanaged same-name hints and pull candidates only)
 
 ### Aggregate Roots
 
 - `AgentProfile`
-- `AgentPushPolicy`
+- `InstallRegistry` (persisted install records, `skillID -> agentName -> SkillInstall`)
 
 ### Important Value Objects
 
-- `AgentID`
-- `AgentName`
-- `AgentType`
-- `ScanDirectorySet`
-- `PushDirectory`
-- `AgentSkillRef`
-- `PushConflict`
-- `PullConflict`
-- `AgentSkillObservation`
+- `InstallMode` (`symlink` | `copy`)
+- `SkillInstall` (`mode`, `installedAt`)
+- `AgentInstallState` (reconciled per-agent state: `installed`, `mode`, `unmanagedExists`, `foreignLink`)
+- `InstallResult` (`mode`, `downgraded`, `overwroteUnmanaged`)
+- `LinkSupport` / `AgentLinkSupport` (per-agent symlink compatibility)
+- `AgentSkillCandidate`
+- `AgentSkillEntry`
+- `AgentPresenceIndex`
+- `PushConflict` (legacy push port, no production callers)
+
+### Install Records and Link Infrastructure
+
+- install records are device-local: the `*local.json` suffix keeps them out of cloud backup and git sync; they store only `agentName + mode + installedAt`, never absolute paths
+- a managed install is either a symlink/junction `PushDir/<skillName> -> library skill dir` or a recorded copy; the record (after reconciliation) decides "installed", not filesystem presence
+- runtime reconciliation drops dead records (guarded by push-dir root existence, so unmounted drives do not clear records), repairs stale managed links, and adopts links that point into the library; it never adopts real directories
+- only the one-time startup cutover (`core/platform/upgrade`) adopts legacy pushed copies as managed `copy` installs; the registry file's existence is the one-shot marker
+- link detection covers `ModeSymlink | ModeIrregular` because Go 1.23+ reports Windows junctions as `ModeIrregular`; targets are resolved with `os.Readlink`
+- Windows creation prefers junctions (no privileges), falls back to `os.Symlink`, then degrades to copy; agents verified not to follow links are always installed as copy
+- the per-agent compatibility matrix lives in `docs/agents/skill_install_link_compatibility.md` (claude-code empirically verified; opencode/codex/openclaw source-verified; antigravity/copilot unknown, attempt link with copy fallback)
+- scanning recurses into directories and into links/junctions that resolve to directories (`link.EntryIsDirLike`); copying resolves the source root first (`core/platform/fscopy`)
 
 ### Domain Rules
 
 - this context does not own skill content truth
-- `seenInAgentScan` and `pushed` are different states
+- install records are the truth for managed installs; the presence index only surfaces unmanaged same-name content and pull candidates
+- `seenInAgentScan` and `pushed` are presence states, distinct from a managed install
+- uninstall removes links without touching library content, and removes copy directories only when a managed record exists; unmanaged user content is never deleted by uninstall
+- deleting a library skill cleans managed links and records; copy installs are kept on disk but become unmanaged
+- `PushDir/<name>` is unique per agent: two same-name library skills cannot be installed to the same agent (orchestration rejects with a structured conflict)
 - conflict detection belongs here, not in UI-facing code
+- the legacy `PushSkills` / `CheckMissingPushDirs` service methods remain as port capabilities but have no production callers; the App-facing push entries were removed
 
 ### Published Language
 
-- `AgentSummary`
-- `AgentSkillPresence`
-- `PushPlan`
-- `PullPlan`
+- `AgentInstallState`
+- `InstallResult`
+- install records (`InstallRecords`, consumed by read models for `installedAgents`)
+- `AgentPresenceIndex`
+- `AgentSkillEntry` / `AgentSkillCandidate`
 
 ## `skillsource`
 
@@ -306,9 +329,14 @@ This rule is normative.
 
 - `installed`: at least one installed skill instance exists for the logical key
 - `imported`: wording alias for `installed` in external-source flows
-- `pushed`: the logical skill exists in an agent's configured push directory
-- `seenInAgentScan`: the logical skill was detected in scan directories, which does not imply SkillFlow pushed it
-- `updatable`: the installed skill instance or agent-side copy is behind the currently known source state
+- installed to agent (managed install): an install record exists for `skillID x agentName` (mode `symlink` or `copy`) and reconciliation confirms it; this is the source of truth for the My Skills card and starred-repo "installed to N agents" display, surfaced as `installedAgents` in read models
+- `pushed`: presence-based overlay meaning the logical skill was observed in an agent's configured push directory (presence index); retained for My Agents and legacy overlays, no longer the source of truth for install display
+- `seenInAgentScan`: the logical skill was detected in scan directories, which does not imply SkillFlow installed or pushed it
+- `updatable`: legacy intermediate state; forced updates are applied immediately on detection, `LatestSHA` is cleared on update and no longer populated by any check command, so this state is effectively dead
+
+### Managed Install vs Presence
+
+"Installed to agent" is decided by install records after reconciliation, never by directory presence alone. Presence (presence index / scan) is used only to warn about unmanaged same-name content in the install dialog and to build pull candidates. Managed install paths are excluded from pull candidates so a force pull can never delete the library copy and reimport from a dangling link.
 
 ### Cross-Context Rule
 
@@ -328,9 +356,14 @@ Cross-context writes should use explicit orchestration, not direct aggregate sha
 
 Examples:
 
-- source import -> installed skill creation -> optional auto-push -> optional backup
-- installed skill update -> pushed copy refresh
-- restore backup -> context-specific rebuild steps
+- source import -> installed skill creation (with content fingerprint) -> optional backup; no auto-push
+- forced skill update -> local-edit backup -> atomic library overwrite -> managed copy refresh / symlink health check -> auto backup
+- install / uninstall skill -> same-name conflict check against install records -> agent filesystem + registry update
+- delete library skill -> cleanup managed links and records -> library delete
+- move skill category / rename category -> library path change -> managed symlink repair
+- restore backup -> context-specific rebuild steps; restored skills are not auto-installed because install records are device-local
+
+Orchestration serializes operations per `skillID` so forced updates (including the 24h ticker) never race user install/uninstall actions on the same skill.
 
 ### Read Composition
 
@@ -341,6 +374,6 @@ Examples:
 - Dashboard
 - My Agents
 - Settings
-- source candidate list enriched with installed and pushed status
+- source candidate list enriched with installed status and installed-agents (install record) overlays
 
-*Last updated: 2026-12-11*
+*Last updated: 2026-12-12*

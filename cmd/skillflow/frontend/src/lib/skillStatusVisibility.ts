@@ -1,19 +1,18 @@
-export type SkillStatusKey = 'imported' | 'updatable' | 'pushedAgents'
+export type SkillStatusKey = 'imported' | 'updatable' | 'pushedAgents' | 'installedAgents'
 export type SkillStatusPageKey =
   | 'mySkills'
   | 'myAgents'
-  | 'pushToAgent'
-  | 'pullFromAgent'
   | 'starredRepos'
 
 export type SkillStatusVisibilityConfig = Record<SkillStatusPageKey, SkillStatusKey[]>
 
+// Issue #104: My Skills and starred cards read managed install records
+// (installedAgents). The updatable pill is gone everywhere — forced updates
+// apply automatically, and CheckUpdates no longer exists to feed LatestSHA.
 export const DEFAULT_SKILL_STATUS_VISIBILITY: SkillStatusVisibilityConfig = {
-  mySkills: ['updatable', 'pushedAgents'],
-  myAgents: ['imported', 'updatable', 'pushedAgents'],
-  pushToAgent: ['pushedAgents'],
-  pullFromAgent: ['imported'],
-  starredRepos: ['imported', 'pushedAgents'],
+  mySkills: ['installedAgents'],
+  myAgents: ['imported', 'pushedAgents'],
+  starredRepos: ['imported', 'installedAgents'],
 }
 
 export function hasSkillStatus(

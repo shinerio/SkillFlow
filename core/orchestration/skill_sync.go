@@ -12,17 +12,15 @@ import (
 )
 
 type ImportLocalCommand struct {
-	SourceDir          string
-	Category           string
-	AgentProfiles      []agentdomain.AgentProfile
-	AutoPushAgentNames []string
-	TriggerAutoBackup  bool
+	SourceDir         string
+	Category          string
+	AgentProfiles     []agentdomain.AgentProfile
+	TriggerAutoBackup bool
 }
 
 type ImportLocalResult struct {
-	Skill    *skilldomain.InstalledSkill
-	AutoPush AutoPushReport
-	Backup   BackupReport
+	Skill  *skilldomain.InstalledSkill
+	Backup BackupReport
 }
 
 func (s *Service) ImportLocalSkill(ctx context.Context, cmd ImportLocalCommand) (ImportLocalResult, error) {
@@ -38,25 +36,22 @@ func (s *Service) ImportLocalSkill(ctx context.Context, cmd ImportLocalCommand) 
 		return ImportLocalResult{}, err
 	}
 	result := ImportLocalResult{Skill: skill}
-	result.AutoPush = s.autoPushSkills(ctx, source, cmd.AgentProfiles, cmd.AutoPushAgentNames, []*skilldomain.InstalledSkill{skill}, false)
 	result.Backup = s.triggerAutoBackup(ctx, source, cmd.TriggerAutoBackup)
 	s.logger.Infof("orchestration import local completed: source=%s skillID=%s name=%s", source, skill.ID, skill.Name)
 	return result, nil
 }
 
 type ImportRepoSourceSkillsCommand struct {
-	SkillPaths         []string
-	RepoRootDir        string
-	CanonicalRepoURL   string
-	Category           string
-	AgentProfiles      []agentdomain.AgentProfile
-	AutoPushAgentNames []string
-	TriggerAutoBackup  bool
+	SkillPaths        []string
+	RepoRootDir       string
+	CanonicalRepoURL  string
+	Category          string
+	AgentProfiles     []agentdomain.AgentProfile
+	TriggerAutoBackup bool
 }
 
 type ImportRepoSourceSkillsResult struct {
 	Imported []*skilldomain.InstalledSkill
-	AutoPush AutoPushReport
 	Backup   BackupReport
 }
 
@@ -107,78 +102,25 @@ func (s *Service) ImportRepoSourceSkills(ctx context.Context, cmd ImportRepoSour
 	}
 
 	result := ImportRepoSourceSkillsResult{Imported: imported}
-	result.AutoPush = s.autoPushSkills(ctx, source, cmd.AgentProfiles, cmd.AutoPushAgentNames, imported, false)
 	result.Backup = s.triggerAutoBackup(ctx, source, cmd.TriggerAutoBackup)
 	s.logger.Infof("orchestration import repo source skills completed: source=%s repo=%s imported=%d", source, cmd.CanonicalRepoURL, len(imported))
 	return result, nil
 }
 
-type PushInstalledSkillsCommand struct {
-	SkillIDs      []string
-	AgentNames    []string
-	AgentProfiles []agentdomain.AgentProfile
-	Force         bool
-}
-
-type PushInstalledSkillsResult struct {
-	SelectedSkills []*skilldomain.InstalledSkill
-	Conflicts      []agentdomain.PushConflict
-}
-
-func (s *Service) PushInstalledSkills(ctx context.Context, cmd PushInstalledSkillsCommand) (PushInstalledSkillsResult, error) {
-	if err := requireDependency(s.skillCatalog, "skill catalog service"); err != nil {
-		return PushInstalledSkillsResult{}, err
-	}
-	if err := requireDependency(s.agentIntegration, "agent integration service"); err != nil {
-		return PushInstalledSkillsResult{}, err
-	}
-	s.logger.Infof("orchestration push skills started: force=%t skillCount=%d agentCount=%d", cmd.Force, len(cmd.SkillIDs), len(cmd.AgentNames))
-	allSkills, err := s.skillCatalog.ListAll()
-	if err != nil {
-		s.logger.Errorf("orchestration push skills failed: force=%t list installed failed: %v", cmd.Force, err)
-		return PushInstalledSkillsResult{}, err
-	}
-	idSet := map[string]struct{}{}
-	for _, skillID := range cmd.SkillIDs {
-		idSet[skillID] = struct{}{}
-	}
-	selected := make([]*skilldomain.InstalledSkill, 0, len(cmd.SkillIDs))
-	for _, skill := range allSkills {
-		if skill == nil {
-			continue
-		}
-		if _, ok := idSet[skill.ID]; ok {
-			selected = append(selected, skill)
-		}
-	}
-	conflicts, err := s.agentIntegration.PushSkills(coalesceContext(ctx), cmd.AgentProfiles, cmd.AgentNames, selected, cmd.Force)
-	if err != nil {
-		s.logger.Errorf("orchestration push skills failed: force=%t selected=%d err=%v", cmd.Force, len(selected), err)
-		return PushInstalledSkillsResult{}, err
-	}
-	s.logger.Infof("orchestration push skills completed: force=%t selected=%d conflicts=%d", cmd.Force, len(selected), len(conflicts))
-	return PushInstalledSkillsResult{
-		SelectedSkills: selected,
-		Conflicts:      conflicts,
-	}, nil
-}
-
 type PullFromAgentCommand struct {
-	AgentName          string
-	SkillPaths         []string
-	Category           string
-	AgentProfiles      []agentdomain.AgentProfile
-	RepoScanMaxDepth   int
-	Force              bool
-	AutoPushAgentNames []string
-	TriggerAutoBackup  bool
+	AgentName         string
+	SkillPaths        []string
+	Category          string
+	AgentProfiles     []agentdomain.AgentProfile
+	RepoScanMaxDepth  int
+	Force             bool
+	TriggerAutoBackup bool
 }
 
 type PullFromAgentResult struct {
 	AgentFound bool
 	Conflicts  []string
 	Imported   []*skilldomain.InstalledSkill
-	AutoPush   AutoPushReport
 	Backup     BackupReport
 }
 
@@ -216,7 +158,22 @@ func (s *Service) PullFromAgent(ctx context.Context, cmd PullFromAgentCommand) (
 		s.logger.Errorf("orchestration pull from agent failed: source=%s agent=%s scan failed: %v", source, cmd.AgentName, err)
 		return PullFromAgentResult{}, err
 	}
-	selected := agentapp.SelectAgentSkillCandidates(candidates, cmd.SkillPaths)
+	// Managed installs (recorded copies / owned links) are never pull
+	// candidates: force-pulling one would delete the library copy and then
+	// reimport from a dangling link.
+	managedPaths, err := s.agentIntegration.ManagedInstallPaths(cmd.AgentProfiles, installed)
+	if err != nil {
+		s.logger.Errorf("orchestration pull from agent failed: source=%s agent=%s managed paths failed: %v", source, cmd.AgentName, err)
+		return PullFromAgentResult{}, err
+	}
+	filtered := make([]agentdomain.AgentSkillCandidate, 0, len(candidates))
+	for _, candidate := range candidates {
+		if _, managed := managedPaths[candidate.Path]; managed {
+			continue
+		}
+		filtered = append(filtered, candidate)
+	}
+	selected := agentapp.SelectAgentSkillCandidates(filtered, cmd.SkillPaths)
 	imported := make([]*skilldomain.InstalledSkill, 0, len(selected))
 	conflicts := make([]string, 0)
 	for _, candidate := range selected {
@@ -225,7 +182,7 @@ func (s *Service) PullFromAgent(ctx context.Context, cmd PullFromAgentCommand) (
 			continue
 		}
 		if cmd.Force {
-			if err := s.deleteConflictingInstalledSkills(candidate); err != nil {
+			if err := s.deleteConflictingInstalledSkills(ctx, candidate, cmd.AgentProfiles); err != nil {
 				s.logger.Errorf("orchestration pull from agent failed: source=%s agent=%s delete existing failed: skill=%s err=%v", source, cmd.AgentName, candidate.Name, err)
 				return PullFromAgentResult{}, err
 			}
@@ -247,13 +204,12 @@ func (s *Service) PullFromAgent(ctx context.Context, cmd PullFromAgentCommand) (
 		Conflicts:  conflicts,
 		Imported:   imported,
 	}
-	result.AutoPush = s.autoPushSkills(ctx, source, cmd.AgentProfiles, cmd.AutoPushAgentNames, imported, cmd.Force)
 	result.Backup = s.triggerAutoBackup(ctx, source, cmd.TriggerAutoBackup)
 	s.logger.Infof("orchestration pull from agent completed: source=%s agent=%s imported=%d conflicts=%d", source, cmd.AgentName, len(imported), len(conflicts))
 	return result, nil
 }
 
-func (s *Service) deleteConflictingInstalledSkills(candidate agentdomain.AgentSkillCandidate) error {
+func (s *Service) deleteConflictingInstalledSkills(ctx context.Context, candidate agentdomain.AgentSkillCandidate, profiles []agentdomain.AgentProfile) error {
 	existing, err := s.skillCatalog.ListAll()
 	if err != nil {
 		return err
@@ -263,7 +219,12 @@ func (s *Service) deleteConflictingInstalledSkills(candidate agentdomain.AgentSk
 			continue
 		}
 		if matchesCandidate(installed, candidate) {
-			// Keep force semantics aligned with current shell behavior: best-effort delete.
+			// Route through the same cleanup as an explicit library delete so
+			// install records and managed links never dangle. Best-effort,
+			// keeping force semantics aligned with current shell behavior.
+			if s.agentIntegration != nil {
+				_ = s.agentIntegration.CleanupSkillInstalls(profiles, installed)
+			}
 			_ = s.skillCatalog.Delete(installed.ID)
 		}
 	}

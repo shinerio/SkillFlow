@@ -4,6 +4,7 @@ import {domain} from '../models';
 import {app} from '../models';
 import {main} from '../models';
 import {config} from '../models';
+import {orchestration} from '../models';
 import {agentskills} from '../models';
 import {skills} from '../models';
 import {shellsettings} from '../models';
@@ -27,10 +28,6 @@ export function CancelImportPrompts(arg1:string):Promise<void>;
 export function CheckAppUpdate():Promise<main.AppUpdateInfo>;
 
 export function CheckAppUpdateAndNotify():Promise<main.AppUpdateInfo>;
-
-export function CheckMissingAgentPushDirs(arg1:Array<string>):Promise<Array<domain.MissingPushDir>>;
-
-export function CheckUpdates():Promise<void>;
 
 export function ClearAgentSkillGroup(arg1:string):Promise<void>;
 
@@ -114,6 +111,8 @@ export function GetModuleMemory(arg1:string):Promise<main.ModuleMemoryDTO>;
 
 export function GetModulePushTargets(arg1:string):Promise<main.ModulePushTargetsDTO>;
 
+export function GetSkillInstallStatus(arg1:string):Promise<Array<orchestration.SkillInstallStatusEntry>>;
+
 export function GetSkillMeta(arg1:string):Promise<domain.SkillMeta>;
 
 export function GetSkillMetaByPath(arg1:string):Promise<domain.SkillMeta>;
@@ -137,6 +136,8 @@ export function ImportPrompts():Promise<number>;
 export function ImportStarSkills(arg1:Array<string>,arg2:string,arg3:string):Promise<void>;
 
 export function ImportSubagentsFromDir(arg1:string,arg2:string):Promise<number>;
+
+export function InstallSkillToAgents(arg1:string,arg2:Array<string>):Promise<orchestration.InstallSkillResult>;
 
 export function InstallSubagentsToAgents(arg1:Array<string>,arg2:Array<string>):Promise<number>;
 
@@ -165,6 +166,8 @@ export function ListPromptCategories():Promise<Array<string>>;
 export function ListPrompts():Promise<Array<domain.Prompt>>;
 
 export function ListRepoStarSkills(arg1:string):Promise<Array<skills.StarSkillEntry>>;
+
+export function ListSkillInstallTargets():Promise<Array<main.SkillInstallTarget>>;
 
 export function ListSkills():Promise<Array<skills.InstalledSkillEntry>>;
 
@@ -213,14 +216,6 @@ export function PushMCPServers(arg1:app.PushCommand):Promise<Array<app.PushAgent
 export function PushMemoryToAgent(arg1:string):Promise<main.PushResultDTO>;
 
 export function PushSelectedMemory(arg1:Array<string>,arg2:Array<string>,arg3:string):Promise<Array<main.PushResultDTO>>;
-
-export function PushStarSkillsToAgents(arg1:Array<string>,arg2:Array<string>):Promise<Array<domain.PushConflict>>;
-
-export function PushStarSkillsToAgentsForce(arg1:Array<string>,arg2:Array<string>):Promise<void>;
-
-export function PushToAgents(arg1:Array<string>,arg2:Array<string>):Promise<Array<domain.PushConflict>>;
-
-export function PushToAgentsForce(arg1:Array<string>,arg2:Array<string>):Promise<void>;
 
 export function ReadSkillFileContent(arg1:string):Promise<string>;
 
@@ -278,6 +273,8 @@ export function SyncBuiltinSubagentRepo(arg1:string):Promise<app.SyncResult>;
 
 export function TestProxyConnection(arg1:string,arg2:shellsettings.ProxyConfig):Promise<main.ProxyConnectionTestResult>;
 
+export function UninstallSkillFromAgents(arg1:string,arg2:Array<string>):Promise<void>;
+
 export function UninstallSubagentsFromAgents(arg1:Array<string>,arg2:Array<string>):Promise<void>;
 
 export function UpdateAllStarredRepos():Promise<void>;
@@ -285,7 +282,5 @@ export function UpdateAllStarredRepos():Promise<void>;
 export function UpdateMCPServerAgents(arg1:string,arg2:Array<string>,arg3:boolean):Promise<main.MCPDistributionResultDTO>;
 
 export function UpdatePrompt(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:Array<string>,arg7:string):Promise<domain.Prompt>;
-
-export function UpdateSkill(arg1:string):Promise<void>;
 
 export function UpdateStarredRepo(arg1:string):Promise<void>;

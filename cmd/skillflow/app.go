@@ -27,7 +27,6 @@ import (
 	"github.com/shinerio/skillflow/core/platform/upgrade"
 	readmodelskills "github.com/shinerio/skillflow/core/readmodel/skills"
 	"github.com/shinerio/skillflow/core/readmodel/viewstate"
-	"github.com/shinerio/skillflow/core/shared/logicalkey"
 	skillcatalogapp "github.com/shinerio/skillflow/core/skillcatalog/app"
 	skilldomain "github.com/shinerio/skillflow/core/skillcatalog/domain"
 	skillrepo "github.com/shinerio/skillflow/core/skillcatalog/infra/repository"
@@ -93,6 +92,9 @@ var newDaemonRuntimeFn = daemonruntime.NewRuntime
 var newDaemonAppFn = NewApp
 var startAppAutoSyncTimerFn = func(app *App, intervalMinutes int) {
 	app.startAutoSyncTimer(intervalMinutes)
+}
+var startAppSkillUpdateTimerFn = func(app *App) {
+	app.startSkillUpdateTimer()
 }
 var startAppBackgroundTasksFn = func(app *App) {
 	app.startBackgroundStartupTasks()
@@ -189,6 +191,7 @@ func (a *App) startup(ctx context.Context) {
 	a.logDebugf("startup background tasks deferred until ui ready")
 	if activeProcessRole != processRoleUI {
 		startAppAutoSyncTimerFn(a, rt.ConfigSnapshot.Cloud.SyncIntervalMinutes)
+		startAppSkillUpdateTimerFn(a)
 	}
 }
 
@@ -447,6 +450,7 @@ func (a *App) reloadStateFromDisk() {
 	}
 	a.rebuildPathBoundServices(cfg.RepoCacheDir)
 	a.startAutoSyncTimer(cfg.Cloud.SyncIntervalMinutes)
+	a.startSkillUpdateTimer()
 }
 
 // gitPullOnStartup pulls from the remote git repo at startup when the git provider is enabled.
@@ -488,6 +492,19 @@ func (a *App) startAutoSyncTimer(intervalMinutes int) {
 		return
 	}
 	a.backendRuntime.StartAutoSyncTimer(intervalMinutes, a.autoBackup)
+}
+
+// skillUpdateInterval is the fixed polling cadence for forced skill updates
+// (issue #104): startup and starred-repo refresh cover the main cases, the
+// ticker catches upstream changes while the app stays open.
+const skillUpdateInterval = 24 * time.Hour
+
+// startSkillUpdateTimer starts (or restarts) the periodic forced-update ticker.
+func (a *App) startSkillUpdateTimer() {
+	if a.backendRuntime == nil {
+		return
+	}
+	a.backendRuntime.StartSkillUpdateTimer(skillUpdateInterval, a.periodicSkillUpdate)
 }
 
 // GetGitConflictPending returns true when a git conflict from startup pull is waiting to be resolved.
@@ -655,7 +672,11 @@ func (a *App) RenameCategory(oldName, newName string) error {
 	if normalizeCategoryName(newName) == defaultCategoryName {
 		return fmt.Errorf("不能重命名为默认分类")
 	}
-	return a.storage.RenameCategory(strings.TrimSpace(oldName), strings.TrimSpace(newName))
+	cfg, err := a.config.Load()
+	if err != nil {
+		return err
+	}
+	return a.newOrchestrationService().RenameSkillCategory(a.ctx, strings.TrimSpace(oldName), strings.TrimSpace(newName), cfg.Agents)
 }
 
 func (a *App) DeleteCategory(name string) error {
@@ -681,11 +702,19 @@ func (a *App) DeleteCategory(name string) error {
 
 func (a *App) MoveSkillCategory(skillID, category string) error {
 	category = normalizeCategoryName(category)
-	return a.storage.MoveCategory(skillID, category)
+	cfg, err := a.config.Load()
+	if err != nil {
+		return err
+	}
+	return a.newOrchestrationService().MoveSkillCategory(a.ctx, skillID, category, cfg.Agents)
 }
 
 func (a *App) DeleteSkill(skillID string) error {
-	if err := a.storage.Delete(skillID); err != nil {
+	cfg, err := a.config.Load()
+	if err != nil {
+		return err
+	}
+	if err := a.newOrchestrationService().DeleteSkillWithInstalls(a.ctx, skillID, cfg.Agents); err != nil {
 		return err
 	}
 	a.scheduleAutoBackup()
@@ -693,8 +722,13 @@ func (a *App) DeleteSkill(skillID string) error {
 }
 
 func (a *App) DeleteSkills(skillIDs []string) error {
+	cfg, err := a.config.Load()
+	if err != nil {
+		return err
+	}
+	svc := a.newOrchestrationService()
 	for _, id := range skillIDs {
-		if err := a.storage.Delete(id); err != nil {
+		if err := svc.DeleteSkillWithInstalls(a.ctx, id, cfg.Agents); err != nil {
 			return err
 		}
 	}
@@ -767,115 +801,21 @@ func (a *App) OpenURL(rawURL string) error {
 	return nil
 }
 
-// PushStarSkillsToAgents copies starred skill directories directly to the push directory of each
-// specified agent, skipping skills that already exist. Returns structured conflicts.
-func (a *App) PushStarSkillsToAgents(skillPaths []string, agentNames []string) ([]agentdomain.PushConflict, error) {
-	a.logInfof("push starred skills to agents started: skillCount=%d agentCount=%d", len(skillPaths), len(agentNames))
-	cfg, _ := a.config.Load()
-	tempSkills := make([]*skilldomain.InstalledSkill, 0, len(skillPaths))
-	for _, skillPath := range skillPaths {
-		tempSkills = append(tempSkills, &skilldomain.InstalledSkill{
-			Name: filepath.Base(skillPath),
-			Path: skillPath,
-		})
-	}
-	conflicts, err := newAgentIntegrationService().PushSkills(a.ctx, cfg.Agents, agentNames, tempSkills, false)
-	if err != nil {
-		a.logErrorf("push starred skills to agents failed: err=%v", err)
-		return nil, err
-	}
-	a.logInfof("push starred skills to agents completed: conflicts=%d", len(conflicts))
-	return conflicts, nil
-}
-
-// PushStarSkillsToAgentsForce copies starred skill directories to agent push directories,
-// overwriting any existing skills.
-func (a *App) PushStarSkillsToAgentsForce(skillPaths []string, agentNames []string) error {
-	a.logInfof("force push starred skills to agents started: skillCount=%d agentCount=%d", len(skillPaths), len(agentNames))
-	cfg, _ := a.config.Load()
-	tempSkills := make([]*skilldomain.InstalledSkill, 0, len(skillPaths))
-	for _, skillPath := range skillPaths {
-		tempSkills = append(tempSkills, &skilldomain.InstalledSkill{
-			Name: filepath.Base(skillPath),
-			Path: skillPath,
-		})
-	}
-	if _, err := newAgentIntegrationService().PushSkills(a.ctx, cfg.Agents, agentNames, tempSkills, true); err != nil {
-		a.logErrorf("force push starred skills to agents failed: err=%v", err)
-		return err
-	}
-	a.logInfof("force push starred skills to agents completed")
-	return nil
-}
-
 func (a *App) ImportLocal(dir, category string) (*skilldomain.InstalledSkill, error) {
 	cfg, err := a.config.Load()
 	if err != nil {
 		return nil, err
 	}
 	result, err := a.newOrchestrationService().ImportLocalSkill(a.ctx, orchestration.ImportLocalCommand{
-		SourceDir:          dir,
-		Category:           category,
-		AgentProfiles:      cfg.Agents,
-		AutoPushAgentNames: cfg.AutoPushAgents,
-		TriggerAutoBackup:  true,
+		SourceDir:         dir,
+		Category:          category,
+		AgentProfiles:     cfg.Agents,
+		TriggerAutoBackup: true,
 	})
 	if err != nil {
 		return nil, err
 	}
 	return result.Skill, nil
-}
-
-func (a *App) autoPushAgentTargets(cfg config.AppConfig) []agentdomain.AgentProfile {
-	if len(cfg.AutoPushAgents) == 0 {
-		return nil
-	}
-	selected := make(map[string]struct{}, len(cfg.AutoPushAgents))
-	for _, name := range cfg.AutoPushAgents {
-		selected[name] = struct{}{}
-	}
-	targets := make([]agentdomain.AgentProfile, 0, len(selected))
-	for _, agent := range cfg.Agents {
-		if !agent.Enabled {
-			continue
-		}
-		if _, ok := selected[agent.Name]; ok {
-			targets = append(targets, agent)
-		}
-	}
-	return targets
-}
-
-func (a *App) autoPushImportedSkillsToAgents(source string, imported []*skilldomain.InstalledSkill) {
-	a.autoPushSkillsToConfiguredAgents(source, imported, false)
-}
-
-func (a *App) autoPushSkillsToConfiguredAgents(source string, skills []*skilldomain.InstalledSkill, overwriteExisting bool) {
-	if len(skills) == 0 {
-		return
-	}
-	cfg, err := a.config.Load()
-	if err != nil {
-		a.logErrorf("auto push imported skills failed: source=%s load config failed: %v", source, err)
-		return
-	}
-	targets := a.autoPushAgentTargets(cfg)
-	if len(targets) == 0 {
-		a.logDebugf("auto push imported skills skipped: source=%s reason=no-target-agents", source)
-		return
-	}
-
-	a.logInfof("auto push imported skills started: source=%s skillCount=%d agentCount=%d overwriteExisting=%t", source, len(skills), len(targets), overwriteExisting)
-	targetNames := make([]string, 0, len(targets))
-	for _, profile := range targets {
-		targetNames = append(targetNames, profile.Name)
-	}
-	conflicts, err := newAgentIntegrationService().PushSkills(a.ctx, targets, targetNames, skills, overwriteExisting)
-	if err != nil {
-		a.logErrorf("auto push imported skills failed: source=%s err=%v", source, err)
-		return
-	}
-	a.logInfof("auto push imported skills completed: source=%s skillCount=%d agentCount=%d conflicts=%d overwriteExisting=%t", source, len(skills), len(targets), len(conflicts), overwriteExisting)
 }
 
 // --- Sync ---
@@ -940,47 +880,6 @@ func (a *App) DeleteAgentSkill(agentName string, skillPath string) error {
 	return nil
 }
 
-// CheckMissingAgentPushDirs returns agent names and paths whose push directory does not yet exist.
-// Each element is map{"name": agentName, "dir": pushDir}.
-func (a *App) CheckMissingAgentPushDirs(agentNames []string) ([]agentdomain.MissingPushDir, error) {
-	cfg, _ := a.config.Load()
-	return newAgentIntegrationService().CheckMissingPushDirs(cfg.Agents, agentNames)
-}
-
-// PushToAgents pushes selected skills to target agents.
-// Returns structured conflicts that were skipped.
-func (a *App) PushToAgents(skillIDs []string, agentNames []string) ([]agentdomain.PushConflict, error) {
-	cfg, err := a.config.Load()
-	if err != nil {
-		return nil, err
-	}
-	result, err := a.newOrchestrationService().PushInstalledSkills(a.ctx, orchestration.PushInstalledSkillsCommand{
-		SkillIDs:      skillIDs,
-		AgentNames:    agentNames,
-		AgentProfiles: cfg.Agents,
-		Force:         false,
-	})
-	if err != nil {
-		return nil, err
-	}
-	return result.Conflicts, nil
-}
-
-// PushToAgentsForce pushes and overwrites conflicts.
-func (a *App) PushToAgentsForce(skillIDs []string, agentNames []string) error {
-	cfg, err := a.config.Load()
-	if err != nil {
-		return err
-	}
-	_, err = a.newOrchestrationService().PushInstalledSkills(a.ctx, orchestration.PushInstalledSkillsCommand{
-		SkillIDs:      skillIDs,
-		AgentNames:    agentNames,
-		AgentProfiles: cfg.Agents,
-		Force:         true,
-	})
-	return err
-}
-
 // PullFromAgent imports selected skills from an agent into SkillFlow storage.
 func (a *App) PullFromAgent(agentName string, skillPaths []string, category string) ([]string, error) {
 	cfg, err := a.config.Load()
@@ -988,14 +887,13 @@ func (a *App) PullFromAgent(agentName string, skillPaths []string, category stri
 		return nil, err
 	}
 	result, err := a.newOrchestrationService().PullFromAgent(a.ctx, orchestration.PullFromAgentCommand{
-		AgentName:          agentName,
-		SkillPaths:         skillPaths,
-		Category:           category,
-		AgentProfiles:      cfg.Agents,
-		RepoScanMaxDepth:   cfg.RepoScanMaxDepth,
-		Force:              false,
-		AutoPushAgentNames: cfg.AutoPushAgents,
-		TriggerAutoBackup:  true,
+		AgentName:         agentName,
+		SkillPaths:        skillPaths,
+		Category:          category,
+		AgentProfiles:     cfg.Agents,
+		RepoScanMaxDepth:  cfg.RepoScanMaxDepth,
+		Force:             false,
+		TriggerAutoBackup: true,
 	})
 	if err != nil {
 		return nil, err
@@ -1013,14 +911,13 @@ func (a *App) PullFromAgentForce(agentName string, skillPaths []string, category
 		return err
 	}
 	result, err := a.newOrchestrationService().PullFromAgent(a.ctx, orchestration.PullFromAgentCommand{
-		AgentName:          agentName,
-		SkillPaths:         skillPaths,
-		Category:           category,
-		AgentProfiles:      cfg.Agents,
-		RepoScanMaxDepth:   cfg.RepoScanMaxDepth,
-		Force:              true,
-		AutoPushAgentNames: cfg.AutoPushAgents,
-		TriggerAutoBackup:  true,
+		AgentName:         agentName,
+		SkillPaths:        skillPaths,
+		Category:          category,
+		AgentProfiles:     cfg.Agents,
+		RepoScanMaxDepth:  cfg.RepoScanMaxDepth,
+		Force:             true,
+		TriggerAutoBackup: true,
 	})
 	if err != nil {
 		return err
@@ -1161,163 +1058,56 @@ func (a *App) ListCloudProviders() []map[string]any {
 
 // --- Updates ---
 
-func (a *App) CheckUpdates() error {
-	a.logInfof("check skill updates started")
-	skills, err := a.storage.ListAll()
-	if err != nil {
-		a.logErrorf("check skill updates failed: %v", err)
-		return err
-	}
-
-	type updateGroup struct {
-		LogicalKey string
-		Skills     []*skilldomain.InstalledSkill
-	}
-
-	groups := map[string]*updateGroup{}
-	for _, sk := range skills {
-		if sk == nil || !sk.IsGitHub() {
-			continue
-		}
-		logicalKey, logicalErr := logicalkey.GitFromRepoURL(sk.SourceURL, sk.SourceSubPath)
-		if logicalErr != nil || strings.TrimSpace(logicalKey) == "" {
-			if logicalErr != nil {
-				a.logErrorf("check skill updates failed: skillID=%s name=%s err=%v", sk.ID, sk.Name, logicalErr)
-			}
-			continue
-		}
-		group := groups[logicalKey]
-		if group == nil {
-			group = &updateGroup{LogicalKey: logicalKey}
-			groups[logicalKey] = group
-		}
-		group.Skills = append(group.Skills, sk)
-	}
-
-	for _, group := range groups {
-		reference := group.Skills[0]
-		a.logInfof("check skill updates started: logicalKey=%s instances=%d", group.LogicalKey, len(group.Skills))
-		checkedAt := time.Now()
-		_, latestSHA, err := a.cachedSkillSourceDir(reference)
-		if err != nil {
-			a.logErrorf("check skill updates failed: logicalKey=%s repo=%s subPath=%s err=%v", group.LogicalKey, reference.SourceURL, reference.SourceSubPath, err)
-			for _, sk := range group.Skills {
-				sk.LastCheckedAt = checkedAt
-				sk.LatestSHA = ""
-				_ = a.storage.SaveMeta(sk)
-			}
-			continue
-		}
-		for _, sk := range group.Skills {
-			sk.LastCheckedAt = checkedAt
-			if latestSHA != "" && latestSHA != sk.SourceSHA {
-				sk.LatestSHA = latestSHA
-			} else {
-				sk.LatestSHA = ""
-			}
-			_ = a.storage.SaveMeta(sk)
-			if sk.LatestSHA != "" {
-				a.hub.Publish(eventbus.Event{
-					Type: eventbus.EventUpdateAvailable,
-					Payload: eventbus.UpdateAvailablePayload{
-						SkillID:    sk.ID,
-						SkillName:  sk.Name,
-						CurrentSHA: sk.SourceSHA,
-						LatestSHA:  latestSHA,
-					},
-				})
-			}
-		}
-		a.logInfof("check skill updates completed: logicalKey=%s latestSHA=%s", group.LogicalKey, latestSHA)
-	}
-	a.logInfof("check skill updates completed")
-	return nil
-}
-
-// UpdateSkill refreshes an installed GitHub skill from the local cached repo copy.
-func (a *App) UpdateSkill(skillID string) error {
-	cfg, err := a.config.Load()
-	if err != nil {
-		return err
-	}
-	if _, err := a.newOrchestrationService().UpdateInstalledSkill(a.ctx, orchestration.UpdateInstalledSkillCommand{
-		SkillID:            skillID,
-		AgentProfiles:      cfg.Agents,
-		AutoPushAgentNames: cfg.AutoPushAgents,
-		TriggerAutoBackup:  true,
-	}); err != nil {
-		return err
-	}
-	a.hub.Publish(eventbus.Event{Type: eventbus.EventSkillsUpdated})
-	return nil
-}
-
-func (a *App) autoUpdateInstalledSkillsForRepos(source string, repoURLs []string) {
+// autoUpdateInstalledSkills force-applies pending skill updates (issue #104:
+// no check button, no opt-out switch). repoURLs limits the scope to refreshed
+// repos; empty means all GitHub-backed skills. Emits skills.updated per
+// success and skills.update_failed per failure for frontend status strips.
+func (a *App) autoUpdateInstalledSkills(source string, repoURLs []string) {
 	cfg, err := a.config.Load()
 	if err != nil {
 		a.logErrorf("auto update installed skills failed: source=%s load config failed: %v", source, err)
 		return
 	}
-	if !cfg.AutoUpdateSkills {
-		a.logDebugf("auto update installed skills skipped: source=%s reason=disabled", source)
-		return
-	}
-
-	repoSources := make(map[string]struct{}, len(repoURLs))
-	for _, repoURL := range repoURLs {
-		repoSource, err := platformgit.RepoSource(repoURL)
-		if err != nil || strings.TrimSpace(repoSource) == "" {
-			if err != nil {
-				a.logErrorf("auto update installed skills failed: source=%s repo=%s err=%v", source, repoURL, err)
-			}
-			continue
-		}
-		repoSources[repoSource] = struct{}{}
-	}
-	if len(repoSources) == 0 {
-		a.logDebugf("auto update installed skills skipped: source=%s reason=no-repos", source)
-		return
-	}
-
-	skills, err := a.storage.ListAll()
+	result, err := a.newOrchestrationService().AutoUpdateInstalledSkills(a.ctx, orchestration.AutoUpdateInstalledSkillsCommand{
+		RepoURLs:      repoURLs,
+		AgentProfiles: cfg.Agents,
+		Trigger:       source,
+	})
 	if err != nil {
-		a.logErrorf("auto update installed skills failed: source=%s load skills failed: %v", source, err)
+		a.logErrorf("auto update installed skills failed: source=%s err=%v", source, err)
 		return
 	}
-
-	updatedCount := 0
-	for _, sk := range skills {
-		if sk == nil || !sk.IsGitHub() {
-			continue
-		}
-		repoSource, err := platformgit.RepoSource(sk.SourceURL)
-		if err != nil {
-			a.logErrorf("auto update installed skills failed: source=%s skillID=%s name=%s err=%v", source, sk.ID, sk.Name, err)
-			continue
-		}
-		if _, ok := repoSources[repoSource]; !ok {
-			continue
-		}
-
-		_, latestSHA, err := a.cachedSkillSourceDir(sk)
-		if err != nil {
-			a.logErrorf("auto update installed skills failed: source=%s skillID=%s name=%s err=%v", source, sk.ID, sk.Name, err)
-			continue
-		}
-		if latestSHA == "" || latestSHA == sk.SourceSHA {
-			continue
-		}
-
-		a.logInfof("auto update installed skill started: source=%s skillID=%s name=%s repo=%s", source, sk.ID, sk.Name, sk.SourceURL)
-		if err := a.UpdateSkill(sk.ID); err != nil {
-			a.logErrorf("auto update installed skills failed: source=%s skillID=%s name=%s err=%v", source, sk.ID, sk.Name, err)
-			continue
-		}
-		updatedCount++
-		a.logInfof("auto update installed skill completed: source=%s skillID=%s name=%s repo=%s", source, sk.ID, sk.Name, sk.SourceURL)
+	backedUp := make(map[string]struct{}, len(result.LocalEditsBackedUp))
+	for _, id := range result.LocalEditsBackedUp {
+		backedUp[id] = struct{}{}
 	}
-
-	a.logInfof("auto update installed skills completed: source=%s updated=%d", source, updatedCount)
+	for _, skill := range result.Updated {
+		if skill == nil {
+			continue
+		}
+		_, localEdits := backedUp[skill.ID]
+		a.hub.Publish(eventbus.Event{
+			Type: eventbus.EventSkillsUpdated,
+			Payload: eventbus.SkillsUpdatedPayload{
+				SkillID:            skill.ID,
+				SkillName:          skill.Name,
+				Trigger:            source,
+				LocalEditsBackedUp: localEdits,
+			},
+		})
+	}
+	for _, failure := range result.Failed {
+		a.hub.Publish(eventbus.Event{
+			Type: eventbus.EventSkillsUpdateFailed,
+			Payload: eventbus.SkillsUpdateFailedPayload{
+				SkillID:   failure.SkillID,
+				SkillName: failure.Name,
+				Reason:    failure.Reason,
+				Trigger:   source,
+			},
+		})
+	}
+	a.logInfof("auto update installed skills completed: source=%s updated=%d failed=%d", source, len(result.Updated), len(result.Failed))
 }
 
 func (a *App) cachedSkillSourceDir(sk *skilldomain.InstalledSkill) (string, string, error) {
@@ -1368,12 +1158,29 @@ func (a *App) cachedSkillSourceDir(sk *skilldomain.InstalledSkill) (string, stri
 	return sourceDir, latestSHA, nil
 }
 
-func (a *App) checkUpdatesOnStartup() {
-	_ = a.CheckUpdates()
-}
-
 func (a *App) updateStarredReposOnStartup() {
 	_ = a.UpdateAllStarredRepos()
+}
+
+func (a *App) reconcileSkillInstallsOnStartup() {
+	cfg, err := a.config.Load()
+	if err != nil {
+		a.logErrorf("reconcile skill installs failed: load config err=%v", err)
+		return
+	}
+	if err := a.newOrchestrationService().ReconcileSkillInstalls(cfg.Agents); err != nil {
+		a.logErrorf("reconcile skill installs failed: err=%v", err)
+	}
+}
+
+// periodicSkillUpdate refreshes all starred repo caches and force-applies
+// pending skill updates every 24 hours (issue #104 polling trigger).
+func (a *App) periodicSkillUpdate() {
+	a.logInfof("periodic skill update started")
+	if err := a.UpdateAllStarredRepos(); err != nil {
+		a.logErrorf("periodic skill update failed: refresh repos err=%v", err)
+	}
+	// UpdateAllStarredRepos already triggers auto-update for successful repos.
 }
 
 // OpenFolderDialog wraps Wails file dialog for frontend use.
@@ -1528,7 +1335,7 @@ func (a *App) UpdateStarredRepo(repoURL string) error {
 		a.logErrorf("update starred repo failed: repo=%s err=%s", repo.URL, repo.SyncError)
 	} else {
 		a.logInfof("update starred repo completed: repo=%s", repo.URL)
-		a.autoUpdateInstalledSkillsForRepos("starred.refresh.one", []string{repo.URL})
+		a.autoUpdateInstalledSkills("starred.refresh.one", []string{repo.URL})
 	}
 	a.hub.Publish(eventbus.Event{
 		Type: eventbus.EventStarSyncProgress,
@@ -1573,7 +1380,7 @@ func (a *App) UpdateAllStarredRepos() error {
 			},
 		})
 	}
-	a.autoUpdateInstalledSkillsForRepos("starred.refresh.all", successfulRepoURLs)
+	a.autoUpdateInstalledSkills("starred.refresh.all", successfulRepoURLs)
 	a.hub.Publish(eventbus.Event{Type: eventbus.EventStarSyncDone})
 	a.logInfof("update all starred repos completed")
 	return nil
@@ -1603,13 +1410,12 @@ func (a *App) ImportStarSkills(skillPaths []string, repoURL, category string) er
 		return fmt.Errorf("starred repo not found: %s", repoURL)
 	}
 	_, err = a.newOrchestrationService().ImportRepoSourceSkills(a.ctx, orchestration.ImportRepoSourceSkillsCommand{
-		SkillPaths:         skillPaths,
-		RepoRootDir:        repoLocalDir,
-		CanonicalRepoURL:   canonicalRepoURL,
-		Category:           category,
-		AgentProfiles:      cfg.Agents,
-		AutoPushAgentNames: cfg.AutoPushAgents,
-		TriggerAutoBackup:  true,
+		SkillPaths:        skillPaths,
+		RepoRootDir:       repoLocalDir,
+		CanonicalRepoURL:  canonicalRepoURL,
+		Category:          category,
+		AgentProfiles:     cfg.Agents,
+		TriggerAutoBackup: true,
 	})
 	return err
 }

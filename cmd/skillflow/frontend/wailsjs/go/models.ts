@@ -708,12 +708,11 @@ export namespace config {
 	
 	export class AppConfig {
 	    repoCacheDir: string;
-	    autoUpdateSkills: boolean;
-	    autoPushAgents: string[];
 	    launchAtLogin: boolean;
 	    defaultCategory: string;
 	    logLevel: string;
 	    repoScanMaxDepth: number;
+	    skillInstallMode: string;
 	    agents: domain.AgentProfile[];
 	    cloud: app.CloudConfig;
 	    cloudProfiles?: Record<string, app.CloudProviderConfig>;
@@ -729,12 +728,11 @@ export namespace config {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.repoCacheDir = source["repoCacheDir"];
-	        this.autoUpdateSkills = source["autoUpdateSkills"];
-	        this.autoPushAgents = source["autoPushAgents"];
 	        this.launchAtLogin = source["launchAtLogin"];
 	        this.defaultCategory = source["defaultCategory"];
 	        this.logLevel = source["logLevel"];
 	        this.repoScanMaxDepth = source["repoScanMaxDepth"];
+	        this.skillInstallMode = source["skillInstallMode"];
 	        this.agents = this.convertValues(source["agents"], domain.AgentProfile);
 	        this.cloud = this.convertValues(source["cloud"], app.CloudConfig);
 	        this.cloudProfiles = this.convertValues(source["cloudProfiles"], app.CloudProviderConfig, true);
@@ -877,6 +875,24 @@ export namespace domain {
 	        this.DisabledGroupNames = source["DisabledGroupNames"];
 	    }
 	}
+	export class InstallResult {
+	    agentName: string;
+	    mode: string;
+	    downgraded?: boolean;
+	    overwroteUnmanaged?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new InstallResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.agentName = source["agentName"];
+	        this.mode = source["mode"];
+	        this.downgraded = source["downgraded"];
+	        this.overwroteUnmanaged = source["overwroteUnmanaged"];
+	    }
+	}
 	export class InstalledSkill {
 	    ID: string;
 	    Name: string;
@@ -887,12 +903,16 @@ export namespace domain {
 	    SourceSubPath: string;
 	    SourceSHA: string;
 	    LatestSHA: string;
+	    ContentHash: string;
 	    // Go type: time
 	    InstalledAt: any;
 	    // Go type: time
 	    UpdatedAt: any;
 	    // Go type: time
 	    LastCheckedAt: any;
+	    LastUpdateError: string;
+	    // Go type: time
+	    LastUpdateErrorAt: any;
 	
 	    static createFrom(source: any = {}) {
 	        return new InstalledSkill(source);
@@ -909,9 +929,12 @@ export namespace domain {
 	        this.SourceSubPath = source["SourceSubPath"];
 	        this.SourceSHA = source["SourceSHA"];
 	        this.LatestSHA = source["LatestSHA"];
+	        this.ContentHash = source["ContentHash"];
 	        this.InstalledAt = this.convertValues(source["InstalledAt"], null);
 	        this.UpdatedAt = this.convertValues(source["UpdatedAt"], null);
 	        this.LastCheckedAt = this.convertValues(source["LastCheckedAt"], null);
+	        this.LastUpdateError = source["LastUpdateError"];
+	        this.LastUpdateErrorAt = this.convertValues(source["LastUpdateErrorAt"], null);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -950,20 +973,6 @@ export namespace domain {
 	        this.paths = source["paths"];
 	        this.agents = source["agents"];
 	        this.enabled = source["enabled"];
-	    }
-	}
-	export class MissingPushDir {
-	    name: string;
-	    dir: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new MissingPushDir(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.dir = source["dir"];
 	    }
 	}
 	export class MissingSecretItem {
@@ -1528,6 +1537,22 @@ export namespace main {
 	        this.status = source["status"];
 	    }
 	}
+	export class SkillInstallTarget {
+	    agentName: string;
+	    dir: string;
+	    dirExists: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SkillInstallTarget(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.agentName = source["agentName"];
+	        this.dir = source["dir"];
+	        this.dirExists = source["dirExists"];
+	    }
+	}
 	export class SubagentInstallTarget {
 	    agentName: string;
 	    dir: string;
@@ -1565,6 +1590,87 @@ export namespace main {
 
 }
 
+export namespace orchestration {
+	
+	export class InstallNameConflict {
+	    agentName: string;
+	    existingSkillId: string;
+	    existingCategory: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new InstallNameConflict(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.agentName = source["agentName"];
+	        this.existingSkillId = source["existingSkillId"];
+	        this.existingCategory = source["existingCategory"];
+	    }
+	}
+	export class InstallSkillResult {
+	    Results: domain.InstallResult[];
+	    Conflicts: InstallNameConflict[];
+	
+	    static createFrom(source: any = {}) {
+	        return new InstallSkillResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Results = this.convertValues(source["Results"], domain.InstallResult);
+	        this.Conflicts = this.convertValues(source["Conflicts"], InstallNameConflict);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SkillInstallStatusEntry {
+	    agentName: string;
+	    dir: string;
+	    dirExists: boolean;
+	    installed: boolean;
+	    mode?: string;
+	    unmanagedExists: boolean;
+	    foreignLink: boolean;
+	    nameConflict: boolean;
+	    conflictSkillId?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SkillInstallStatusEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.agentName = source["agentName"];
+	        this.dir = source["dir"];
+	        this.dirExists = source["dirExists"];
+	        this.installed = source["installed"];
+	        this.mode = source["mode"];
+	        this.unmanagedExists = source["unmanagedExists"];
+	        this.foreignLink = source["foreignLink"];
+	        this.nameConflict = source["nameConflict"];
+	        this.conflictSkillId = source["conflictSkillId"];
+	    }
+	}
+
+}
+
 export namespace shellsettings {
 	
 	export class ProxyConfig {
@@ -1592,11 +1698,20 @@ export namespace skills {
 	    path: string;
 	    category: string;
 	    source: string;
+	    sourceUrl: string;
+	    sourceSubPath: string;
 	    sourceSha: string;
 	    latestSha: string;
 	    updatable: boolean;
 	    pushed: boolean;
 	    pushedAgents: string[];
+	    installedAgents: string[];
+	    installedModes: Record<string, string>;
+	    // Go type: time
+	    installedAt: any;
+	    lastUpdateError?: string;
+	    // Go type: time
+	    lastUpdateErrorAt?: any;
 	
 	    static createFrom(source: any = {}) {
 	        return new InstalledSkillEntry(source);
@@ -1609,12 +1724,37 @@ export namespace skills {
 	        this.path = source["path"];
 	        this.category = source["category"];
 	        this.source = source["source"];
+	        this.sourceUrl = source["sourceUrl"];
+	        this.sourceSubPath = source["sourceSubPath"];
 	        this.sourceSha = source["sourceSha"];
 	        this.latestSha = source["latestSha"];
 	        this.updatable = source["updatable"];
 	        this.pushed = source["pushed"];
 	        this.pushedAgents = source["pushedAgents"];
+	        this.installedAgents = source["installedAgents"];
+	        this.installedModes = source["installedModes"];
+	        this.installedAt = this.convertValues(source["installedAt"], null);
+	        this.lastUpdateError = source["lastUpdateError"];
+	        this.lastUpdateErrorAt = this.convertValues(source["lastUpdateErrorAt"], null);
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class StarSkillEntry {
 	    name: string;
@@ -1629,6 +1769,7 @@ export namespace skills {
 	    updatable: boolean;
 	    pushed: boolean;
 	    pushedAgents: string[];
+	    installedAgents: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new StarSkillEntry(source);
@@ -1648,6 +1789,7 @@ export namespace skills {
 	        this.updatable = source["updatable"];
 	        this.pushed = source["pushed"];
 	        this.pushedAgents = source["pushedAgents"];
+	        this.installedAgents = source["installedAgents"];
 	    }
 	}
 

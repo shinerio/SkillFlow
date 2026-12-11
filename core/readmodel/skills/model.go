@@ -1,6 +1,10 @@
 package skills
 
-import agentdomain "github.com/shinerio/skillflow/core/agentintegration/domain"
+import (
+	"time"
+
+	agentdomain "github.com/shinerio/skillflow/core/agentintegration/domain"
+)
 
 const (
 	InstalledSkillsSnapshotName = "installed_skills"
@@ -9,16 +13,27 @@ const (
 )
 
 type InstalledSkillEntry struct {
-	ID           string   `json:"id"`
-	Name         string   `json:"name"`
-	Path         string   `json:"path"`
-	Category     string   `json:"category"`
-	Source       string   `json:"source"`
-	SourceSHA    string   `json:"sourceSha"`
-	LatestSHA    string   `json:"latestSha"`
+	ID            string   `json:"id"`
+	Name          string   `json:"name"`
+	Path          string   `json:"path"`
+	Category      string   `json:"category"`
+	Source        string   `json:"source"`
+	SourceURL     string   `json:"sourceUrl"`
+	SourceSubPath string   `json:"sourceSubPath"`
+	SourceSHA     string   `json:"sourceSha"`
+	LatestSHA     string   `json:"latestSha"`
 	Updatable    bool     `json:"updatable"`
 	Pushed       bool     `json:"pushed"`
 	PushedAgents []string `json:"pushedAgents"`
+	// InstalledAgents is the managed install state from install records — the
+	// source of truth for the My Skills card display (issue #104).
+	InstalledAgents []string `json:"installedAgents"`
+	// InstalledModes maps agentName -> actual install mode, used by the delete
+	// confirmation to count removed links vs kept copies.
+	InstalledModes    map[string]string `json:"installedModes"`
+	InstalledAt       time.Time `json:"installedAt"`
+	LastUpdateError   string    `json:"lastUpdateError,omitempty"`
+	LastUpdateErrorAt time.Time `json:"lastUpdateErrorAt,omitempty"`
 }
 
 type StarSkillEntry struct {
@@ -34,6 +49,9 @@ type StarSkillEntry struct {
 	Updatable    bool     `json:"updatable"`
 	Pushed       bool     `json:"pushed"`
 	PushedAgents []string `json:"pushedAgents"`
+	// InstalledAgents mirrors the library skill's managed installs (records),
+	// used by the starred card "installed to N agents" badge.
+	InstalledAgents []string `json:"installedAgents"`
 }
 
 type InstalledSkillsInput struct {

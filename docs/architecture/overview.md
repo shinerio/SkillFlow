@@ -39,7 +39,7 @@ core/
 - `memorycatalog` owns the truth for main/module memories and their sync state across agent memory and rules files.
 - `subagentcatalog` owns the truth for subagent persona cards and their install state in agent persona directories.
 - `mcpcatalog` owns the truth for the MCP server library, local secret readiness gating, and surgical distribution into agent MCP config files.
-- `agentintegration` owns the truth for agent profiles, push/pull semantics, and agent-side presence rules.
+- `agentintegration` owns the truth for agent profiles, skill install records (managed symlink/copy installs), install/uninstall and pull semantics, and agent-side presence rules.
 - `skillsource` owns tracked repositories, logical skill sources, and source-side discovery state.
 - `backup` owns backup and restore planning, not the business truth of skills or prompts.
 - `core/config` is a settings facade for transport and shell coordination. It does not own business truth by itself.
@@ -54,6 +54,8 @@ In the current product shape, `skillsource` contains two different domain concep
 - `SkillSource`: the logical source of one skill, identified by `repo + subpath`
 
 One `StarRepo` may expose many `SkillSource` records.
+
+Skill installation into agents is record-backed: device-local install records (symlink by default, copy fallback) are the source of truth for "installed to agent" state, while filesystem presence only drives unmanaged-content warnings and pull candidates. Updates from tracked sources are force-applied automatically (startup, starred-repo refresh, and a daemon-only 24h ticker) and propagate to managed installs; there is no auto-push pipeline.
 
 ## Core Architectural Principles
 
@@ -87,4 +89,4 @@ Only stable concepts shared by multiple contexts belong in `shared/`, such as lo
 
 If a unified content view is needed, build it in `readmodel/` or application queries rather than by forcing a common domain parent type.
 
-*Last updated: 2026-12-11*
+*Last updated: 2026-12-12*

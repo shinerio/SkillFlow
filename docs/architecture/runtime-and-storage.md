@@ -40,6 +40,24 @@ SkillFlow uses a daemon/UI split:
 - frontend business calls are proxied from the `ui` process to the `daemon` over the local authenticated loopback gateway instead of directly binding the full backend runtime into the UI process
 - closing or hiding the main window exits the `ui` process without killing the `daemon`; showing the app again cold-starts a fresh UI process
 
+## Background Timers and Startup Tasks
+
+Shell startup tasks (`cmd/skillflow/app_startup.go`, daemon/server host only):
+
+| Task | Delay | Purpose |
+|------|-------|---------|
+| `git.pull` | 750ms | startup pull when the git backup provider is enabled |
+| `starred.refresh` | 3s | refresh all starred repo caches, then force-apply pending skill updates |
+| `skills.reconcile_installs` | 4s | reconcile install records against the filesystem |
+| `app.check_update` | 8s | app self-update check (unchanged) |
+
+The former `skills.check_updates` task was removed: update detection and application are one forced step.
+
+Background timers live in the daemon runtime (`core/platform/daemon`) and are started by the shared `daemonHost`, never by the UI process:
+
+- cloud auto-backup ticker driven by `cloud.syncIntervalMinutes` (unchanged)
+- a fixed 24h forced skill update ticker (`StartSkillUpdateTimer`): refresh all starred repo caches, then force-apply pending updates for successfully refreshed repos; it is restarted when settings are reloaded
+
 ## Headless Server Build
 
 The server build turns the same package into a single headless process for machines without a desktop session, such as a Linux server.
@@ -140,14 +158,16 @@ Current persisted layout is split between the fixed app-data root and the option
 
 ```text
 <AppDataDir>/
-  config.json          # shared sync-safe settings payload
+  config.json          # shared sync-safe settings payload (includes skillInstallMode)
   config_local.json    # local-only settings, paths, secrets, and runtime state
   star_repos.json      # tracked repository state for skillsource
   star_repos_local.json
+  agent_installs_local.json  # agentintegration install registry (skillID x agentName -> mode/installedAt); local-only
   skills/
     <category>/<skill>/
-  meta/
-  meta_local/
+  meta/                # shared skill metadata (includes ContentHash fingerprint)
+  meta_local/          # local-only skill metadata (includes lastUpdateError/lastUpdateErrorAt)
+  skill_update_backups/      # pre-overwrite backups of locally edited skills (<name>-<timestamp>, 3 kept per skill); excluded from backup
   prompts/
     <category>/<name>/
   subagents/
@@ -165,6 +185,8 @@ Current persisted layout is split between the fixed app-data root and the option
 
 `config.json` and `config_local.json` are flat shared/local payloads managed through `core/config`. Ownership is logical rather than literal top-level namespacing, so the physical files do not mirror bounded contexts 1:1.
 
+Backup scope is filtered by `core/backup/infra/snapshot/path_filter.go`: excluded directories are `cache`, `runtime`, `logs`, `meta_local`, `skill_update_backups`, and `.git`; files matching `*local.json` (including `agent_installs_local.json`) are never backed up or git-synced. Install records therefore stay device-local: a cloud restore onto a new device shows skills as not installed until the user installs again.
+
 ## Configuration Ownership
 
 `config.json` and `config_local.json` are shared storage files. Ownership of the fields inside them is still split by context and platform concern.
@@ -177,7 +199,7 @@ Logical ownership:
   - local repo cache root for starred-repo clones
 - `agentintegration`
   - agent profiles
-  - auto-push policy
+  - skill install mode (`skillInstallMode`, shared; symlink by default, applies to new installs only)
   - recursive repo/agent scan depth
 - `backup`
   - active backup profile
@@ -196,13 +218,19 @@ Additional persisted ownership outside `config*.json`:
 - `skillsource`
   - tracked repo state in `star_repos.json` / `star_repos_local.json`
   - repo cache directories under the current `repoCacheDir` (default `<AppDataDir>/cache/repos`)
+- `agentintegration`
+  - install registry in `agent_installs_local.json` (device-local, atomic read/write via `infra/installrepo`)
+- `orchestration`
+  - pre-overwrite local-edit backups under `skill_update_backups/` (device-local, excluded from backup)
 
 Implementation ownership:
 
 - app-data path ownership lives in `core/platform/appdata`
 - the HTTP gateway and its options live in `core/platform/daemon`; the shared backend host that wires the runtime to the gateway lives in `cmd/skillflow/process_host.go`
 - shell proxy, window, log-level, and skipped-update preferences live in `core/platform/shellsettings` plus `core/platform/settingsstore`
-- cross-context write flows for import, push/pull, update, and restore compensation live in `core/orchestration`
+- cross-context write flows for import, install/uninstall, pull, forced update, and restore compensation live in `core/orchestration`, serialized per `skillID`
+- symlink-tolerant directory copying lives in `core/platform/fscopy` (resolves the source root via `EvalSymlinks`); cross-platform link creation/detection lives in `core/agentintegration/infra/link` (Windows junctions report `ModeIrregular` in Go 1.23+, so detection covers `ModeSymlink | ModeIrregular`)
+- the one-time install-model cutover (legacy copy adoption, `ContentHash` backfill, removal of the old `autoUpdateSkills` / `autoPushAgents` config keys) lives in `core/platform/upgrade` and runs before config load
 - installed-skill, starred-skill, and agent-presence composition lives in `core/readmodel/skills` plus `core/readmodel/viewstate`
 - `core/config` is the frontend-facing settings facade and split/merge persistence adapter around these context- and platform-owned settings components
 
@@ -213,6 +241,7 @@ Repositories:
 - installed skill metadata store
 - prompt library store
 - agent profile store
+- skill install registry store (`agent_installs_local.json`)
 - source-tracking store
 - settings facade persistence views
 
@@ -228,6 +257,8 @@ Gateways:
 
 Event forwarding to the frontend remains a shell integration concern. Event publication belongs close to application services and orchestration services.
 
+Forced skill updates publish `skills.updated` per success with payload `{skillId, skillName, trigger, localEditsBackedUp}` and `skills.update_failed` per failure with payload `{skillId, skillName, reason, trigger}`; the frontend aggregates them into status strips. The former `update.available`, `skill.conflict`, and `sync.completed` skill event types were removed. On Web, the same payloads are delivered through the daemon event stream (`GET /events`, ndjson).
+
 Derived snapshots such as installed-skill cards or aggregated agent presence should live under `readmodel/` or context-local `infra/projection/`, not inside domain models.
 
 ## Logging and Path Portability
@@ -239,4 +270,4 @@ Existing constraints remain in force:
 - local-only machine-specific paths stay in local settings namespaces
 - secrets must never be written to logs
 
-*Last updated: 2026-11-29*
+*Last updated: 2026-12-12*

@@ -38,7 +38,8 @@ The main rule is:
 
 - `CreateInstalledSkillFromSource` should enforce the `repo + subpath -> one installed skill` constraint for repository-backed skills.
 - `ImportLocalSkill` should generate `LogicalSkillKey` from a canonicalized content snapshot for manually imported skills and persist that key because there is no `SkillSourceRef` to derive from later.
-- update checks that only refresh version state stay in this context even if source hints come from `skillsource`.
+- import records the `ContentHash` content fingerprint in shared meta; `OverwriteFromDir` performs an atomic temp-directory + rename swap and refreshes the fingerprint, keeping the library path stable for managed symlinks.
+- forced-update failure diagnostics (`LastUpdateError` / `LastUpdateErrorAt`) persist in `meta_local/` and are cleared by the next successful update.
 
 ## `promptcatalog`
 
@@ -101,12 +102,15 @@ The main rule is:
 - `RemoveAgentProfile`
 - `EnableAgentProfile`
 - `DisableAgentProfile`
-- `PushInstalledSkills`
-- `PushInstalledSkillsForce`
+- `InstallSkillToAgents`
+- `UninstallSkillFromAgents`
+- `RefreshManagedInstalls`
+- `RepairSkillLinks`
+- `CleanupSkillInstalls`
+- `ReconcileInstalls`
 - `PullSkillsFromAgent`
 - `PullSkillsFromAgentForce`
 - `DeleteAgentSkill`
-- `ReconcileAutoPushPolicy`
 
 ### Queries
 
@@ -114,12 +118,17 @@ The main rule is:
 - `ListAgentProfiles`
 - `ScanAgentSkills`
 - `ListAgentSkills`
-- `CheckMissingAgentPushDirs`
-- `ResolveAgentSkillPresence`
+- `BuildPresenceIndex`
+- `SkillInstallStatus`
+- `InstallRecords`
+- `ManagedInstallPaths`
 
 ### Notes
 
-- push and pull conflict detection belongs here, not in shell adapters or source-management code
+- install records (`agent_installs_local.json`, device-local) are the source of truth for "installed to agent" state after reconciliation; the presence index only drives unmanaged same-name warnings and pull candidates
+- install mode is strictly global (`skillInstallMode`, symlink by default, applies to new installs only); agents verified not to follow links are downgraded to copy, and link-creation failures fall back to copy with a reported result
+- pull conflict detection and install overwrite warnings belong here, not in shell adapters or source-management code
+- the legacy `PushSkills` / `CheckMissingPushDirs` service methods remain as port capabilities without production callers; the App-facing push entries were removed
 - this context should consume installed-skill summaries rather than holding `skillcatalog` aggregates directly
 
 ## `skillsource`
@@ -197,27 +206,53 @@ The following flows should not be owned by a single bounded context.
 Typical sequence:
 
 1. read candidate source data from `skillsource`
-2. create or reconcile installed skill in `skillcatalog`
-3. optionally push to configured agents through `agentintegration`
-4. optionally trigger backup through `backup`
+2. create or reconcile installed skill in `skillcatalog` (records `SourceSHA` and `ContentHash`)
+3. optionally trigger backup through `backup`
+
+Import only enters the library; there is no auto-push step. Installing into agents is an explicit per-skill action.
 
 ### `ImportLocalSkillOrchestrator`
 
 Typical sequence:
 
 1. validate local source directory
-2. create installed skill in `skillcatalog`
-3. optionally push to configured agents
-4. optionally trigger backup
+2. create installed skill in `skillcatalog` (records the content fingerprint)
+3. optionally trigger backup
 
-### `UpdateInstalledSkillOrchestrator`
+### `UpdateInstalledSkillOrchestrator` (forced update)
 
 Typical sequence:
 
-1. resolve source hint from `skillsource`
-2. update installed skill content and version state in `skillcatalog`
-3. refresh pushed agent copies through `agentintegration`
-4. optionally trigger backup
+1. resolve the cached source directory and latest SHA from `skillsource`
+2. local-edit protection: compare the live library directory hash against the stored `ContentHash`; on mismatch, back up the edited tree to `skill_update_backups/<name>-<timestamp>/` (keep the 3 most recent per skill)
+3. atomically overwrite the library copy in `skillcatalog` (temp directory + rename swap, path unchanged)
+4. set `SourceSHA = latestSHA`, clear `LatestSHA` and `lastUpdateError`
+5. `RefreshManagedInstalls` through `agentintegration`: recorded copy installs are recopied; symlink installs only need a health check because library content propagates through the link
+6. trigger auto backup
+
+Updates are forced: no opt-out switch and no confirmation. Operations are serialized per `skillID`.
+
+### `AutoUpdateInstalledSkills` flow
+
+Detection and application are one step, scoped to GitHub-backed library skills (manual imports without a source SHA are excluded):
+
+1. group skills by logical key and compare the cached source SHA against `SourceSHA` (optionally limited to refreshed repo URLs)
+2. for every skill that is behind, run the forced update above immediately
+3. failures are isolated per skill: error log + `lastUpdateError` / `lastUpdateErrorAt` in `meta_local`, without blocking other skills
+4. publish `skills.updated` (payload `skillId`, `skillName`, `trigger`, `localEditsBackedUp`) per success and `skills.update_failed` (payload `skillId`, `skillName`, `reason`, `trigger`) per failure
+
+Triggers: startup `starred.refresh` completion, successful `UpdateStarredRepo` / `UpdateAllStarredRepos`, and the daemon-only 24h ticker (refresh all starred repo caches, then force-apply).
+
+### Install / uninstall coordination
+
+- `InstallSkillToAgents`: load the skill from `skillcatalog`, reject agents where another same-name library skill is already installed (structured conflict from install records), then install through `agentintegration` using the global mode; per-agent downgrade and copy fallback are reported in `InstallResult`
+- `UninstallSkillFromAgents`: links are removed without touching library content; managed copy directories are removed; unmanaged content is never deleted
+- `DeleteSkillWithInstalls`: clean managed links and records first (`CleanupSkillInstalls`), then delete the library skill; copy installs stay on disk but become unmanaged
+- `MoveSkillCategory` / `RenameSkillCategory`: after the library path change, repair managed symlinks immediately (`RepairSkillLinks`); startup reconciliation is the fallback for storage relocation
+
+### Pull protection
+
+`PullFromAgent` excludes managed install paths (recorded installs and links pointing into the library) from pull candidates, so a force pull can never delete the library copy and reimport from a dangling link. Force-pull conflict deletion routes through the same cleanup as an explicit library delete (`CleanupSkillInstalls` + delete).
 
 ### `RestoreSystemOrchestrator`
 
@@ -225,8 +260,10 @@ Typical sequence:
 
 1. restore backup payload through `backup`
 2. rebuild context-local settings, caches, and projections
-3. refresh derived read models
-4. emit post-restore events
+3. clone newly restored starred repositories
+4. refresh derived read models and emit post-restore events
+
+Restored skills are not auto-installed: install records are device-local and do not travel with cloud backup, so a restored device shows "not installed" until the user installs again.
 
 These orchestrators belong in `core/orchestration` and are the required path for the corresponding Wails-facing transport methods.
 
@@ -240,7 +277,7 @@ These flows are coordination concerns, but they are better owned by the shell co
 
 - skill-library settings such as `defaultCategory` -> `skillcatalog`
 - source-cache settings such as `repoCacheDir` -> `skillsource`, plus shell rebuild of repo-cache-dependent runtime adapters
-- agent profiles, auto-push, and recursive scan depth -> `agentintegration`
+- agent profiles, skill install mode (`skillInstallMode`, shared, new installs only), and recursive scan depth -> `agentintegration`; install records themselves are runtime state in `agent_installs_local.json`, not settings
 - backup provider selection, sync interval, and cloud profile split -> `backup`
 - shell preferences such as launch-at-login, proxy, log level, skipped update version, and window state -> `cmd/skillflow` and `platform/`
 
@@ -250,10 +287,10 @@ Prompt persistence currently lives under `prompts/` and is not edited through th
 
 Startup sequencing should live in shell startup files such as `cmd/skillflow/app_startup.go`, `cmd/skillflow/main.go`, and `cmd/skillflow/process_bootstrap_mode*.go`:
 
-- load settings
+- load settings (after the startup upgrade cutover, including the one-time install-record adoption and `ContentHash` backfill)
 - initialize shell adapters
-- refresh or repair runtime state
-- schedule background source refresh, update checks, and backup tasks
+- refresh or repair runtime state (including install-record reconciliation)
+- schedule background source refresh, forced skill updates, and backup tasks
 
 ## Read Models
 
@@ -265,7 +302,7 @@ Combines:
 
 - installed skills from `skillcatalog`
 - version hints from `skillsource`
-- pushed state from `agentintegration`
+- managed install records from `agentintegration` (`installedAgents`, the card display source of truth)
 
 ### `MyAgentsReadModel`
 
@@ -281,7 +318,7 @@ Combines:
 
 - tracked repositories and skill sources from `skillsource`
 - installed-state overlays from `skillcatalog`
-- pushed-state overlays from `agentintegration`
+- installed-agents overlays from `agentintegration` install records ("imported / installed to N agents" badges)
 
 ## Settings Facade
 
@@ -290,7 +327,7 @@ Combines:
 Current implementation uses `core/config` as a settings facade for `GetConfig` / `SaveConfig`. It merges:
 
 - skill-library settings from `skillcatalog`
-- agent and auto-push settings from `agentintegration`
+- agent profiles and skill install mode from `agentintegration`
 - backup settings from `backup`
 - shell/platform settings
 
@@ -304,7 +341,7 @@ Examples:
 
 - `ListSkills` -> `readmodel/skills`
 - `ListAllStarSkills` / `ListRepoStarSkills` -> `readmodel/skills`
-- `ImportLocal` / `PushToAgents` / `PullFromAgent` / `UpdateSkill` -> `core/orchestration`
+- `ImportLocal` / `PullFromAgent` / `InstallSkillToAgents` / `UninstallSkillFromAgents` / `DeleteSkill(s)` / `MoveSkillCategory` / `RenameCategory` -> `core/orchestration`
 - `ImportStarSkills` -> `orchestration/ImportSkillFromSourceOrchestrator`
 - `GetConfig` / `SaveConfig` -> `core/config` facade plus shell `SettingsSaveCoordinator`
 - `CreatePrompt` -> `promptcatalog/app`
@@ -317,4 +354,4 @@ Examples:
 - cross-context writes must remain explicit
 - UI labels such as `imported` may differ from internal semantics such as `installed`, but the mapping belongs outside the domain layer
 
-*Last updated: 2026-11-29*
+*Last updated: 2026-12-12*

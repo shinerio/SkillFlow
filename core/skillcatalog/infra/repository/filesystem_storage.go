@@ -3,14 +3,16 @@ package repository
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/shinerio/skillflow/core/platform/fscopy"
 	"github.com/shinerio/skillflow/core/platform/pathutil"
+	"github.com/shinerio/skillflow/core/shared/logicalkey"
 	"github.com/shinerio/skillflow/core/skillcatalog/domain"
 )
 
@@ -66,6 +68,10 @@ func (s *FilesystemStorage) Import(srcDir, category string, source domain.Source
 	if err := copyDir(srcDir, targetDir); err != nil {
 		return nil, err
 	}
+	contentHash, err := logicalkey.ContentFromDir(targetDir)
+	if err != nil {
+		return nil, err
+	}
 	sk := &domain.InstalledSkill{
 		ID:            uuid.New().String(),
 		Name:          name,
@@ -74,6 +80,7 @@ func (s *FilesystemStorage) Import(srcDir, category string, source domain.Source
 		Source:        source,
 		SourceURL:     sourceURL,
 		SourceSubPath: sourceSubPath,
+		ContentHash:   contentHash,
 		InstalledAt:   time.Now(),
 		UpdatedAt:     time.Now(),
 	}
@@ -115,8 +122,12 @@ func (s *FilesystemStorage) ListAll() ([]*domain.InstalledSkill, error) {
 			if s.resolveLoadedSkillPath(&sk) {
 				_ = s.saveMeta(&sk)
 			}
-			if checkedAt, localMetaErr := s.loadLocalCheckedAt(sk.ID); localMetaErr == nil && !checkedAt.IsZero() {
-				sk.LastCheckedAt = checkedAt
+			if local, localMetaErr := s.loadLocalMeta(sk.ID); localMetaErr == nil {
+				if !local.LastCheckedAt.IsZero() {
+					sk.LastCheckedAt = local.LastCheckedAt
+				}
+				sk.LastUpdateError = local.LastUpdateError
+				sk.LastUpdateErrorAt = local.LastUpdateErrorAt
 			}
 			skills = append(skills, &sk)
 		}
@@ -204,19 +215,49 @@ func (s *FilesystemStorage) DeleteCategory(name string) error {
 	return os.Remove(filepath.Join(s.root, name))
 }
 
+// OverwriteFromDir replaces the library copy atomically: the new content is
+// staged in a sibling temp directory, then swapped in via rename so linked
+// agent installs never observe a half-written tree. The content fingerprint
+// is refreshed after a successful swap.
 func (s *FilesystemStorage) OverwriteFromDir(id, srcDir string) error {
 	sk, err := s.Get(id)
 	if err != nil {
 		return err
 	}
-	if err := os.RemoveAll(sk.Path); err != nil {
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
+	tempDir := sk.Path + ".update-" + suffix
+	if err := copyDir(srcDir, tempDir); err != nil {
 		return err
 	}
-	return copyDir(srcDir, sk.Path)
+	trashDir := sk.Path + ".old-" + suffix
+	if _, err := os.Lstat(sk.Path); err == nil {
+		if err := os.Rename(sk.Path, trashDir); err != nil {
+			_ = os.RemoveAll(tempDir)
+			return err
+		}
+	} else if !os.IsNotExist(err) {
+		_ = os.RemoveAll(tempDir)
+		return err
+	}
+	if err := os.Rename(tempDir, sk.Path); err != nil {
+		_ = os.Rename(trashDir, sk.Path) // best-effort restore
+		_ = os.RemoveAll(tempDir)
+		return err
+	}
+	_ = os.RemoveAll(trashDir)
+
+	contentHash, err := logicalkey.ContentFromDir(sk.Path)
+	if err != nil {
+		return err
+	}
+	sk.ContentHash = contentHash
+	return s.saveMeta(sk)
 }
 
 type localMetaSnapshot struct {
-	LastCheckedAt time.Time `json:"lastCheckedAt,omitempty"`
+	LastCheckedAt     time.Time `json:"lastCheckedAt,omitempty"`
+	LastUpdateError   string    `json:"lastUpdateError,omitempty"`
+	LastUpdateErrorAt time.Time `json:"lastUpdateErrorAt,omitempty"`
 }
 
 func (s *FilesystemStorage) saveMeta(sk *domain.InstalledSkill) error {
@@ -240,6 +281,7 @@ func (s *FilesystemStorage) saveSharedMeta(sk *domain.InstalledSkill) error {
 		SourceSubPath string
 		SourceSHA     string
 		LatestSHA     string
+		ContentHash   string
 		InstalledAt   time.Time
 		UpdatedAt     time.Time
 	}
@@ -253,6 +295,7 @@ func (s *FilesystemStorage) saveSharedMeta(sk *domain.InstalledSkill) error {
 		SourceSubPath: sk.SourceSubPath,
 		SourceSHA:     sk.SourceSHA,
 		LatestSHA:     sk.LatestSHA,
+		ContentHash:   sk.ContentHash,
 		InstalledAt:   sk.InstalledAt,
 		UpdatedAt:     sk.UpdatedAt,
 	}
@@ -265,7 +308,7 @@ func (s *FilesystemStorage) saveSharedMeta(sk *domain.InstalledSkill) error {
 
 func (s *FilesystemStorage) saveLocalMeta(sk *domain.InstalledSkill) error {
 	localPath := filepath.Join(s.localMetaDir, sk.ID+".local.json")
-	if sk.LastCheckedAt.IsZero() {
+	if sk.LastCheckedAt.IsZero() && sk.LastUpdateError == "" {
 		if err := os.Remove(localPath); err != nil && !os.IsNotExist(err) {
 			return err
 		}
@@ -275,23 +318,27 @@ func (s *FilesystemStorage) saveLocalMeta(sk *domain.InstalledSkill) error {
 	if err := os.MkdirAll(s.localMetaDir, 0755); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(localMetaSnapshot{LastCheckedAt: sk.LastCheckedAt}, "", "  ")
+	data, err := json.MarshalIndent(localMetaSnapshot{
+		LastCheckedAt:     sk.LastCheckedAt,
+		LastUpdateError:   sk.LastUpdateError,
+		LastUpdateErrorAt: sk.LastUpdateErrorAt,
+	}, "", "  ")
 	if err != nil {
 		return err
 	}
 	return os.WriteFile(localPath, data, 0644)
 }
 
-func (s *FilesystemStorage) loadLocalCheckedAt(id string) (time.Time, error) {
+func (s *FilesystemStorage) loadLocalMeta(id string) (localMetaSnapshot, error) {
 	data, err := os.ReadFile(filepath.Join(s.localMetaDir, id+".local.json"))
 	if err != nil {
-		return time.Time{}, err
+		return localMetaSnapshot{}, err
 	}
 	var local localMetaSnapshot
 	if err := json.Unmarshal(data, &local); err != nil {
-		return time.Time{}, err
+		return localMetaSnapshot{}, err
 	}
-	return local.LastCheckedAt, nil
+	return local, nil
 }
 
 func (s *FilesystemStorage) resolveLoadedSkillPath(sk *domain.InstalledSkill) bool {
@@ -311,31 +358,8 @@ func (s *FilesystemStorage) skillPath(category, name string) string {
 	return filepath.Join(s.root, category, name)
 }
 
+// copyDir delegates to fscopy so symlinked source roots (e.g. importing from
+// a linked agent directory) are resolved before walking.
 func copyDir(src, dst string) error {
-	return filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, _ := filepath.Rel(src, path)
-		target := filepath.Join(dst, rel)
-		if info.IsDir() {
-			return os.MkdirAll(target, info.Mode())
-		}
-		return copyFile(path, target)
-	})
-}
-
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := os.Create(dst)
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-	_, err = io.Copy(out, in)
-	return err
+	return fscopy.Dir(src, dst)
 }

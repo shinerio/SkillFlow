@@ -61,6 +61,7 @@ func startDaemonHost(dataDir, statePath string, serviceOptions *daemonruntime.Se
 	service.SetEventHub(app.hub)
 
 	startAppAutoSyncTimerFn(app, rt.ConfigSnapshot.Cloud.SyncIntervalMinutes)
+	startAppSkillUpdateTimerFn(app)
 	startAppBackgroundTasksFn(app)
 	return &daemonHost{
 		app:       app,
@@ -103,5 +104,6 @@ func (h *daemonHost) shutdown(ctx context.Context) {
 	}
 	if h.runtime != nil {
 		h.runtime.StopAutoSyncTimer()
+		h.runtime.StopSkillUpdateTimer()
 	}
 }

@@ -7,8 +7,11 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	gatewayport "github.com/shinerio/skillflow/core/agentintegration/app/port/gateway"
+	installrepoport "github.com/shinerio/skillflow/core/agentintegration/app/port/installrepo"
+	linkport "github.com/shinerio/skillflow/core/agentintegration/app/port/link"
 	"github.com/shinerio/skillflow/core/agentintegration/domain"
 	"github.com/shinerio/skillflow/core/shared/logicalkey"
 	skillquery "github.com/shinerio/skillflow/core/skillcatalog/app/query"
@@ -30,10 +33,19 @@ type GatewayResolver func(profile domain.AgentProfile) gatewayport.AgentGateway
 
 type Service struct {
 	resolveGateway GatewayResolver
+	installs       installrepoport.Repository
+	links          linkport.Links
+	installMu      sync.Mutex
 }
 
 func NewService(resolveGateway GatewayResolver) *Service {
 	return &Service{resolveGateway: resolveGateway}
+}
+
+// NewServiceWithInstallRepository wires the device-local install registry and
+// platform link capability needed by install/uninstall/status operations.
+func NewServiceWithInstallRepository(resolveGateway GatewayResolver, installs installrepoport.Repository, links linkport.Links) *Service {
+	return &Service{resolveGateway: resolveGateway, installs: installs, links: links}
 }
 
 func (s *Service) EnabledProfiles(profiles []domain.AgentProfile) []domain.AgentProfile {
@@ -234,33 +246,38 @@ func (s *Service) ApplyManagedSkillEnablement(ctx context.Context, profile domai
 	return managedSkills, nil
 }
 
-func (s *Service) RefreshPushedCopies(ctx context.Context, profiles []domain.AgentProfile, skill *skilldomain.InstalledSkill) error {
-	if skill == nil {
-		return nil
+// ManagedInstallPaths returns the target paths of managed installs (recorded
+// installs plus owned links) so pull flows can exclude them from candidates:
+// force-pulling a managed install would delete the library copy and reimport
+// from a dangling link.
+func (s *Service) ManagedInstallPaths(profiles []domain.AgentProfile, skills []*skilldomain.InstalledSkill) (map[string]struct{}, error) {
+	if err := s.installReady(); err != nil {
+		return nil, err
 	}
-	for _, profile := range profiles {
-		if strings.TrimSpace(profile.PushDir) == "" {
+	registry, err := s.loadRegistry()
+	if err != nil {
+		return nil, err
+	}
+	paths := map[string]struct{}{}
+	for _, skill := range skills {
+		if skill == nil {
 			continue
 		}
-		targetPath := filepath.Join(profile.PushDir, skill.Name)
-		if _, err := os.Stat(targetPath); err != nil {
-			if os.IsNotExist(err) {
+		for _, profile := range profiles {
+			if strings.TrimSpace(profile.PushDir) == "" {
 				continue
 			}
-			return err
-		}
-		if err := os.RemoveAll(targetPath); err != nil {
-			return err
-		}
-		gateway, err := s.gateway(profile)
-		if err != nil {
-			return err
-		}
-		if err := gateway.Push(ctx, []*skilldomain.InstalledSkill{skill}, profile.PushDir); err != nil {
-			return err
+			target := filepath.Join(profile.PushDir, skill.Name)
+			if _, ok := registry.Installs[skill.ID][profile.Name]; ok {
+				paths[target] = struct{}{}
+				continue
+			}
+			if s.links.IsLink(target) && s.links.PointsTo(target, skill.Path) {
+				paths[target] = struct{}{}
+			}
 		}
 	}
-	return nil
+	return paths, nil
 }
 
 func ResolveSkillStatus(name, logicalKey string, idx *skillquery.InstalledIndex, presence *domain.AgentPresenceIndex, aliasKeys ...string) SkillStatus {

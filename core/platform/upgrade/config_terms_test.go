@@ -61,9 +61,9 @@ func TestRunMigratesToolTerminologyInConfigFiles(t *testing.T) {
 	local := readJSONMap(t, filepath.Join(dir, "config_local.json"))
 	require.Contains(t, local, "agents")
 	require.NotContains(t, local, "tools")
-	require.Contains(t, local, "autoPushAgents")
+	require.NotContains(t, local, "autoPushAgents")
 	require.NotContains(t, local, "autoPushTools")
-	assert.Equal(t, []any{"codex", "antigravity"}, requireJSONArray(t, local["autoPushAgents"]))
+	require.NotContains(t, local, "autoUpdateSkills")
 
 	localAgents := requireJSONArrayMaps(t, local["agents"])
 	require.Len(t, localAgents, 1)
@@ -84,7 +84,6 @@ func TestRunIsNoOpForAlreadyUpgradedConfigFiles(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "config_local.json"), []byte(`{
   "repoCacheDir": "/tmp/cache/repos",
-  "autoPushAgents": ["codex"],
   "agents": [
     {
       "name": "codex",
@@ -176,7 +175,7 @@ func TestRunMigratesLegacyToolsWhenAgentsArrayAlreadyExistsButIsEmpty(t *testing
 	assert.Equal(t, "codex", localAgents[0]["name"])
 	assert.Equal(t, []any{"/tmp/codex/skills"}, requireJSONArray(t, localAgents[0]["scanDirs"]))
 	assert.Equal(t, "/tmp/codex/skills", localAgents[0]["pushDir"])
-	assert.Equal(t, []any{"codex"}, requireJSONArray(t, local["autoPushAgents"]))
+	require.NotContains(t, local, "autoPushAgents")
 	require.NotContains(t, local, "tools")
 	require.NotContains(t, local, "autoPushTools")
 }
@@ -235,7 +234,7 @@ func TestRunRenamesGeminiCLIToAntigravityAndRemapsPaths(t *testing.T) {
 	assert.Equal(t, "antigravity", sharedAgents[0]["name"])
 
 	after := readJSONMap(t, filepath.Join(dir, "config_local.json"))
-	assert.Equal(t, []any{"codex", "antigravity"}, requireJSONArray(t, after["autoPushAgents"]))
+	assert.NotContains(t, after, "autoPushAgents")
 	localAgents := requireJSONArrayMaps(t, after["agents"])
 	require.Len(t, localAgents, 1)
 	assert.Equal(t, "antigravity", localAgents[0]["name"])
@@ -266,7 +265,7 @@ func TestRunDropsDuplicateLegacyAgentEntries(t *testing.T) {
 	require.NoError(t, upgrade.Run(dir))
 
 	local := readJSONMap(t, filepath.Join(dir, "config_local.json"))
-	assert.Equal(t, []any{"antigravity"}, requireJSONArray(t, local["autoPushAgents"]))
+	assert.NotContains(t, local, "autoPushAgents")
 	assert.Len(t, requireJSONArrayMaps(t, local["agents"]), 1)
 }
 

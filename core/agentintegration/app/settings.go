@@ -1,8 +1,6 @@
 package app
 
 import (
-	"strings"
-
 	"github.com/shinerio/skillflow/core/agentintegration/domain"
 )
 
@@ -35,8 +33,7 @@ type LocalAgentSettings struct {
 }
 
 type LocalSettings struct {
-	AutoPushAgents []string             `json:"autoPushAgents"`
-	Agents         []LocalAgentSettings `json:"agents"`
+	Agents []LocalAgentSettings `json:"agents"`
 }
 
 type Settings struct {
@@ -92,29 +89,6 @@ func DefaultSettings() Settings {
 		Shared: DefaultSharedSettings(),
 		Local:  DefaultLocalSettings(),
 	}
-}
-
-func NormalizeAutoPushAgentNames(names []string) []string {
-	if len(names) == 0 {
-		return nil
-	}
-	seen := make(map[string]struct{}, len(names))
-	normalized := make([]string, 0, len(names))
-	for _, name := range names {
-		trimmed := strings.TrimSpace(name)
-		if trimmed == "" {
-			continue
-		}
-		if _, exists := seen[trimmed]; exists {
-			continue
-		}
-		seen[trimmed] = struct{}{}
-		normalized = append(normalized, trimmed)
-	}
-	if len(normalized) == 0 {
-		return nil
-	}
-	return normalized
 }
 
 func NormalizeRepoScanMaxDepth(depth int) int {

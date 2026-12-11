@@ -1,6 +1,8 @@
 package config
 
 import (
+	"strings"
+
 	agentapp "github.com/shinerio/skillflow/core/agentintegration/app"
 	agentdomain "github.com/shinerio/skillflow/core/agentintegration/domain"
 	backupapp "github.com/shinerio/skillflow/core/backup/app"
@@ -35,12 +37,11 @@ const (
 
 type AppConfig struct {
 	RepoCacheDir          string                         `json:"repoCacheDir"`
-	AutoUpdateSkills      bool                           `json:"autoUpdateSkills"`
-	AutoPushAgents        []string                       `json:"autoPushAgents"`
 	LaunchAtLogin         bool                           `json:"launchAtLogin"`
 	DefaultCategory       string                         `json:"defaultCategory"`
 	LogLevel              string                         `json:"logLevel"` // "debug" | "info" | "error"
 	RepoScanMaxDepth      int                            `json:"repoScanMaxDepth"`
+	SkillInstallMode      string                         `json:"skillInstallMode"` // "symlink" (default) | "copy"; applies to new installs only
 	Agents                []AgentConfig                  `json:"agents"`
 	Cloud                 CloudConfig                    `json:"cloud"`
 	CloudProfiles         map[string]CloudProviderConfig `json:"cloudProfiles,omitempty"`
@@ -54,12 +55,12 @@ func NormalizeLogLevel(level string) string {
 	return logging.NormalizeLevelString(level)
 }
 
-func NormalizeAgentNameList(names []string) []string {
-	return agentapp.NormalizeAutoPushAgentNames(names)
-}
-
 func NormalizeRepoScanMaxDepth(depth int) int {
 	return agentapp.NormalizeRepoScanMaxDepth(depth)
+}
+
+func NormalizeSkillInstallMode(mode string) string {
+	return string(agentdomain.NormalizeInstallMode(agentdomain.InstallMode(strings.TrimSpace(mode))))
 }
 
 func NormalizeCloudRemotePath(path string) string {

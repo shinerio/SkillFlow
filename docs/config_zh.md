@@ -26,6 +26,7 @@
 | `prompts/<category>/<name>/prompt.json` | 提示词卡片元数据，如描述、关联图片和网页链接 | 是 |
 | `meta/<skill-id>.json` | 每个已安装 Skill 的 sidecar 元数据 | 是 |
 | `meta_local/<skill-id>.local.json` | 每个 Skill 的本地易变元数据覆盖文件 | 否 |
+| `agent_installs_local.json` | 技能×智能体的托管安装记录（安装方式与时间） | 否 |
 | `mcp/servers.json` | MCP 服务结构定义与敏感键名声明（不含密钥明文） | 是 |
 | `mcp/mcp_local.json` | 本机专属 MCP 敏感密钥值、自动同步策略与托管清单 | 否 |
 | `cache/viewstate/*.json` | 本地派生 UI / 缓存快照 | 否 |
@@ -76,6 +77,7 @@
   "defaultCategory": "Default",
   "logLevel": "info",
   "repoScanMaxDepth": 5,
+  "skillInstallMode": "symlink",
   "agents": [
     { "name": "claude-code", "enabled": true },
     { "name": "codex", "enabled": true },
@@ -117,6 +119,7 @@
 | `defaultCategory` | string | 导入或创建 Skill 时默认使用的分类。 |
 | `logLevel` | string | 后端日志级别。可选值为 `debug`、`info`、`error`；非法值会被归一化为 `error`。 |
 | `repoScanMaxDepth` | number | 扫描智能体目录与仓库时允许的最大递归深度。会被归一化到 `1-20` 范围内，默认值是 `5`。 |
+| `skillInstallMode` | string | 技能安装到智能体的默认方式：`symlink`（软链接，默认）或 `copy`（拷贝）。**仅对新安装生效**；已有安装保持原方式，取消勾选后重新勾选可按当前方式重装。非法值归一化为 `symlink`。Windows 无法创建链接时自动降级为拷贝。 |
 | `agents` | object[] | 只保存内置智能体的启用/停用状态。路径相关设置保存在 `config_local.json`。 |
 | `agents[].name` | string | 内置智能体名，例如 `claude-code`、`codex`、`copilot`、`antigravity`、`opencode`、`openclaw`。 |
 | `agents[].enabled` | boolean | 该内置智能体是否在界面与扫描/推送流程中启用。 |
@@ -153,15 +156,13 @@
 
 `config_local.json` 保存机器相关路径、本地运行状态与敏感凭据。它会被明确排除在云备份和 Git 同步之外。
 
-同一套启动割接逻辑也会在读取 `config_local.json` 之前，把旧版 `autoPushTools` / `tools` 改写成新版 `autoPushAgents` / `agents`。
+同一套启动割接逻辑也会在读取 `config_local.json` 之前，把旧版 `tools` 改写成新版 `agents`，并删除已废弃的 `autoPushTools` / `autoPushAgents` / `autoUpdateSkills` 键（issue #104：安装改为按技能显式操作，更新改为检测到即强制应用，两个自动开关不复存在）。
 
 ### 示例
 
 ```json
 {
   "repoCacheDir": "/Users/demo/Library/Application Support/SkillFlow/cache/repos",
-  "autoUpdateSkills": true,
-  "autoPushAgents": ["codex", "antigravity"],
   "launchAtLogin": true,
   "agentSkillManagement": {
     "groups": ["frontend", "backend"],
@@ -245,8 +246,6 @@
 | 键 | 类型 | 作用 |
 |----|------|------|
 | `repoCacheDir` | string | 本机用于保存收藏仓库 clone cache 的绝对根路径。为空时会回退到 `<AppDataDir>/cache/repos`。 |
-| `autoUpdateSkills` | boolean | 当前设备在刷新收藏仓库后，是否应自动把匹配的已安装 Git Skill 更新到 **我的skills**。 |
-| `autoPushAgents` | string[] | 在导入/更新后自动推送到哪些智能体。保存前会去空格并去重。 |
 | `launchAtLogin` | boolean | 当前设备上桌面客户端是否将自身注册为开机/登录自启动项。仅本机保存（不参与云端/Git 备份同步），headless `-tags server` 服务端构建会忽略且保持该值不变。 |
 | `agentSkillManagement` | object | **我的智能体** 使用的本地 skill 分组与启用/停用状态。 |
 | `agentSkillManagement.groups` | string[] | 在 **我的智能体 → 全部** 中维护的全局 skill 分组名。 |
@@ -260,7 +259,7 @@
 | `agents` | object[] | 智能体路径配置，既包含内置智能体，也包含自定义智能体。 |
 | `agents[].name` | string | 智能体标识名。 |
 | `agents[].scanDirs` | string[] | 扫描该智能体外部 Skill 的本地目录列表。 |
-| `agents[].pushDir` | string | 将 Skill 推送到该智能体时使用的目标目录。 |
+| `agents[].pushDir` | string | 将 Skill 安装（软链接或拷贝）到该智能体时使用的目标目录。 |
 | `agents[].memoryPath` | string | 智能体主记忆文件的本地路径，供 **我的记忆** 推送和 **我的智能体** 记忆预览使用。 |
 | `agents[].rulesDir` | string | 智能体规则目录的本地路径，供记忆模块推送和预览使用。对于没有官方规则目录语义的内置智能体（如 Copilot），这里可以为空字符串。 |
 | `agents[].agentsDir` | string | 智能体子代理（persona）目录的本地路径，供 **我的子代理** 安装使用。留空时回退到内置默认（`~/.claude/agents`、Antigravity 的 `~/.gemini/config/agents`、`~/.config/opencode/agents`、`~/.copilot/agents`）；自定义智能体留空则不作为子代理安装目标。 |
@@ -407,7 +406,8 @@
   "SourceURL": "https://github.com/example/skill-collection.git",
   "SourceSubPath": "engineering/code-review",
   "SourceSHA": "8f3d4c2",
-  "LatestSHA": "31ad9be",
+  "LatestSHA": "",
+  "ContentHash": "content:9a1f…",
   "InstalledAt": "2026-03-10T09:30:00Z",
   "UpdatedAt": "2026-03-11T07:45:00Z"
 }
@@ -425,7 +425,8 @@
 | `SourceURL` | string | Git 安装来源的原始仓库或来源地址；手动导入通常为空。 |
 | `SourceSubPath` | string | 如果 Skill 来自仓库子目录，这里保存其仓库内相对路径。 |
 | `SourceSHA` | string | 该 Skill 最近一次导入或更新时记录的提交 SHA。 |
-| `LatestSHA` | string | 更新检测最近一次发现的远端最新 SHA。 |
+| `LatestSHA` | string | 更新检测发现的最新 SHA。issue #104 后更新为强制即时应用，成功后即清空，通常为空。 |
+| `ContentHash` | string | 库内副本的规范化内容指纹，导入/更新时记录。强制更新前用它检测用户本地修改：不一致时先把旧内容备份到 `skill_update_backups/` 再覆盖。旧版本升级时由启动割接回填。 |
 | `InstalledAt` | string | Skill 首次导入到 SkillFlow 的时间。 |
 | `UpdatedAt` | string | 最近一次修改元数据的时间，例如移动分类或完成更新。 |
 
@@ -443,7 +444,9 @@
 
 ```json
 {
-  "lastCheckedAt": "2026-03-11T08:00:00Z"
+  "lastCheckedAt": "2026-03-11T08:00:00Z",
+  "lastUpdateError": "local cache missing for repo: https://github.com/example/skill-collection.git",
+  "lastUpdateErrorAt": "2026-03-11T08:00:05Z"
 }
 ```
 
@@ -452,6 +455,47 @@
 | 键 | 类型 | 说明 |
 |----|------|------|
 | `lastCheckedAt` | string | 当前设备最近一次执行更新检查的时间。 |
+| `lastUpdateError` | string | 最近一次强制更新失败的原因；下次更新成功即清除。技能详情对话框展示。 |
+| `lastUpdateErrorAt` | string | 最近一次强制更新失败的时间。 |
+
+## `agent_installs_local.json`
+
+路径：`<AppDataDir>/agent_installs_local.json`
+
+技能×智能体的**托管安装记录**，是"已安装到智能体"状态的唯一真相源（issue #104）。本地专属：文件名保持 `*local.json` 后缀以命中备份排除规则，不参与云备份与 Git 同步——安装是设备本地状态，云恢复到新设备后技能显示为未安装，由用户重新安装。
+
+### 示例
+
+```json
+{
+  "cutoverDone": true,
+  "installs": {
+    "0f4b6f23-4f1e-4c56-a1fa-7fa0f7ce1234": {
+      "claude-code": { "mode": "symlink", "installedAt": "2026-12-11T10:00:00Z" },
+      "codex": { "mode": "copy", "installedAt": "2026-12-11T10:00:00Z" }
+    }
+  }
+}
+```
+
+### 字段说明
+
+| 键 | 类型 | 说明 |
+|----|------|------|
+| `cutoverDone` | boolean | 一次性存量收编标记。首次启动割接把既有推送副本登记为 `copy` 安装后置 `true`；此后运行期对账**永不**把真实目录收编为托管安装，用户手动放入推送目录的内容始终是非托管的，不会被强制更新覆盖。 |
+| `installs` | object | `skillID → agentName → 安装记录` 两级映射。 |
+| `installs.<skillID>.<agentName>.mode` | string | 实际安装方式：`symlink`（软链接/junction）或 `copy`（拷贝）。Windows 降级或按智能体兼容矩阵降级时记录实际方式。 |
+| `installs.<skillID>.<agentName>.installedAt` | string | 安装到该智能体的时间（区别于导入库的 `InstalledAt`）。 |
+
+### 对账规则
+
+读取安装状态与启动时，记录与文件系统互为校验：目标消失则删记录（推送目录根不存在时跳过，防外接盘未挂载误清）；托管软链接指向过期库路径（分类移动/重命名/存储迁移）则重建；无记录但链接指向本库该技能则收编；同名真实目录与指向外部的链接一律视为非托管。
+
+## `skill_update_backups/`
+
+路径：`<AppDataDir>/skill_update_backups/<技能名>-<时间戳>/`
+
+强制更新检测到库内副本被用户本地修改（内容指纹与 `ContentHash` 不一致）时，覆盖前的旧内容备份。每个技能保留最近 3 份，自动清理。本地专属目录，已加入备份排除列表，不参与云备份与 Git 同步。
 
 ## `memory/memory_local.json`
 

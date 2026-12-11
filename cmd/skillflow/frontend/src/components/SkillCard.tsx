@@ -1,30 +1,29 @@
 import { useRef, useState } from 'react'
-import { Github, FolderOpen, RefreshCw, FolderOpenDot, Copy, Check } from 'lucide-react'
+import { Github, FolderOpen, FolderOpenDot, Settings2, Trash2 } from 'lucide-react'
 import ContextMenu from './ContextMenu'
 import { shell } from '../lib/shell'
-import { ReadSkillFileContent } from '../lib/backend'
 import { useLanguage } from '../contexts/LanguageContext'
-import { copyTextToClipboard } from '../lib/clipboard'
-import SkillStatusStrip, { type SkillStatusBadge } from './SkillStatusStrip'
+import { ToolIcon } from '../config/toolIcons'
+import { summarizeInstalledAgents } from '../lib/skillInstall'
 
 interface Skill {
   id: string
   name: string
   category: string
   source: 'github' | 'manual'
-  hasUpdate: boolean
   path?: string
-  pushedAgents?: string[]
+  // Managed install records — the source of truth for the installed state
+  // (issue #104), never the presence index.
+  installedAgents?: string[]
 }
 interface Props {
   skill: Skill
-  showUpdatable: boolean
-  showPushedAgents: boolean
+  showInstalledAgents: boolean
   categories: string[]
+  onOpen: () => void
+  onManage: () => void
   onDelete: () => void
-  onUpdate?: () => Promise<void> | void
   onMoveCategory: (category: string) => void
-  updating?: boolean
   dragging?: boolean
   dropTargetActive?: boolean
   onDragStateChange?: (dragging: boolean) => void
@@ -36,31 +35,19 @@ interface Props {
 }
 
 export default function SkillCard({
-  skill, showUpdatable, showPushedAgents, categories, onDelete, onUpdate, onMoveCategory,
-  updating = false, dragging = false, dropTargetActive = false, onDragStateChange,
+  skill, showInstalledAgents, categories, onOpen, onManage, onDelete, onMoveCategory,
+  dragging = false, dropTargetActive = false, onDragStateChange,
   selectMode, selected, onToggleSelect,
   onHoverStart, onHoverEnd,
 }: Props) {
   const { t } = useLanguage()
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
-  const [copied, setCopied] = useState(false)
-  const [updateHovered, setUpdateHovered] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
   const dragGhostRef = useRef<HTMLDivElement | null>(null)
 
+  const installedAgents = showInstalledAgents ? (skill.installedAgents ?? []) : []
+  const { visibleAgents, overflowCount, installed } = summarizeInstalledAgents(installedAgents)
   const sourceLabel = skill.source === 'github' ? t('common.sourceGitHub') : t('common.sourceManual')
-  const badges: SkillStatusBadge[] = [
-    {
-      key: 'source',
-      label: sourceLabel,
-      tone: skill.source === 'github' ? 'accent' : 'muted',
-    },
-    ...(showUpdatable && skill.hasUpdate ? [{
-      key: 'updatable',
-      label: t('common.updatable'),
-      tone: 'warning' as const,
-    }] : []),
-  ]
 
   const setCardDragImage = (e: React.DragEvent) => {
     if (!cardRef.current) return
@@ -95,6 +82,7 @@ export default function SkillCard({
 
   const handleClick = () => {
     if (selectMode) onToggleSelect?.()
+    else onOpen()
   }
 
   const handleMouseEnter = () => {
@@ -111,19 +99,11 @@ export default function SkillCard({
     if (skill.path) shell.OpenPath(skill.path)
   }
 
-  const handleCopy = async (e: React.MouseEvent) => {
-    e.stopPropagation()
-    if (!skill.path) return
-    try {
-      const content = await ReadSkillFileContent(skill.path)
-      await copyTextToClipboard(content)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch { /* ignore */ }
+  const stopActionPointer = (event: React.PointerEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
   }
 
   const menuItems = [
-    ...(showUpdatable && skill.hasUpdate ? [{ label: updating ? t('skillCard.updating') : t('skillCard.update'), onClick: () => void onUpdate?.() }] : []),
     ...categories.filter(c => c !== skill.category).map(c => ({
       label: t('skillCard.moveTo', { cat: c }),
       onClick: () => onMoveCategory(c),
@@ -161,7 +141,7 @@ export default function SkillCard({
         onClick={handleClick}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        className={`card-base relative p-4 ${selectMode ? 'cursor-pointer' : 'cursor-grab'} group ${
+        className={`card-base relative flex min-h-[118px] flex-col p-4 group ${selectMode ? 'cursor-pointer' : 'cursor-grab'} ${
           dragging ? 'opacity-55 scale-[0.96]' : ''
         }`}
         style={selected ? {
@@ -205,76 +185,84 @@ export default function SkillCard({
           </button>
         )}
 
-        <div className={`mb-2 flex items-center gap-2 ${selectMode ? 'pl-5' : ''}`}>
-          {skill.source === 'github'
-            ? <Github size={14} style={{ color: 'var(--text-muted)' }} className="shrink-0" />
-            : <FolderOpen size={14} style={{ color: 'var(--text-muted)' }} className="shrink-0" />}
-          <SkillStatusStrip
-            className="min-w-0 flex-1 pr-14"
-            badges={badges}
-            pushedAgents={showPushedAgents ? (skill.pushedAgents ?? []) : []}
-            singleLine
-          />
-        </div>
-        <p
-          className={`min-h-[2.75rem] font-medium text-sm leading-snug line-clamp-2 ${selectMode ? 'pl-5' : 'pr-5'}`}
-          style={{ color: 'var(--text-primary)' }}
-        >
-          {skill.name}
-        </p>
-        {!selectMode && (
-          <div className={`mt-3 flex gap-2 transition-opacity ${updating ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
-            {showUpdatable && skill.hasUpdate && (
-              <button
-                onClick={e => { e.stopPropagation(); void onUpdate?.() }}
-                onMouseEnter={() => setUpdateHovered(true)}
-                onMouseLeave={() => setUpdateHovered(false)}
-                disabled={updating}
-                aria-busy={updating}
-                className={`text-xs flex items-center gap-1 rounded-md border px-2 py-1 transition-all duration-200 ${
-                  updating ? 'cursor-wait' : 'hover:-translate-y-px hover:shadow-sm'
-                } disabled:opacity-100`}
-                style={updating ? {
-                  color: 'var(--accent-primary)',
-                  background: 'var(--accent-glow)',
-                  borderColor: 'var(--border-accent)',
-                  boxShadow: 'var(--glow-accent-sm)',
-                } : updateHovered ? {
-                  color: 'var(--active-text)',
-                  background: 'var(--active-surface)',
-                  borderColor: 'var(--active-border)',
-                  boxShadow: 'var(--active-shadow)',
-                } : {
-                  color: 'var(--accent-primary)',
-                  background: 'color-mix(in srgb, var(--accent-primary) 10%, transparent)',
-                  borderColor: 'color-mix(in srgb, var(--accent-primary) 24%, transparent)',
-                }}
-              >
-                <RefreshCw size={12} className={updating ? 'animate-spin' : ''} /> {updating ? t('skillCard.updating') : t('skillCard.update')}
-              </button>
-            )}
-            {skill.path && (
-              <button
-                onClick={handleCopy}
-                className="text-xs flex items-center gap-1 transition-colors"
-                style={{ color: 'var(--text-muted)' }}
-                onMouseEnter={e => { e.currentTarget.style.color = 'var(--text-primary)' }}
-                onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-muted)' }}
-              >
-                {copied
-                  ? <><Check size={12} style={{ color: 'var(--color-success)' }} /> {t('skillCard.copied')}</>
-                  : <><Copy size={12} /> {t('skillCard.copy')}</>}
-              </button>
-            )}
-            <button
-              onClick={e => { e.stopPropagation(); onDelete() }}
-              className="text-xs ml-auto transition-colors"
-              style={{ color: 'var(--color-error)' }}
+        <div className={`min-w-0 ${selectMode ? 'pl-5' : 'pr-5'}`}>
+          <div className="flex items-center gap-2">
+            {skill.source === 'github'
+              ? <Github size={14} style={{ color: 'var(--text-muted)' }} className="shrink-0" />
+              : <FolderOpen size={14} style={{ color: 'var(--text-muted)' }} className="shrink-0" />}
+            <p
+              className="min-h-[2.75rem] font-medium text-sm leading-snug line-clamp-2"
+              style={{ color: 'var(--text-primary)' }}
             >
-              {t('skillCard.delete')}
-            </button>
+              {skill.name}
+            </p>
           </div>
-        )}
+        </div>
+
+        <div className="mt-auto flex min-w-0 items-center gap-2 pt-3">
+          <span
+            className="max-w-[96px] shrink-0 truncate rounded px-1.5 py-0.5 text-[10px]"
+            style={skill.source === 'github' ? {
+              color: 'var(--accent-secondary)',
+              background: 'rgba(14, 165, 233, 0.15)',
+              border: '1px solid rgba(14, 165, 233, 0.25)',
+            } : {
+              color: 'var(--text-muted)',
+              background: 'var(--bg-base)',
+              border: '1px solid var(--border-base)',
+            }}
+          >
+            {sourceLabel}
+          </span>
+          <div className="flex items-center gap-1 min-w-0">
+            {visibleAgents.map((agentName) => (
+              <span key={agentName} title={agentName} className="shrink-0">
+                <ToolIcon name={agentName} size={16} />
+              </span>
+            ))}
+            {overflowCount > 0 && (
+              <span className="shrink-0 text-[10px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+                +{overflowCount}
+              </span>
+            )}
+            {!installed && (
+              <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{t('common.notInstalled')}</span>
+            )}
+          </div>
+          {!selectMode && (
+            <>
+              <button
+                type="button"
+                onPointerDown={stopActionPointer}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onManage()
+                }}
+                title={t('common.manageInstall')}
+                className="ml-auto shrink-0 rounded p-1 opacity-0 transition-opacity group-hover:opacity-100"
+                style={{ color: 'var(--accent-primary)' }}
+              >
+                <Settings2 size={12} />
+              </button>
+              <button
+                type="button"
+                onPointerDown={stopActionPointer}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onDelete()
+                }}
+                title={t('common.delete')}
+                className="shrink-0 rounded p-1 opacity-0 transition-opacity group-hover:opacity-100"
+                style={{ color: 'var(--color-error)' }}
+              >
+                <Trash2 size={12} />
+              </button>
+            </>
+          )}
+          {installed && (
+            <span className="shrink-0 w-1.5 h-1.5 rounded-full" style={{ background: 'var(--color-success)', boxShadow: '0 0 4px var(--color-success)' }} title={t('common.installedToAgents')} />
+          )}
+        </div>
       </div>
       {menu && (
         <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />

@@ -1,4 +1,23 @@
 import { backendClient } from './backendClient'
+import type { SkillInstallTarget, SkillInstallStatusEntry } from './skillInstall'
+
+export type InstallSkillResultEntry = {
+  agentName: string
+  mode: string
+  downgraded?: boolean
+  overwroteUnmanaged?: boolean
+}
+
+export type InstallNameConflict = {
+  agentName: string
+  existingSkillId: string
+  existingCategory: string
+}
+
+export type InstallSkillResult = {
+  Results: InstallSkillResultEntry[]
+  Conflicts: InstallNameConflict[]
+}
 
 export const GetGitConflictPending = () => backendClient.invoke<boolean>('GetGitConflictPending')
 export const ResolveGitConflict = (useLocal: boolean) => backendClient.invoke<void>('ResolveGitConflict', useLocal)
@@ -16,15 +35,14 @@ export const MoveSkillCategory = (skillID: string, category: string) => backendC
 export const DeleteSkill = (skillID: string) => backendClient.invoke<void>('DeleteSkill', skillID)
 export const DeleteSkills = (skillIDs: string[]) => backendClient.invoke<void>('DeleteSkills', skillIDs)
 export const ImportLocal = (dir: string, category: string) => backendClient.invoke<any>('ImportLocal', dir, category)
-export const UpdateSkill = (skillID: string) => backendClient.invoke<void>('UpdateSkill', skillID)
-export const CheckUpdates = () => backendClient.invoke<void>('CheckUpdates')
 export const GetSkillMeta = (skillID: string) => backendClient.invoke<any>('GetSkillMeta', skillID)
 export const GetSkillMetaByPath = (path: string) => backendClient.invoke<any>('GetSkillMetaByPath', path)
 export const ReadSkillFileContent = (path: string) => backendClient.invoke<string>('ReadSkillFileContent', path)
 export const SaveConfig = (cfg: any) => backendClient.invoke<void>('SaveConfig', cfg)
-export const CheckMissingAgentPushDirs = (agentNames: string[]) => backendClient.invoke<any[]>('CheckMissingAgentPushDirs', agentNames)
-export const PushToAgents = (skillIDs: string[], agentNames: string[]) => backendClient.invoke<any[]>('PushToAgents', skillIDs, agentNames)
-export const PushToAgentsForce = (skillIDs: string[], agentNames: string[]) => backendClient.invoke<void>('PushToAgentsForce', skillIDs, agentNames)
+export const ListSkillInstallTargets = () => backendClient.invoke<SkillInstallTarget[]>('ListSkillInstallTargets')
+export const GetSkillInstallStatus = (skillID: string) => backendClient.invoke<SkillInstallStatusEntry[]>('GetSkillInstallStatus', skillID)
+export const InstallSkillToAgents = (skillID: string, agentNames: string[]) => backendClient.invoke<InstallSkillResult>('InstallSkillToAgents', skillID, agentNames)
+export const UninstallSkillFromAgents = (skillID: string, agentNames: string[]) => backendClient.invoke<void>('UninstallSkillFromAgents', skillID, agentNames)
 export const CreateCategory = (name: string) => backendClient.invoke<void>('CreateCategory', name)
 export const RenameCategory = (oldName: string, newName: string) => backendClient.invoke<void>('RenameCategory', oldName, newName)
 export const DeleteCategory = (name: string) => backendClient.invoke<void>('DeleteCategory', name)
@@ -83,8 +101,6 @@ export const UpdateAllStarredRepos = () => backendClient.invoke<void>('UpdateAll
 export const ListAllStarSkills = () => backendClient.invoke<any[]>('ListAllStarSkills')
 export const ListRepoStarSkills = (repoURL: string) => backendClient.invoke<any[]>('ListRepoStarSkills', repoURL)
 export const ImportStarSkills = (skillPaths: string[], repoURL: string, category: string) => backendClient.invoke<void>('ImportStarSkills', skillPaths, repoURL, category)
-export const PushStarSkillsToAgents = (skillPaths: string[], agentNames: string[]) => backendClient.invoke<any[]>('PushStarSkillsToAgents', skillPaths, agentNames)
-export const PushStarSkillsToAgentsForce = (skillPaths: string[], agentNames: string[]) => backendClient.invoke<void>('PushStarSkillsToAgentsForce', skillPaths, agentNames)
 
 export const ListSubagents = () => backendClient.invoke<any[]>('ListSubagents')
 export const ListSubagentCategories = () => backendClient.invoke<string[]>('ListSubagentCategories')

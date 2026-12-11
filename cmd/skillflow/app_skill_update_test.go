@@ -35,7 +35,11 @@ var (
 	singleCommitTemplates = map[string]gitRepoTemplate{}
 )
 
-func TestCheckUpdatesUsesLocalCacheSHA(t *testing.T) {
+// Issue #104: updates are detected from the local repo cache and applied
+// immediately (no check button, no opt-out switch). Managed copy installs are
+// refreshed; unmanaged same-name content is never touched.
+
+func TestAutoUpdateForceAppliesFromLocalCache(t *testing.T) {
 	app, _, _, dataDir := newUpdateSkillTestApp(t)
 	sourceDir := writeTestSkillDir(t, t.TempDir(), "demo-skill", "# Demo\nOld\n")
 	_, oldSHA, newSHA := seedCachedSkillRepo(t, dataDir, "https://github.com/octo/demo", "skills/demo-skill", "# Demo\nOld\n", "# Demo\nNew\n")
@@ -43,106 +47,99 @@ func TestCheckUpdatesUsesLocalCacheSHA(t *testing.T) {
 	sk, err := app.storage.Import(sourceDir, defaultCategoryName, skilldomain.SourceGitHub, "https://github.com/octo/demo", "skills/demo-skill")
 	require.NoError(t, err)
 	sk.SourceSHA = oldSHA
-	sk.LatestSHA = ""
 	require.NoError(t, app.storage.UpdateMeta(sk))
 
-	require.NoError(t, app.CheckUpdates())
-
-	updated, err := app.storage.Get(sk.ID)
-	require.NoError(t, err)
-	assert.Equal(t, newSHA, updated.LatestSHA)
-	assert.Equal(t, oldSHA, updated.SourceSHA)
-	assert.False(t, updated.LastCheckedAt.IsZero())
-}
-
-func TestUpdateSkillRefreshesExistingPushedCopiesFromLocalCache(t *testing.T) {
-	app, codexPushDir, claudePushDir, dataDir := newUpdateSkillTestApp(t)
-	sourceDir := writeTestSkillDir(t, t.TempDir(), "demo-skill", "# Demo\nOld\n")
-	_, oldSHA, newSHA := seedCachedSkillRepo(t, dataDir, "https://github.com/octo/demo", "skills/demo-skill", "# Demo\nOld\n", "# Demo\nNew\n")
-
-	sk, err := app.storage.Import(sourceDir, defaultCategoryName, skilldomain.SourceGitHub, "https://github.com/octo/demo", "skills/demo-skill")
-	require.NoError(t, err)
-	sk.SourceSHA = oldSHA
-	sk.LatestSHA = newSHA
-	require.NoError(t, app.storage.UpdateMeta(sk))
-
-	app.autoPushImportedSkillsToAgents("test.setup", []*skilldomain.InstalledSkill{sk})
-	conflicts, err := app.PushToAgents([]string{sk.ID}, []string{"claude-code"})
-	require.NoError(t, err)
-	require.Empty(t, conflicts)
-
-	codexSkillPath := filepath.Join(codexPushDir, "demo-skill", "skill.md")
-	claudeSkillPath := filepath.Join(claudePushDir, "demo-skill", "skill.md")
-	assertFileContentEquals(t, filepath.Join(sk.Path, "skill.md"), "# Demo\nOld\n")
-	assertFileContentEquals(t, codexSkillPath, "# Demo\nOld\n")
-	assertFileContentEquals(t, claudeSkillPath, "# Demo\nOld\n")
-
-	require.NoError(t, app.UpdateSkill(sk.ID))
-
-	assertFileContentEquals(t, filepath.Join(sk.Path, "skill.md"), "# Demo\nNew\n")
-	assertFileContentEquals(t, codexSkillPath, "# Demo\nNew\n")
-	assertFileContentEquals(t, claudeSkillPath, "# Demo\nNew\n")
+	app.autoUpdateInstalledSkills("test", nil)
 
 	updated, err := app.storage.Get(sk.ID)
 	require.NoError(t, err)
 	assert.Equal(t, newSHA, updated.SourceSHA)
 	assert.Empty(t, updated.LatestSHA)
+	assertFileContentEquals(t, filepath.Join(sk.Path, "skill.md"), "# Demo\nNew\n")
 }
 
-func TestUpdateSkillAutoPushesToSelectedAgentsWhenMissing(t *testing.T) {
+func TestAutoUpdateRefreshesManagedCopyInstalls(t *testing.T) {
 	app, codexPushDir, claudePushDir, dataDir := newUpdateSkillTestApp(t)
 	sourceDir := writeTestSkillDir(t, t.TempDir(), "demo-skill", "# Demo\nOld\n")
-	_, oldSHA, newSHA := seedCachedSkillRepo(t, dataDir, "https://github.com/octo/demo", "skills/demo-skill", "# Demo\nOld\n", "# Demo\nNew\n")
+	_, oldSHA, _ := seedCachedSkillRepo(t, dataDir, "https://github.com/octo/demo", "skills/demo-skill", "# Demo\nOld\n", "# Demo\nNew\n")
 
 	sk, err := app.storage.Import(sourceDir, defaultCategoryName, skilldomain.SourceGitHub, "https://github.com/octo/demo", "skills/demo-skill")
 	require.NoError(t, err)
 	sk.SourceSHA = oldSHA
-	sk.LatestSHA = newSHA
 	require.NoError(t, app.storage.UpdateMeta(sk))
 
-	require.NoError(t, app.UpdateSkill(sk.ID))
+	installTestSkill(t, app, sk.ID, []string{"codex", "claude-code"})
+	codexSkillPath := filepath.Join(codexPushDir, "demo-skill", "skill.md")
+	claudeSkillPath := filepath.Join(claudePushDir, "demo-skill", "skill.md")
+	assertFileContentEquals(t, codexSkillPath, "# Demo\nOld\n")
+	assertFileContentEquals(t, claudeSkillPath, "# Demo\nOld\n")
+
+	app.autoUpdateInstalledSkills("test", nil)
+
+	assertFileContentEquals(t, filepath.Join(sk.Path, "skill.md"), "# Demo\nNew\n")
+	assertFileContentEquals(t, codexSkillPath, "# Demo\nNew\n")
+	assertFileContentEquals(t, claudeSkillPath, "# Demo\nNew\n")
+}
+
+func TestAutoUpdateDoesNotInstallToAgentsWithoutRecords(t *testing.T) {
+	app, codexPushDir, claudePushDir, dataDir := newUpdateSkillTestApp(t)
+	sourceDir := writeTestSkillDir(t, t.TempDir(), "demo-skill", "# Demo\nOld\n")
+	_, oldSHA, _ := seedCachedSkillRepo(t, dataDir, "https://github.com/octo/demo", "skills/demo-skill", "# Demo\nOld\n", "# Demo\nNew\n")
+
+	sk, err := app.storage.Import(sourceDir, defaultCategoryName, skilldomain.SourceGitHub, "https://github.com/octo/demo", "skills/demo-skill")
+	require.NoError(t, err)
+	sk.SourceSHA = oldSHA
+	require.NoError(t, app.storage.UpdateMeta(sk))
+
+	installTestSkill(t, app, sk.ID, []string{"codex"})
+
+	app.autoUpdateInstalledSkills("test", nil)
 
 	assertFileContentEquals(t, filepath.Join(codexPushDir, "demo-skill", "skill.md"), "# Demo\nNew\n")
 	_, err = os.Stat(filepath.Join(claudePushDir, "demo-skill"))
-	assert.True(t, os.IsNotExist(err))
+	assert.True(t, os.IsNotExist(err), "update must not install to agents without install records")
 }
 
-func TestUpdateSkillAutoPushOverwritesSelectedAgentSkill(t *testing.T) {
+func TestAutoUpdateNeverOverwritesUnmanagedAgentContent(t *testing.T) {
 	app, codexPushDir, _, dataDir := newUpdateSkillTestApp(t)
 	sourceDir := writeTestSkillDir(t, t.TempDir(), "demo-skill", "# Demo\nOld\n")
-	_, oldSHA, newSHA := seedCachedSkillRepo(t, dataDir, "https://github.com/octo/demo", "skills/demo-skill", "# Demo\nOld\n", "# Demo\nNew\n")
+	_, oldSHA, _ := seedCachedSkillRepo(t, dataDir, "https://github.com/octo/demo", "skills/demo-skill", "# Demo\nOld\n", "# Demo\nNew\n")
 
 	sk, err := app.storage.Import(sourceDir, defaultCategoryName, skilldomain.SourceGitHub, "https://github.com/octo/demo", "skills/demo-skill")
 	require.NoError(t, err)
 	sk.SourceSHA = oldSHA
-	sk.LatestSHA = newSHA
 	require.NoError(t, app.storage.UpdateMeta(sk))
 
 	agentSkillDir := filepath.Join(codexPushDir, "demo-skill")
 	require.NoError(t, os.MkdirAll(agentSkillDir, 0755))
-	require.NoError(t, os.WriteFile(filepath.Join(agentSkillDir, "skill.md"), []byte("# Demo\nOld Agent Copy\n"), 0644))
+	require.NoError(t, os.WriteFile(filepath.Join(agentSkillDir, "skill.md"), []byte("# Demo\nUser Own Copy\n"), 0644))
 
-	require.NoError(t, app.UpdateSkill(sk.ID))
-	assertFileContentEquals(t, filepath.Join(agentSkillDir, "skill.md"), "# Demo\nNew\n")
+	app.autoUpdateInstalledSkills("test", nil)
+
+	assertFileContentEquals(t, filepath.Join(sk.Path, "skill.md"), "# Demo\nNew\n")
+	assertFileContentEquals(t, filepath.Join(agentSkillDir, "skill.md"), "# Demo\nUser Own Copy\n")
 }
 
-func TestUpdateSkillFailsWhenLocalCacheMissing(t *testing.T) {
+func TestAutoUpdateFailsGracefullyWhenLocalCacheMissing(t *testing.T) {
 	app, _, _, _ := newUpdateSkillTestApp(t)
 	sourceDir := writeTestSkillDir(t, t.TempDir(), "demo-skill", "# Demo\nOld\n")
 
 	sk, err := app.storage.Import(sourceDir, defaultCategoryName, skilldomain.SourceGitHub, "https://github.com/octo/demo", "skills/demo-skill")
 	require.NoError(t, err)
 
-	err = app.UpdateSkill(sk.ID)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "local cache missing")
+	app.autoUpdateInstalledSkills("test", nil)
+
+	assertFileContentEquals(t, filepath.Join(sk.Path, "skill.md"), "# Demo\nOld\n")
+	updated, err := app.storage.Get(sk.ID)
+	require.NoError(t, err)
+	assert.Empty(t, updated.SourceSHA)
 }
 
-func TestUpdateStarredRepoAutoUpdatesMatchingInstalledSkillsWhenEnabled(t *testing.T) {
+func TestUpdateStarredRepoForceUpdatesMatchingInstalledSkills(t *testing.T) {
 	app, codexPushDir, _, dataDir := newUpdateSkillTestApp(t)
-	setAutoUpdateSkills(t, app, true)
 
 	fixture := setupStarredRepoAutoUpdateFixture(t, app, dataDir, "https://github.com/octo/demo", "skills/demo-skill", "# Demo\nOld\n")
+	installTestSkill(t, app, fixture.skill.ID, []string{"codex"})
 	newSHA := commitLocalRemoteSkillRepoUpdate(t, fixture.remoteRepoDir, fixture.skillSubPath, "# Demo\nNew\n")
 	stubCloneOrUpdateRepo(t, fixture.repoURL, fixture.remoteRepoDir)
 
@@ -157,28 +154,8 @@ func TestUpdateStarredRepoAutoUpdatesMatchingInstalledSkillsWhenEnabled(t *testi
 	assert.Empty(t, updated.LatestSHA)
 }
 
-func TestUpdateStarredRepoDoesNotAutoUpdateWhenDisabled(t *testing.T) {
-	app, codexPushDir, _, dataDir := newUpdateSkillTestApp(t)
-	setAutoUpdateSkills(t, app, false)
-
-	fixture := setupStarredRepoAutoUpdateFixture(t, app, dataDir, "https://github.com/octo/demo", "skills/demo-skill", "# Demo\nOld\n")
-	commitLocalRemoteSkillRepoUpdate(t, fixture.remoteRepoDir, fixture.skillSubPath, "# Demo\nNew\n")
-	stubCloneOrUpdateRepo(t, fixture.repoURL, fixture.remoteRepoDir)
-
-	require.NoError(t, app.UpdateStarredRepo(fixture.repoURL))
-
-	assertFileContentEquals(t, filepath.Join(fixture.skill.Path, "skill.md"), "# Demo\nOld\n")
-	_, err := os.Stat(filepath.Join(codexPushDir, "demo-skill"))
-	assert.True(t, os.IsNotExist(err))
-
-	updated, err := app.storage.Get(fixture.skill.ID)
-	require.NoError(t, err)
-	assert.Equal(t, fixture.oldSHA, updated.SourceSHA)
-}
-
 func TestUpdateAllStarredReposAutoUpdatesOnlySuccessfulRepos(t *testing.T) {
 	app, _, _, dataDir := newUpdateSkillTestApp(t)
-	setAutoUpdateSkills(t, app, true)
 
 	good := setupStarredRepoAutoUpdateFixture(t, app, dataDir, "https://github.com/octo/demo", "skills/demo-skill", "# Demo\nOld\n")
 	bad := setupStarredRepoAutoUpdateFixture(t, app, dataDir, "https://github.com/octo/other", "skills/other-skill", "# Other\nOld\n")
@@ -225,7 +202,7 @@ func newUpdateSkillTestApp(t *testing.T) (*App, string, string, string) {
 
 	svc := config.NewService(dataDir)
 	cfg := config.DefaultConfig(dataDir)
-	cfg.AutoPushAgents = []string{"codex"}
+	cfg.SkillInstallMode = "copy"
 	cfg.Agents = []config.AgentConfig{
 		{
 			Name:     "codex",
@@ -257,13 +234,12 @@ type starredRepoAutoUpdateFixture struct {
 	oldSHA        string
 }
 
-func setAutoUpdateSkills(t *testing.T, app *App, enabled bool) {
+func installTestSkill(t *testing.T, app *App, skillID string, agentNames []string) {
 	t.Helper()
-
-	cfg, err := app.config.Load()
+	result, err := app.InstallSkillToAgents(skillID, agentNames)
 	require.NoError(t, err)
-	cfg.AutoUpdateSkills = enabled
-	require.NoError(t, app.config.Save(cfg))
+	require.Empty(t, result.Conflicts)
+	require.Len(t, result.Results, len(agentNames))
 }
 
 func setupStarredRepoAutoUpdateFixture(t *testing.T, app *App, dataDir, repoURL, skillSubPath, oldContent string) starredRepoAutoUpdateFixture {

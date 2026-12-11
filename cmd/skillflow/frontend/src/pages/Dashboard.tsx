@@ -5,12 +5,19 @@ import { pickFiles, uploadFiles } from '../lib/upload'
 import CategoryPanel from '../components/CategoryPanel'
 import SkillCard from '../components/SkillCard'
 import SkillTooltip from '../components/SkillTooltip'
-import ConflictDialog from '../components/ConflictDialog'
+import SkillDetailDialog from '../components/SkillDetailDialog'
+import SkillInstallDialog from '../components/SkillInstallDialog'
 import { GlassButton } from '@/components/liquid-glass'
-import { Switch } from '@/components/liquid-glass/controls/Switch'
-import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
-import { toast } from '@/components/liquid-glass/glass-toast'
-import { FolderOpen, RefreshCw, Trash2, CheckSquare, ArrowUpFromLine, FolderPlus } from 'lucide-react'
+import {
+  GlassDialog,
+  GlassDialogContent,
+  GlassDialogIcon,
+  GlassDialogTitle,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogClose,
+} from '@/components/liquid-glass/glass-dialog'
+import { FolderOpen, Trash2, CheckSquare, X } from 'lucide-react'
 import {
   gridContainerVariants,
   cardVariants,
@@ -20,30 +27,24 @@ import {
 import SkillListControls from '../components/SkillListControls'
 import { getListLoadState } from '../lib/listLoadState'
 import { SkillSortOrder, filterAndSortSkills } from '../lib/skillList'
-import {
-  createDashboardSkillEventSubscriptions,
-  listDashboardToolbarActionKeys,
-  readDashboardSkillSettings,
-  toggleDashboardAutoPushAgent,
-} from '../lib/dashboardSkillSettings'
+import { listDashboardToolbarActionKeys } from '../lib/dashboardSkillSettings'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useSkillStatusVisibility } from '../contexts/SkillStatusVisibilityContext'
-import { ToolIcon } from '../config/toolIcons'
 import { subscribeToEvents } from '../lib/wailsEvents'
+import { normalizeSkillInstallMode, summarizeDeleteImpact, type SkillInstallMode } from '../lib/skillInstall'
 import {
-  createDashboardManualPushState,
-  toggleDashboardManualPushAgent,
-  toggleDashboardManualPushSkill,
-  toggleDashboardManualPushAllVisible,
-  syncDashboardManualPushVisibleSelection,
-  isDashboardManualPushReady,
-} from '../lib/dashboardManualPushState'
+  createSkillUpdateAggregator,
+  createUpdateFailureDeduper,
+  parseSkillUpdatedPayload,
+  parseSkillUpdateFailedPayload,
+} from '../lib/skillUpdateNotice'
 import {
   ListSkills, ListCategories, MoveSkillCategory,
-  DeleteSkill, DeleteSkills, ImportLocal, UpdateSkill, CheckUpdates,
-  GetSkillMeta, GetConfig, SaveConfig,
-  CheckMissingAgentPushDirs, PushToAgents, PushToAgentsForce,
+  DeleteSkills, ImportLocal,
+  GetSkillMeta, GetConfig,
 } from '../lib/backend'
+
+type UpdateFailure = { skillId: string; name: string; reason: string }
 
 export default function Dashboard() {
   const { t } = useLanguage()
@@ -58,53 +59,30 @@ export default function Dashboard() {
   const [categoryDragActive, setCategoryDragActive] = useState(false)
   const [selectMode, setSelectMode] = useState(false)
   const [selectedIDs, setSelectedIDs] = useState<Set<string>>(new Set())
-  const [manualPushMode, setManualPushMode] = useState(false)
-  const [manualPushState, setManualPushState] = useState(createDashboardManualPushState())
-  const [agentOptions, setAgentOptions] = useState<any[]>([])
-  const [autoPushAgents, setAutoPushAgents] = useState<Set<string>>(new Set())
-  const [autoUpdateSkills, setAutoUpdateSkills] = useState(false)
-  const [dashboardCfg, setDashboardCfg] = useState<any | null>(null)
+  const [installMode, setInstallMode] = useState<SkillInstallMode>('symlink')
   const [loading, setLoading] = useState(true)
-  const [savingAutoPush, setSavingAutoPush] = useState(false)
-  const [savingAutoUpdate, setSavingAutoUpdate] = useState(false)
-  const [updatingSkillIDs, setUpdatingSkillIDs] = useState<Set<string>>(new Set())
-  const [pushing, setPushing] = useState(false)
-  const [pendingPush, setPendingPush] = useState(false)
-  const [missingDirs, setMissingDirs] = useState<{ name: string; dir: string }[]>([])
-  const [pushConflicts, setPushConflicts] = useState<any[]>([])
+
+  const [detailSkill, setDetailSkill] = useState<any | null>(null)
+  const [installSkill, setInstallSkill] = useState<any | null>(null)
+  const [deleteConfirmIDs, setDeleteConfirmIDs] = useState<string[] | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const deleteImpact = useMemo(
+    () => summarizeDeleteImpact(skills, deleteConfirmIDs ?? []),
+    [skills, deleteConfirmIDs],
+  )
+
+  // Forced-update notifications: skills.updated is debounced into one reload +
+  // one aggregated strip; failures dedupe by skillId + reason until the skill
+  // updates successfully again.
+  const [autoUpdateStrip, setAutoUpdateStrip] = useState<{ count: number; backedUp: number } | null>(null)
+  const [updateFailures, setUpdateFailures] = useState<UpdateFailure[]>([])
+  const failureDeduper = useRef(createUpdateFailureDeduper())
 
   // Hover tooltip state
   const [hoveredSkill, setHoveredSkill] = useState<{ skill: any; rect: DOMRect } | null>(null)
   const [hoveredMeta, setHoveredMeta] = useState<any | null>(null)
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const noticeToastID = useRef<string | null>(null)
   const hasRenderedSkillGrid = useRef(false)
-
-  const dismissNotice = useCallback(() => {
-    if (noticeToastID.current) {
-      toast.dismiss(noticeToastID.current)
-      noticeToastID.current = null
-    }
-  }, [])
-
-  const showNotice = useCallback((tone: 'progress' | 'success' | 'error', message: string) => {
-    dismissNotice()
-    if (tone === 'progress') {
-      noticeToastID.current = toast.loading(message)
-    } else if (tone === 'success') {
-      toast.success(message)
-    } else {
-      toast.error(message)
-    }
-  }, [dismissNotice])
-
-  const syncDashboardConfigState = useCallback((cfg: any) => {
-    const settings = readDashboardSkillSettings(cfg)
-    setDashboardCfg(cfg)
-    setAgentOptions((cfg?.agents ?? []).filter((agent: any) => agent.enabled))
-    setAutoPushAgents(new Set(settings.autoPushAgents))
-    setAutoUpdateSkills(settings.autoUpdateSkills)
-  }, [])
 
   const load = useCallback(async (options?: { silent?: boolean }) => {
     if (!options?.silent) setLoading(true)
@@ -112,16 +90,46 @@ export default function Dashboard() {
       const [s, c, cfg] = await Promise.all([ListSkills(), ListCategories(), GetConfig()])
       setSkills(s ?? [])
       setCategories(c ?? [])
-      syncDashboardConfigState(cfg)
+      setInstallMode(normalizeSkillInstallMode(cfg?.skillInstallMode))
     } finally {
       if (!options?.silent) setLoading(false)
     }
-  }, [syncDashboardConfigState])
+  }, [])
 
   useEffect(() => {
     load()
+  }, [load])
 
-    return subscribeToEvents(register, createDashboardSkillEventSubscriptions(load))
+  useEffect(() => {
+    const aggregator = createSkillUpdateAggregator({
+      onFlush: summary => {
+        setAutoUpdateStrip({ count: summary.count, backedUp: summary.backedUpCount })
+        void load({ silent: true })
+      },
+    })
+    const unsubscribe = subscribeToEvents(register, [
+      ['skills.updated', (raw: unknown) => {
+        const payload = parseSkillUpdatedPayload(raw)
+        if (!payload) return
+        failureDeduper.current.clearSkill(payload.skillId)
+        setUpdateFailures(prev => prev.filter(failure => failure.skillId !== payload.skillId))
+        aggregator.push(payload)
+      }],
+      ['skills.update_failed', (raw: unknown) => {
+        const payload = parseSkillUpdateFailedPayload(raw)
+        if (!payload) return
+        if (!failureDeduper.current.shouldNotify(payload.skillId, payload.reason)) return
+        setUpdateFailures(prev => [...prev, {
+          skillId: payload.skillId,
+          name: payload.skillName || payload.skillId,
+          reason: payload.reason,
+        }])
+      }],
+    ])
+    return () => {
+      unsubscribe()
+      aggregator.dispose()
+    }
   }, [load])
 
   const filtered = useMemo(
@@ -136,8 +144,6 @@ export default function Dashboard() {
   const listState = getListLoadState({ isLoading: loading, itemCount: filtered.length })
   const animateCards = shouldAnimateSkillCards(filtered.length)
   const animateGridIntro = shouldAnimateSkillGridIntro(filtered.length, hasRenderedSkillGrid.current)
-  const savingDashboardSettings = savingAutoPush || savingAutoUpdate
-  const manualPushReady = isDashboardManualPushReady(manualPushState)
 
   useEffect(() => {
     if (listState !== 'loading') {
@@ -208,36 +214,16 @@ export default function Dashboard() {
     }
   }
 
+  const clearHover = () => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current)
+    setHoveredSkill(null)
+    setHoveredMeta(null)
+  }
+
   const toggleSelectMode = () => {
-    if (manualPushMode) {
-      setManualPushMode(false)
-      setManualPushState(createDashboardManualPushState())
-      setMissingDirs([])
-      setPendingPush(false)
-      setPushConflicts([])
-    }
     setSelectMode(prev => !prev)
     setSelectedIDs(new Set())
     clearHover()
-  }
-
-  const enterManualPushMode = () => {
-    setSelectMode(false)
-    setSelectedIDs(new Set())
-    clearHover()
-    setManualPushMode(true)
-    setManualPushState(createDashboardManualPushState())
-    setMissingDirs([])
-    setPendingPush(false)
-    setPushConflicts([])
-  }
-
-  const exitManualPushMode = () => {
-    setManualPushMode(false)
-    setManualPushState(createDashboardManualPushState())
-    setMissingDirs([])
-    setPendingPush(false)
-    setPushConflicts([])
   }
 
   const toggleSelectID = (id: string) => {
@@ -262,12 +248,23 @@ export default function Dashboard() {
     })
   }
 
-  const handleBatchDelete = async () => {
+  const handleBatchDelete = () => {
     if (selectedIDs.size === 0) return
-    await DeleteSkills(Array.from(selectedIDs))
-    setSelectedIDs(new Set())
-    setSelectMode(false)
-    load()
+    setDeleteConfirmIDs(Array.from(selectedIDs))
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!deleteConfirmIDs || deleteConfirmIDs.length === 0 || deleting) return
+    setDeleting(true)
+    try {
+      await DeleteSkills(deleteConfirmIDs)
+      setSelectedIDs(new Set())
+      setSelectMode(false)
+      setDeleteConfirmIDs(null)
+      load()
+    } finally {
+      setDeleting(false)
+    }
   }
 
   useEffect(() => {
@@ -279,170 +276,28 @@ export default function Dashboard() {
     })
   }, [filtered, selectMode])
 
-  useEffect(() => {
-    if (!manualPushMode) return
-    const nextIDs = syncDashboardManualPushVisibleSelection(
-      manualPushState.selectedSkillIDs,
-      filtered.map(sk => sk.id),
-    )
-    const same = nextIDs.length === manualPushState.selectedSkillIDs.length
-      && nextIDs.every((id, index) => id === manualPushState.selectedSkillIDs[index])
-    if (same) return
-    setManualPushState(prev => ({
-      ...prev,
-      selectedSkillIDs: nextIDs,
-    }))
-  }, [filtered, manualPushMode, manualPushState.selectedSkillIDs])
-
   const allSelected = filtered.length > 0 && filtered.every(sk => selectedIDs.has(sk.id))
-  const allPushSelected = filtered.length > 0 && filtered.every(sk => manualPushState.selectedSkillIDs.includes(sk.id))
 
-  const toolbarButtons = useMemo(() => listDashboardToolbarActionKeys()
-    .filter(key => key !== 'autoUpdate')
-    .map((key) => {
-      switch (key) {
-        case 'update':
-          return {
-            key,
-            icon: <RefreshCw />,
-            label: t('dashboard.update'),
-            onClick: async (): Promise<void> => { await CheckUpdates(); load() },
-          }
-        case 'manualPush':
-          return {
-            key,
-            icon: <ArrowUpFromLine />,
-            label: t('dashboard.manualPush'),
-            onClick: enterManualPushMode,
-          }
-        case 'batchDelete':
-          return {
-            key,
-            icon: <CheckSquare />,
-            label: t('dashboard.batchDelete'),
-            onClick: toggleSelectMode,
-          }
-        case 'import':
-          return {
-            key,
-            icon: <FolderOpen />,
-            label: t('dashboard.import'),
-            onClick: handleImportButton,
-          }
-        default:
-          return null
-      }
-    })
-    .filter((btn): btn is NonNullable<typeof btn> => btn !== null), [load, t])
-
-  const finishManualPush = useCallback((message: string) => {
-    exitManualPushMode()
-    void load({ silent: true })
-    showNotice('success', message)
-  }, [load, showNotice])
-
-  const doManualPush = useCallback(async () => {
-    setPushing(true)
-    showNotice('progress', t('dashboard.manualPushRunning', { count: manualPushState.selectedSkillIDs.length }))
-
-    try {
-      const conflicts = await PushToAgents(manualPushState.selectedSkillIDs, manualPushState.selectedAgents)
-      if (conflicts && conflicts.length > 0) {
-        setPushConflicts(conflicts)
-        dismissNotice()
-        return
-      }
-      finishManualPush(t('dashboard.manualPushSuccess', {
-        count: manualPushState.selectedSkillIDs.length,
-        agents: manualPushState.selectedAgents.length,
-      }))
-    } catch (error) {
-      showNotice('error', t('dashboard.manualPushFailed', {
-        msg: String(error instanceof Error ? error.message : error),
-      }))
-    } finally {
-      setPushing(false)
+  const toolbarButtons = listDashboardToolbarActionKeys().map((key) => {
+    switch (key) {
+      case 'batchDelete':
+        return {
+          key,
+          icon: <CheckSquare />,
+          label: t('dashboard.batchDelete'),
+          onClick: toggleSelectMode,
+        }
+      case 'import':
+        return {
+          key,
+          icon: <FolderOpen />,
+          label: t('dashboard.import'),
+          onClick: handleImportButton,
+        }
+      default:
+        return null
     }
-  }, [dismissNotice, finishManualPush, manualPushState.selectedAgents, manualPushState.selectedSkillIDs, showNotice, t])
-
-  const startManualPush = async () => {
-    if (!manualPushReady) return
-    const missing = await CheckMissingAgentPushDirs(manualPushState.selectedAgents)
-    if (missing && missing.length > 0) {
-      setMissingDirs(missing as { name: string; dir: string }[])
-      setPendingPush(true)
-      return
-    }
-    await doManualPush()
-  }
-
-  const confirmMkdirAndPush = async () => {
-    setMissingDirs([])
-    setPendingPush(false)
-    await doManualPush()
-  }
-
-  const toggleAutoPushAgent = async (name: string) => {
-    if (!dashboardCfg || savingDashboardSettings) return
-
-    const nextAgents = toggleDashboardAutoPushAgent(Array.from(autoPushAgents), name)
-
-    const nextCfg = {
-      ...dashboardCfg,
-      autoPushAgents: nextAgents,
-    }
-
-    setAutoPushAgents(new Set(nextAgents))
-    setDashboardCfg(nextCfg)
-    setSavingAutoPush(true)
-
-    try {
-      await SaveConfig(nextCfg)
-      await load()
-    } catch (error) {
-      console.error('Save auto push agents failed:', error)
-      const latestCfg = await GetConfig()
-      syncDashboardConfigState(latestCfg)
-    } finally {
-      setSavingAutoPush(false)
-    }
-  }
-
-  const toggleAutoUpdateSetting = async () => {
-    if (!dashboardCfg || savingDashboardSettings) return
-
-    const nextAutoUpdateSkills = !autoUpdateSkills
-
-    const nextCfg = {
-      ...dashboardCfg,
-      autoUpdateSkills: nextAutoUpdateSkills,
-    }
-
-    setAutoUpdateSkills(nextAutoUpdateSkills)
-    setDashboardCfg(nextCfg)
-    setSavingAutoUpdate(true)
-
-    try {
-      await SaveConfig(nextCfg)
-      await load()
-      showNotice('success', t(nextAutoUpdateSkills ? 'dashboard.autoUpdateEnabledNotice' : 'dashboard.autoUpdateDisabledNotice'))
-    } catch (error) {
-      console.error('Save auto update skills failed:', error)
-      const latestCfg = await GetConfig()
-      syncDashboardConfigState(latestCfg)
-      showNotice('error', t('dashboard.autoUpdateToggleFailed', {
-        msg: String(error instanceof Error ? error.message : error),
-      }))
-    } finally {
-      setSavingAutoUpdate(false)
-    }
-  }
-
-  const clearHover = () => {
-    if (hoverTimer.current) clearTimeout(hoverTimer.current)
-    setHoveredSkill(null)
-    setHoveredMeta(null)
-  }
+  }).filter((btn): btn is NonNullable<typeof btn> => btn !== null)
 
   const handleHoverStart = (sk: any, rect: DOMRect) => {
     if (hoverTimer.current) clearTimeout(hoverTimer.current)
@@ -453,7 +308,7 @@ export default function Dashboard() {
           Category: sk.category,
           Source: sk.source,
           SourceSHA: sk.sourceSha,
-          LatestSHA: sk.latestSha,
+          InstalledAt: sk.installedAt,
         },
         rect,
       })
@@ -465,34 +320,6 @@ export default function Dashboard() {
 
   const handleHoverEnd = () => {
     clearHover()
-  }
-
-  const handleSkillUpdate = async (sk: any) => {
-    if (updatingSkillIDs.has(sk.id)) return
-
-    setUpdatingSkillIDs(prev => {
-      const next = new Set(prev)
-      next.add(sk.id)
-      return next
-    })
-    showNotice('progress', t('dashboard.skillUpdateRunning', { name: sk.name }))
-
-    try {
-      await UpdateSkill(sk.id)
-      await load({ silent: true })
-      showNotice('success', t('dashboard.skillUpdateSuccess', { name: sk.name }))
-    } catch (error: any) {
-      showNotice('error', t('dashboard.skillUpdateFailed', {
-        name: sk.name,
-        msg: String(error?.message ?? error ?? t('common.confirm')),
-      }))
-    } finally {
-      setUpdatingSkillIDs(prev => {
-        const next = new Set(prev)
-        next.delete(sk.id)
-        return next
-      })
-    }
   }
 
   const containerVariants = gridContainerVariants(filtered.length)
@@ -570,34 +397,6 @@ export default function Dashboard() {
                 {t('common.cancel')}
               </GlassButton>
             </div>
-          ) : manualPushMode ? (
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <GlassButton
-                size="md"
-                icon={<CheckSquare />}
-                iconPosition="start"
-                onClick={() => setManualPushState(prev => ({
-                  ...prev,
-                  selectedSkillIDs: toggleDashboardManualPushAllVisible(prev.selectedSkillIDs, filtered.map(sk => sk.id)),
-                }))}
-              >
-                {allPushSelected ? t('common.deselectAll') : t('common.selectAll')}
-              </GlassButton>
-              <GlassButton
-                size="md"
-                material="tinted"
-                className="bg-[var(--btn-primary-bg)] text-white"
-                icon={pushing ? <RefreshCw className="animate-spin" /> : <ArrowUpFromLine />}
-                iconPosition="start"
-                onClick={() => void startManualPush()}
-                disabled={!manualPushReady || pushing}
-              >
-                {t('dashboard.manualPushStart', { count: manualPushState.selectedSkillIDs.length })}
-              </GlassButton>
-              <GlassButton size="md" onClick={exitManualPushMode}>
-                {t('common.cancel')}
-              </GlassButton>
-            </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               {toolbarButtons.map(btn => (
@@ -611,88 +410,57 @@ export default function Dashboard() {
                   {btn.label}
                 </GlassButton>
               ))}
-              <Switch
-                size="sm"
-                label={t('dashboard.autoUpdateTitle')}
-                checked={autoUpdateSkills}
-                disabled={savingDashboardSettings}
-                onChange={() => { void toggleAutoUpdateSetting() }}
-              />
             </div>
           )}
         </div>
 
-        <div
-          className="px-6 py-3 flex flex-col gap-3"
-          style={{
-            borderBottom: '1px solid var(--border-base)',
-            background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent-glow) 42%, transparent) 0%, color-mix(in srgb, var(--bg-elevated) 94%, transparent) 100%)',
-          }}
-        >
-          <div className="flex flex-wrap items-center gap-3">
-            {loading ? (
-              <p className="text-sm flex-1" style={{ color: 'var(--text-muted)' }}>
-                {t('common.loading')}
-              </p>
-            ) : agentOptions.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-                {agentOptions.map(agent => {
-                  const active = manualPushMode
-                    ? manualPushState.selectedAgents.includes(agent.name)
-                    : autoPushAgents.has(agent.name)
-                  const handleClick = manualPushMode
-                    ? () => setManualPushState(prev => ({
-                      ...prev,
-                      selectedAgents: toggleDashboardManualPushAgent(prev.selectedAgents, agent.name),
-                    }))
-                    : () => void toggleAutoPushAgent(agent.name)
-                  return (
-                    <button
-                      key={agent.name}
-                      onClick={handleClick}
-                      disabled={!manualPushMode && savingDashboardSettings}
-                      className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed ${active ? 'font-semibold -translate-y-px' : ''}`}
-                      style={active ? {
-                        background: 'var(--active-surface)',
-                        color: 'var(--active-text)',
-                        border: '1px solid var(--active-border)',
-                        boxShadow: 'var(--active-shadow)',
-                      } : {
-                        background: 'var(--bg-elevated)',
-                        color: 'var(--text-secondary)',
-                        border: '1px solid var(--border-base)',
-                      }}
-                    >
-                      <ToolIcon name={agent.name} size={20} />
-                      <span>{agent.name}</span>
-                    </button>
-                  )
-                })}
-                {!manualPushMode && savingAutoPush && (
-                  <span className="text-xs whitespace-nowrap ml-1" style={{ color: 'var(--text-muted)' }}>
-                    {t('common.saving')}
-                  </span>
-                )}
+        {/* Auto-update status strips */}
+        {(autoUpdateStrip || updateFailures.length > 0) && (
+          <div className="px-6 py-3 flex flex-col gap-2" style={{ borderBottom: '1px solid var(--border-base)' }}>
+            {autoUpdateStrip && (
+              <div
+                className="rounded-xl px-3 py-2 text-sm flex items-center gap-2"
+                style={{ background: 'rgba(64, 181, 138, 0.12)', color: 'var(--color-success)', border: '1px solid rgba(64, 181, 138, 0.24)' }}
+              >
+                <span className="flex-1">
+                  {autoUpdateStrip.backedUp > 0
+                    ? t('dashboard.autoUpdatedWithBackupN', { count: autoUpdateStrip.count, backedUp: autoUpdateStrip.backedUp })
+                    : t('dashboard.autoUpdatedN', { count: autoUpdateStrip.count })}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAutoUpdateStrip(null)}
+                  className="shrink-0 rounded p-0.5 opacity-70 hover:opacity-100"
+                  title={t('common.close')}
+                >
+                  <X size={13} />
+                </button>
               </div>
-            ) : (
-              <p className="text-sm flex-1" style={{ color: 'var(--text-muted)' }}>
-                {t('dashboard.autoPushEmpty')}
-              </p>
             )}
-            <div className="flex items-center gap-2 shrink-0 text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-              <ArrowUpFromLine size={15} />
-              {manualPushMode ? t('dashboard.manualPushTargets') : t('dashboard.autoPushTitle')}
-            </div>
+            {updateFailures.length > 0 && (
+              <div
+                className="rounded-xl px-3 py-2 text-sm flex items-start gap-2"
+                style={{ background: 'rgba(224, 123, 123, 0.12)', color: 'var(--color-error)', border: '1px solid rgba(224, 123, 123, 0.24)' }}
+              >
+                <div className="flex-1 flex flex-col gap-1">
+                  {updateFailures.map(failure => (
+                    <p key={`${failure.skillId}|${failure.reason}`}>
+                      {t('dashboard.autoUpdateFailed', { name: failure.name, reason: failure.reason })}
+                    </p>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setUpdateFailures([])}
+                  className="shrink-0 rounded p-0.5 opacity-70 hover:opacity-100"
+                  title={t('common.close')}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            )}
           </div>
-          {manualPushMode && (
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              {t('dashboard.manualPushHint', {
-                skillCount: manualPushState.selectedSkillIDs.length,
-                agentCount: manualPushState.selectedAgents.length,
-              })}
-            </p>
-          )}
-        </div>
+        )}
 
         {/* Skills grid */}
         <div className="flex-1 overflow-y-auto p-6">
@@ -724,37 +492,24 @@ export default function Dashboard() {
                       name: sk.name,
                       category: sk.category,
                       source: sk.source,
-                      hasUpdate: !!sk.updatable,
                       path: sk.path,
-                      pushedAgents: sk.pushedAgents,
+                      installedAgents: sk.installedAgents ?? [],
                     }}
-                    showUpdatable={visibility.includes('updatable')}
-                    showPushedAgents={visibility.includes('pushedAgents')}
+                    showInstalledAgents={visibility.includes('installedAgents')}
                     categories={categories}
-                    onDelete={async () => { await DeleteSkill(sk.id); load() }}
-                    onUpdate={() => handleSkillUpdate(sk)}
+                    onOpen={() => { clearHover(); setDetailSkill(sk) }}
+                    onManage={() => { clearHover(); setInstallSkill(sk) }}
+                    onDelete={() => setDeleteConfirmIDs([sk.id])}
                     onMoveCategory={async cat => { await MoveSkillCategory(sk.id, cat); load() }}
-                    updating={updatingSkillIDs.has(sk.id)}
                     dragging={draggingSkillID === sk.id}
                     dropTargetActive={draggingSkillID === sk.id && categoryDragActive}
                     onDragStateChange={(dragging) => {
                       setDraggingSkillID(dragging ? sk.id : null)
                       if (!dragging) setCategoryDragActive(false)
                     }}
-                    selectMode={selectMode || manualPushMode}
-                    selected={selectMode ? selectedIDs.has(sk.id) : manualPushState.selectedSkillIDs.includes(sk.id)}
-                    onToggleSelect={() => {
-                      if (selectMode) {
-                        toggleSelectID(sk.id)
-                        return
-                      }
-                      if (manualPushMode) {
-                        setManualPushState(prev => ({
-                          ...prev,
-                          selectedSkillIDs: toggleDashboardManualPushSkill(prev.selectedSkillIDs, sk.id),
-                        }))
-                      }
-                    }}
+                    selectMode={selectMode}
+                    selected={selectedIDs.has(sk.id)}
+                    onToggleSelect={() => toggleSelectID(sk.id)}
                     onHoverStart={rect => handleHoverStart(sk, rect)}
                     onHoverEnd={handleHoverEnd}
                   />
@@ -773,41 +528,56 @@ export default function Dashboard() {
         />
       )}
 
-      <ConflictDialog
-        conflicts={pushConflicts}
-        labelForConflict={(conflict) => `${conflict.skillName} → ${conflict.agentName}`}
-        onOverwrite={async (conflict) => {
-          if (conflict.skillId) {
-            await PushToAgentsForce([conflict.skillId], [conflict.agentName])
-          }
-          setPushConflicts(prev => prev.filter(item => !(item.skillId === conflict.skillId && item.agentName === conflict.agentName)))
-        }}
-        onSkip={(conflict) => setPushConflicts(prev => prev.filter(item => !(item.skillId === conflict.skillId && item.agentName === conflict.agentName)))}
-        onDone={() => finishManualPush(t('dashboard.manualPushCompleted'))}
+      <SkillDetailDialog
+        skill={detailSkill}
+        onClose={() => setDetailSkill(null)}
+        onManage={sk => { setDetailSkill(null); setInstallSkill(sk) }}
       />
 
-      <GlassDialog open={pendingPush} onOpenChange={open => { if (!open) { setMissingDirs([]); setPendingPush(false) } }}>
-        <GlassDialogContent>
+      <SkillInstallDialog
+        skill={installSkill}
+        globalMode={installMode}
+        resolveConflictSkill={skillId => {
+          const conflict = skills.find(sk => sk.id === skillId)
+          return conflict ? { name: conflict.name, category: conflict.category } : undefined
+        }}
+        onClose={() => setInstallSkill(null)}
+        onSaved={() => { void load({ silent: true }) }}
+      />
+
+      <GlassDialog
+        open={deleteConfirmIDs !== null}
+        dismissible={!deleting}
+        onOpenChange={(next, details) => {
+          if (next) return
+          if (details.reason === 'close-press') {
+            details.cancel()
+            return
+          }
+          if (!deleting) setDeleteConfirmIDs(null)
+        }}
+      >
+        <GlassDialogContent className="w-[min(420px,calc(100%-2rem))]">
           <GlassDialogIcon>
-            <FolderPlus style={{ color: 'var(--accent-primary)' }} />
+            <Trash2 style={{ color: 'var(--color-error)' }} />
           </GlassDialogIcon>
-          <GlassDialogTitle>{t('syncPush.mkdirTitle')}</GlassDialogTitle>
-          <GlassDialogDescription>{t('syncPush.mkdirDesc')}</GlassDialogDescription>
-          <ul className="min-h-0 space-y-1.5 max-h-40 overflow-y-auto">
-            {missingDirs.map(dir => (
-              <li
-                key={dir.name}
-                className="text-sm rounded-lg px-3 py-2"
-                style={{ background: 'var(--bg-surface)' }}
-              >
-                <span className="font-medium">{dir.name}</span>
-                <span className="text-xs block truncate opacity-60" title={dir.dir}>{dir.dir}</span>
-              </li>
-            ))}
-          </ul>
+          <GlassDialogTitle>{t('dashboard.deleteConfirm.title')}</GlassDialogTitle>
+          <GlassDialogDescription>
+            {t('dashboard.deleteConfirm.desc', { count: deleteImpact.skillCount })}
+          </GlassDialogDescription>
+          <div className="rounded-xl px-3 py-3 text-sm" style={{ background: 'var(--bg-base)', color: 'var(--text-primary)', border: '1px solid var(--border-base)' }}>
+            {t('dashboard.deleteConfirm.impact', {
+              links: deleteImpact.linkInstallCount,
+              copies: deleteImpact.copyInstallCount,
+            })}
+          </div>
           <GlassDialogFooter>
-            <GlassDialogClose onClick={() => { setMissingDirs([]); setPendingPush(false) }}>{t('common.cancel')}</GlassDialogClose>
-            <GlassDialogClose variant="solid" action={() => confirmMkdirAndPush()}>{t('syncPush.createAndPush')}</GlassDialogClose>
+            <GlassDialogClose onClick={() => setDeleteConfirmIDs(null)} disabled={deleting}>
+              {t('common.cancel')}
+            </GlassDialogClose>
+            <GlassDialogClose variant="solid" onClick={() => void handleConfirmDelete()} disabled={deleting}>
+              {deleting ? t('common.loading') : t('common.delete')}
+            </GlassDialogClose>
           </GlassDialogFooter>
         </GlassDialogContent>
       </GlassDialog>

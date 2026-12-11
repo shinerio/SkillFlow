@@ -21,6 +21,7 @@ type sharedConfig struct {
 	DefaultCategory      string                         `json:"defaultCategory"`
 	LogLevel             string                         `json:"logLevel"`
 	RepoScanMaxDepth     int                            `json:"repoScanMaxDepth"`
+	SkillInstallMode     string                         `json:"skillInstallMode"`
 	Agents               []sharedAgentConfig            `json:"agents"`
 	Cloud                sharedCloudState               `json:"cloud"`
 	CloudProfiles        map[string]CloudProviderConfig `json:"cloudProfiles,omitempty"`
@@ -46,8 +47,6 @@ type sharedAgentConfig struct {
 // It holds all file system paths and sensitive cloud credentials.
 type localConfig struct {
 	RepoCacheDir               string                       `json:"repoCacheDir"`
-	AutoUpdateSkills           bool                         `json:"autoUpdateSkills"`
-	AutoPushAgents             []string                     `json:"autoPushAgents"`
 	LaunchAtLogin              bool                         `json:"launchAtLogin"`
 	Agents                     []localAgentConfig           `json:"agents"`
 	AgentSkillManagement       localAgentSkillManagement    `json:"agentSkillManagement,omitempty"`
@@ -156,8 +155,8 @@ func (s *Service) Save(cfg AppConfig) error {
 		return err
 	}
 	cfg.LogLevel = NormalizeLogLevel(cfg.LogLevel)
-	cfg.AutoPushAgents = NormalizeAgentNameList(cfg.AutoPushAgents)
 	cfg.RepoScanMaxDepth = NormalizeRepoScanMaxDepth(cfg.RepoScanMaxDepth)
+	cfg.SkillInstallMode = NormalizeSkillInstallMode(cfg.SkillInstallMode)
 	cfg.Proxy = NormalizeProxyConfig(cfg.Proxy)
 	cfg.Agents = normalizeAgentConfigs(cfg.Agents)
 	cfg.AgentSkillManagement = normalizeAgentSkillManagement(cfg.AgentSkillManagement)
@@ -224,6 +223,7 @@ func (s *Service) loadShared() (sharedConfig, error) {
 	}
 	sc.LogLevel = NormalizeLogLevel(sc.LogLevel)
 	sc.RepoScanMaxDepth = NormalizeRepoScanMaxDepth(sc.RepoScanMaxDepth)
+	sc.SkillInstallMode = NormalizeSkillInstallMode(sc.SkillInstallMode)
 	sc.CloudProfiles = normalizeCloudProfiles(sc.CloudProfiles)
 
 	var legacy struct {
@@ -260,7 +260,6 @@ func (s *Service) loadLocal() localConfig {
 		return s.defaultLocal()
 	}
 	lc.RepoCacheDir = normalizeRepoCacheDir(lc.RepoCacheDir, s.DataDir())
-	lc.AutoPushAgents = agentapp.NormalizeAutoPushAgentNames(lc.AutoPushAgents)
 	lc.CloudCredentialsByProvider = normalizeCredentialProfiles(lc.CloudCredentialsByProvider)
 	lc.AgentSkillManagement = toLocalAgentSkillManagement(fromLocalAgentSkillManagement(lc.AgentSkillManagement))
 	normalizedShell := shellsettings.NormalizeLocalSettings(shellsettings.LocalSettings{
@@ -284,7 +283,6 @@ func (s *Service) saveShared(sc sharedConfig) error {
 func (s *Service) saveLocal(lc localConfig) error {
 	lc.CloudCredentials = nil
 	lc.RepoCacheDir = normalizeRepoCacheDir(lc.RepoCacheDir, s.DataDir())
-	lc.AutoPushAgents = agentapp.NormalizeAutoPushAgentNames(lc.AutoPushAgents)
 	lc.CloudCredentialsByProvider = normalizeCredentialProfiles(lc.CloudCredentialsByProvider)
 	normalizedShell := shellsettings.NormalizeLocalSettings(shellsettings.LocalSettings{
 		LaunchAtLogin: lc.LaunchAtLogin,
@@ -322,6 +320,7 @@ func (s *Service) defaultShared() sharedConfig {
 		DefaultCategory:  defaultSkillSettings.DefaultCategory,
 		LogLevel:         defaultShellSettings.LogLevel,
 		RepoScanMaxDepth: defaultAgentSettings.RepoScanMaxDepth,
+		SkillInstallMode: string(agentdomain.InstallModeSymlink),
 		Agents:           agents,
 	}
 }
@@ -433,12 +432,11 @@ func (s *Service) merge(shared sharedConfig, local localConfig) AppConfig {
 	cloudProfiles := mergeCloudProfiles(shared.CloudProfiles, local.CloudCredentialsByProvider)
 	return AppConfig{
 		RepoCacheDir:         local.RepoCacheDir,
-		AutoUpdateSkills:     local.AutoUpdateSkills,
-		AutoPushAgents:       NormalizeAgentNameList(local.AutoPushAgents),
 		LaunchAtLogin:        local.LaunchAtLogin,
 		DefaultCategory:      shared.DefaultCategory,
 		LogLevel:             NormalizeLogLevel(shared.LogLevel),
 		RepoScanMaxDepth:     NormalizeRepoScanMaxDepth(shared.RepoScanMaxDepth),
+		SkillInstallMode:     NormalizeSkillInstallMode(shared.SkillInstallMode),
 		Agents:               agents,
 		Cloud:                buildRuntimeCloudConfig(shared.Cloud, cloudProfiles),
 		CloudProfiles:        cloudProfiles,
@@ -599,6 +597,7 @@ func (s *Service) splitShared(cfg AppConfig) sharedConfig {
 		DefaultCategory:      cfg.DefaultCategory,
 		LogLevel:             NormalizeLogLevel(cfg.LogLevel),
 		RepoScanMaxDepth:     NormalizeRepoScanMaxDepth(cfg.RepoScanMaxDepth),
+		SkillInstallMode:     NormalizeSkillInstallMode(cfg.SkillInstallMode),
 		Agents:               agents,
 		Cloud:                sharedCloudState{Provider: strings.TrimSpace(cfg.Cloud.Provider), Enabled: cfg.Cloud.Enabled, SyncIntervalMinutes: cfg.Cloud.SyncIntervalMinutes},
 		CloudProfiles:        splitSharedCloudProfiles(profiles),
@@ -625,8 +624,6 @@ func (s *Service) splitLocal(cfg AppConfig) localConfig {
 	profiles := mergeRuntimeCloudProfiles(nil, cfg.CloudProfiles, cfg.Cloud)
 	return localConfig{
 		RepoCacheDir:               cfg.RepoCacheDir,
-		AutoUpdateSkills:           cfg.AutoUpdateSkills,
-		AutoPushAgents:             NormalizeAgentNameList(cfg.AutoPushAgents),
 		LaunchAtLogin:              cfg.LaunchAtLogin,
 		Agents:                     agents,
 		AgentSkillManagement:       toLocalAgentSkillManagement(cfg.AgentSkillManagement),

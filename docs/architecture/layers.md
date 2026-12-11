@@ -110,8 +110,9 @@ Use `orchestration/` for explicit write coordination that spans multiple context
 
 Examples:
 
-- import skill from source and then auto-push
-- update installed skill and refresh pushed copies
+- import skill from source into the library (no auto-push; installing into agents is an explicit coordinated action)
+- force-update installed skill and refresh managed installs (recorded copies recopied, symlink health check)
+- delete / move / rename library skills with managed-link and install-record cleanup
 - restore backup and then rebuild derived state
 
 Shell startup sequencing is not part of domain orchestration. It stays in shell startup files such as `cmd/skillflow/app_startup.go`, `cmd/skillflow/main.go`, and `cmd/skillflow/process_bootstrap_mode*.go`.
@@ -227,4 +228,4 @@ When adding a new capability:
 5. implement the ports in `infra`
 6. expose the use case through a transport adapter, orchestration service, or read model
 
-*Last updated: 2026-03-21*
+*Last updated: 2026-12-12*

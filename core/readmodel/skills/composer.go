@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"sort"
 	"strings"
 
 	agentapp "github.com/shinerio/skillflow/core/agentintegration/app"
@@ -11,7 +12,7 @@ import (
 	sourcedomain "github.com/shinerio/skillflow/core/skillsource/domain"
 )
 
-func buildInstalledSkillEntries(installed []*skilldomain.InstalledSkill, presence *agentdomain.AgentPresenceIndex, defaultCategory string) []InstalledSkillEntry {
+func buildInstalledSkillEntries(installed []*skilldomain.InstalledSkill, presence *agentdomain.AgentPresenceIndex, records map[string]map[string]agentdomain.SkillInstall, defaultCategory string) []InstalledSkillEntry {
 	entries := make([]InstalledSkillEntry, 0, len(installed))
 	for _, sk := range installed {
 		if sk == nil {
@@ -29,23 +30,38 @@ func buildInstalledSkillEntries(installed []*skilldomain.InstalledSkill, presenc
 			category = defaultCategory
 		}
 
+		installedAgents := make([]string, 0, len(records[sk.ID]))
+		installedModes := make(map[string]string, len(records[sk.ID]))
+		for agentName, record := range records[sk.ID] {
+			installedAgents = append(installedAgents, agentName)
+			installedModes[agentName] = string(record.Mode)
+		}
+		sort.Strings(installedAgents)
+
 		entries = append(entries, InstalledSkillEntry{
-			ID:           sk.ID,
-			Name:         sk.Name,
-			Path:         sk.Path,
-			Category:     category,
-			Source:       string(sk.Source),
-			SourceSHA:    sk.SourceSHA,
-			LatestSHA:    sk.LatestSHA,
-			Updatable:    sk.HasUpdate(),
-			Pushed:       len(pushedAgents) > 0,
-			PushedAgents: pushedAgents,
+			ID:                sk.ID,
+			Name:              sk.Name,
+			Path:              sk.Path,
+			Category:          category,
+			Source:            string(sk.Source),
+			SourceURL:         sk.SourceURL,
+			SourceSubPath:     sk.SourceSubPath,
+			SourceSHA:         sk.SourceSHA,
+			LatestSHA:         sk.LatestSHA,
+			Updatable:         sk.HasUpdate(),
+			Pushed:            len(pushedAgents) > 0,
+			PushedAgents:      pushedAgents,
+			InstalledAgents:   installedAgents,
+			InstalledModes:    installedModes,
+			InstalledAt:       sk.InstalledAt,
+			LastUpdateError:   sk.LastUpdateError,
+			LastUpdateErrorAt: sk.LastUpdateErrorAt,
 		})
 	}
 	return entries
 }
 
-func resolveSourceCandidates(candidates []sourcedomain.SourceSkillCandidate, idx *skillquery.InstalledIndex, presence *agentdomain.AgentPresenceIndex) []StarSkillEntry {
+func resolveSourceCandidates(candidates []sourcedomain.SourceSkillCandidate, idx *skillquery.InstalledIndex, presence *agentdomain.AgentPresenceIndex, installedAgentsByKey map[string][]string) []StarSkillEntry {
 	resolved := make([]StarSkillEntry, 0, len(candidates))
 	for _, candidate := range candidates {
 		if strings.TrimSpace(candidate.LogicalKey) == "" {
@@ -57,20 +73,22 @@ func resolveSourceCandidates(candidates []sourcedomain.SourceSkillCandidate, idx
 			contentKey = ""
 		}
 		state := agentapp.ResolveSkillStatus(candidate.Name, candidate.LogicalKey, idx, presence, contentKey)
+		logicalKey := coalesceLogicalKey(candidate.LogicalKey, state.LogicalKey)
 
 		resolved = append(resolved, StarSkillEntry{
-			Name:         candidate.Name,
-			Path:         candidate.Path,
-			SubPath:      candidate.SubPath,
-			RepoURL:      candidate.RepoURL,
-			RepoName:     candidate.RepoName,
-			Source:       candidate.Source,
-			LogicalKey:   coalesceLogicalKey(candidate.LogicalKey, state.LogicalKey),
-			Installed:    state.Installed,
-			Imported:     state.Imported,
-			Updatable:    state.Updatable,
-			Pushed:       state.Pushed,
-			PushedAgents: state.PushedAgents,
+			Name:            candidate.Name,
+			Path:            candidate.Path,
+			SubPath:         candidate.SubPath,
+			RepoURL:         candidate.RepoURL,
+			RepoName:        candidate.RepoName,
+			Source:          candidate.Source,
+			LogicalKey:      logicalKey,
+			Installed:       state.Installed,
+			Imported:        state.Imported,
+			Updatable:       state.Updatable,
+			Pushed:          state.Pushed,
+			PushedAgents:    state.PushedAgents,
+			InstalledAgents: installedAgentsByKey[logicalKey],
 		})
 	}
 	return resolved

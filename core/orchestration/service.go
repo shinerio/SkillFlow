@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	agentapp "github.com/shinerio/skillflow/core/agentintegration/app"
@@ -26,13 +27,23 @@ type SkillCatalogService interface {
 	Delete(id string) error
 	OverwriteFromDir(id, srcDir string) error
 	UpdateMeta(sk *skilldomain.InstalledSkill) error
+	SaveMeta(sk *skilldomain.InstalledSkill) error
+	MoveCategory(id, newCategory string) error
+	RenameCategory(oldName, newName string) error
 }
 
 type AgentIntegrationService interface {
-	PushSkills(ctx context.Context, profiles []agentdomain.AgentProfile, agentNames []string, skills []*skilldomain.InstalledSkill, force bool) ([]agentdomain.PushConflict, error)
 	BuildPresenceIndex(ctx context.Context, profiles []agentdomain.AgentProfile, idx *skillquery.InstalledIndex, maxDepth int) (*agentdomain.AgentPresenceIndex, error)
 	ScanAgentSkills(ctx context.Context, profile agentdomain.AgentProfile, idx *skillquery.InstalledIndex, presence *agentdomain.AgentPresenceIndex, maxDepth int) ([]agentdomain.AgentSkillCandidate, error)
-	RefreshPushedCopies(ctx context.Context, profiles []agentdomain.AgentProfile, skill *skilldomain.InstalledSkill) error
+	InstallSkillToAgents(ctx context.Context, profiles []agentdomain.AgentProfile, skill *skilldomain.InstalledSkill, agentNames []string, mode agentdomain.InstallMode) ([]agentdomain.InstallResult, error)
+	UninstallSkillFromAgents(profiles []agentdomain.AgentProfile, skill *skilldomain.InstalledSkill, agentNames []string) error
+	SkillInstallStatus(profiles []agentdomain.AgentProfile, skill *skilldomain.InstalledSkill) ([]agentdomain.AgentInstallState, error)
+	InstallRecords() (map[string]map[string]agentdomain.SkillInstall, error)
+	ManagedInstallPaths(profiles []agentdomain.AgentProfile, skills []*skilldomain.InstalledSkill) (map[string]struct{}, error)
+	RefreshManagedInstalls(ctx context.Context, profiles []agentdomain.AgentProfile, skill *skilldomain.InstalledSkill) error
+	RepairSkillLinks(profiles []agentdomain.AgentProfile, skill *skilldomain.InstalledSkill) error
+	CleanupSkillInstalls(profiles []agentdomain.AgentProfile, skill *skilldomain.InstalledSkill) error
+	ReconcileInstalls(profiles []agentdomain.AgentProfile, skills []*skilldomain.InstalledSkill) error
 }
 
 type SkillSourceResolver interface {
@@ -73,6 +84,9 @@ type Dependencies struct {
 	Logger                Logger
 	Now                   func() time.Time
 	DefaultCategory       string
+	// SkillUpdateBackupDir receives pre-overwrite backups of locally edited
+	// library skills (device-local, excluded from cloud backup).
+	SkillUpdateBackupDir string
 }
 
 type Service struct {
@@ -87,6 +101,10 @@ type Service struct {
 	logger                Logger
 	now                   func() time.Time
 	defaultCategory       string
+	skillUpdateBackupDir  string
+	// skillLocks serializes forced updates against user install/uninstall
+	// operations on the same skill (24h ticker vs. dialog actions).
+	skillLocks sync.Map
 }
 
 func NewService(deps Dependencies) *Service {
@@ -118,7 +136,16 @@ func NewService(deps Dependencies) *Service {
 		logger:                lg,
 		now:                   now,
 		defaultCategory:       category,
+		skillUpdateBackupDir:  strings.TrimSpace(deps.SkillUpdateBackupDir),
 	}
+}
+
+// lockSkill serializes operations on one skill. The returned func releases.
+func (s *Service) lockSkill(skillID string) func() {
+	value, _ := s.skillLocks.LoadOrStore(skillID, &sync.Mutex{})
+	mu := value.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
 }
 
 type noopLogger struct{}
@@ -127,82 +154,10 @@ func (noopLogger) Infof(string, ...any)  {}
 func (noopLogger) Errorf(string, ...any) {}
 func (noopLogger) Debugf(string, ...any) {}
 
-type AutoPushReport struct {
-	Attempted bool
-	Source    string
-	Force     bool
-	Agents    []string
-	Conflicts []agentdomain.PushConflict
-	Err       error
-}
-
 type BackupReport struct {
 	Triggered bool
 	Source    string
 	Err       error
-}
-
-func (s *Service) autoPushSkills(ctx context.Context, source string, profiles []agentdomain.AgentProfile, autoPushAgentNames []string, skills []*skilldomain.InstalledSkill, force bool) AutoPushReport {
-	if len(skills) == 0 {
-		return AutoPushReport{Source: source, Force: force}
-	}
-	targets := autoPushAgentTargets(profiles, autoPushAgentNames)
-	if len(targets) == 0 {
-		s.logger.Debugf("orchestration auto-push skipped: source=%s reason=no-target-agents", source)
-		return AutoPushReport{Source: source, Force: force}
-	}
-	report := AutoPushReport{
-		Attempted: true,
-		Source:    source,
-		Force:     force,
-		Agents:    agentProfileNames(targets),
-	}
-	if s.agentIntegration == nil {
-		report.Err = fmt.Errorf("agent integration service is not configured")
-		s.logger.Errorf("orchestration auto-push failed: source=%s reason=missing-agent-service", source)
-		return report
-	}
-	conflicts, err := s.agentIntegration.PushSkills(coalesceContext(ctx), targets, report.Agents, skills, force)
-	if err != nil {
-		report.Err = err
-		s.logger.Errorf("orchestration auto-push failed: source=%s agentCount=%d skillCount=%d force=%t err=%v", source, len(report.Agents), len(skills), force, err)
-		return report
-	}
-	report.Conflicts = conflicts
-	s.logger.Infof("orchestration auto-push completed: source=%s agentCount=%d skillCount=%d conflicts=%d force=%t", source, len(report.Agents), len(skills), len(conflicts), force)
-	return report
-}
-
-func autoPushAgentTargets(profiles []agentdomain.AgentProfile, autoPushAgents []string) []agentdomain.AgentProfile {
-	if len(autoPushAgents) == 0 {
-		return nil
-	}
-	selected := make(map[string]struct{}, len(autoPushAgents))
-	for _, name := range autoPushAgents {
-		name = strings.TrimSpace(name)
-		if name == "" {
-			continue
-		}
-		selected[name] = struct{}{}
-	}
-	targets := make([]agentdomain.AgentProfile, 0, len(selected))
-	for _, profile := range profiles {
-		if !profile.Enabled {
-			continue
-		}
-		if _, ok := selected[profile.Name]; ok {
-			targets = append(targets, profile)
-		}
-	}
-	return targets
-}
-
-func agentProfileNames(profiles []agentdomain.AgentProfile) []string {
-	result := make([]string, 0, len(profiles))
-	for _, profile := range profiles {
-		result = append(result, profile.Name)
-	}
-	return result
 }
 
 func (s *Service) triggerAutoBackup(ctx context.Context, source string, enabled bool) BackupReport {
