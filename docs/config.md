@@ -28,6 +28,8 @@ All synced app content now lives under `<AppDataDir>`. Only the heavyweight star
 | `prompts/<category>/<name>/prompt.json` | Prompt metadata such as description, related images, and web links | Yes |
 | `meta/<skill-id>.json` | One sidecar metadata file per installed skill | Yes |
 | `meta_local/<skill-id>.local.json` | Local-only per-skill volatile metadata overlay | No |
+| `mcp/servers.json` | Sync-safe MCP server definitions and secret key declarations (no secret values) | Yes |
+| `mcp/mcp_local.json` | Local-only MCP secret values, auto-sync settings, and managed-server tracking | No |
 | `cache/viewstate/*.json` | Local derived UI/cache snapshots | No |
 | `runtime/*.json`, `runtime/helper.lock` | Local daemon/UI process coordination state | No |
 
@@ -187,6 +189,7 @@ The same startup cutover also rewrites legacy local keys such as `autoPushTools`
       "memoryPath": "/Users/demo/.claude/CLAUDE.md",
       "rulesDir": "/Users/demo/.claude/rules",
       "agentsDir": "/Users/demo/.claude/agents",
+      "mcpConfigPath": "/Users/demo/.claude.json",
       "custom": false,
       "enabled": true
     },
@@ -200,6 +203,7 @@ The same startup cutover also rewrites legacy local keys such as `autoPushTools`
       "pushDir": "/Users/demo/.copilot/skills",
       "memoryPath": "/Users/demo/.copilot/copilot-instructions.md",
       "rulesDir": "",
+      "mcpConfigPath": "/Users/demo/.copilot/mcp-config.json",
       "custom": false,
       "enabled": true
     },
@@ -210,6 +214,7 @@ The same startup cutover also rewrites legacy local keys such as `autoPushTools`
       "memoryPath": "/Users/demo/work/my-agent/AGENTS.md",
       "rulesDir": "/Users/demo/work/my-agent/rules",
       "agentsDir": "/Users/demo/work/my-agent/agents",
+      "mcpConfigPath": "/Users/demo/work/my-agent/mcp.json",
       "custom": true,
       "enabled": true
     }
@@ -261,6 +266,7 @@ The same startup cutover also rewrites legacy local keys such as `autoPushTools`
 | `agents[].memoryPath` | string | Local path to the agent's main memory file used by **My Memory** push and **My Agents** memory preview. |
 | `agents[].rulesDir` | string | Local path to the agent's rules directory used by memory module push and preview. This may be empty for built-in agents that do not expose a first-party rules directory, such as Copilot. |
 | `agents[].agentsDir` | string | Local path to the agent's subagent/persona directory used by **My Subagents** install. Empty falls back to the built-in default (`~/.claude/agents`, `~/.gemini/config/agents` for Antigravity, `~/.config/opencode/agents`, `~/.copilot/agents`); custom agents with an empty value are not offered as subagent install targets. |
+| `agents[].mcpConfigPath` | string | Local path to the agent's global MCP config file used by **My MCP** distribution/scanning and **My Agents → MCP** preview. Built-in agents fall back to their default file (`~/.claude.json`, `~/.gemini/config/mcp_config.json`, `~/.codex/config.toml`, `~/.config/opencode/opencode.json`, `~/.copilot/mcp-config.json`, `~/.openclaw/openclaw.json`) when empty; custom agents with an empty path are excluded from MCP distribution. |
 | `agents[].custom` | boolean | `true` for user-created custom agents, `false` for built-in agents. |
 | `agents[].enabled` | boolean | Stored for every agent, but only meaningful for custom agents in `config_local.json`; built-in enable state comes from `config.json`. |
 | `cloudCredentialsByProvider` | object | Sensitive provider credentials keyed by provider name. |
@@ -498,6 +504,84 @@ Local-only memory configuration. Excluded from cloud backup and git sync.
 - `moduleStates` is local-only UI/distribution state. When a module has no stored entry yet, SkillFlow treats it as enabled by default for backward compatibility.
 - Disabling a module removes it from auto-sync pushes and from the default full-agent push set, but manual batch push can still select it explicitly.
 - A partial batch push stores the pushed snapshot hash, so the same agent can still show `pendingPush` when the current local library contains more modules than the last pushed selection.
+
+## `mcp/servers.json`
+
+Location: `<AppDataDir>/mcp/servers.json`
+
+Stores sync-safe MCP server definitions. Keys declared in `secretEnvKeys` or `secretHeaderKeys` are automatically stripped from plain `env` / `headers` maps before persistence so cloud backup and git sync never leak credentials.
+
+```json
+{
+  "servers": [
+    {
+      "name": "github",
+      "description": "GitHub MCP",
+      "enabled": true,
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": {
+        "GITHUB_API_URL": "https://api.github.com"
+      },
+      "secretEnvKeys": ["GITHUB_PERSONAL_ACCESS_TOKEN"],
+      "createdAt": "2026-12-11T12:00:00Z",
+      "updatedAt": "2026-12-11T12:00:00Z"
+    }
+  ]
+}
+```
+
+| Key | Type | Meaning |
+|-----|------|---------|
+| `servers[].name` | string | Unique MCP server identifier and target server key in agent configs. |
+| `servers[].description` | string | Optional short description. |
+| `servers[].enabled` | boolean | Whether the server participates in auto-sync pushes. |
+| `servers[].transport` | string | Transport protocol: `stdio`, `http`, or `sse`. |
+| `servers[].command` / `args` | string / string[] | Executable and arguments for `stdio` servers. |
+| `servers[].env` | object | Non-secret environment variables safe for cross-device sync. |
+| `servers[].secretEnvKeys` | string[] | Required secret environment variable keys that must be configured in local `mcp_local.json` before push is allowed. |
+| `servers[].url` | string | Remote endpoint URL for `http` / `sse` servers. |
+| `servers[].headers` | object | Non-secret HTTP headers safe for cross-device sync. |
+| `servers[].secretHeaderKeys` | string[] | Required secret HTTP header keys that must be configured in local `mcp_local.json` before push is allowed. |
+
+## `mcp/mcp_local.json`
+
+Location: `<AppDataDir>/mcp/mcp_local.json`
+
+Local-only MCP secrets and distribution state (excluded from cloud backup and git sync via `*local.json`).
+
+```json
+{
+  "secrets": {
+    "github": {
+      "env": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "ghp_xxx"
+      }
+    }
+  },
+  "pushConfigs": {
+    "claude-code": {
+      "mode": "merge",
+      "autoPush": true
+    }
+  },
+  "pushState": {
+    "claude-code": {
+      "managedServers": ["github"],
+      "lastPushedAt": "2026-12-11T12:05:00Z",
+      "lastPushedHash": "<sha256-hex>"
+    }
+  }
+}
+```
+
+| Section | Key | Type | Description |
+|---------|-----|------|-------------|
+| `secrets` | `<serverName>.env` / `headers` | object | Local secret values for declared `secretEnvKeys` and `secretHeaderKeys`. |
+| `pushConfigs` | `<agentName>.mode` / `autoPush` | object | Per-agent push mode (`merge` or `takeover`) and auto-sync toggle. |
+| `pushState` | `<agentName>.managedServers` | string[] | MCP keys managed by SkillFlow in that agent's config file, enabling surgical add/update/prune without touching unmanaged user entries. |
+| `pushState` | `<agentName>.lastPushedAt` / `lastPushedHash` | string | Timestamp and SHA-256 snapshot digest of the last push. |
 
 
 ### `web.accessTokenHash` (headless server only)

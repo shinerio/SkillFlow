@@ -12,6 +12,7 @@ import (
 
 	agentdomain "github.com/shinerio/skillflow/core/agentintegration/domain"
 	"github.com/shinerio/skillflow/core/config"
+	"github.com/shinerio/skillflow/core/platform/configfile"
 	skilldomain "github.com/shinerio/skillflow/core/skillcatalog/domain"
 )
 
@@ -108,7 +109,9 @@ func (f *FilesystemAdapter) ApplySkillEnablement(profile agentdomain.AgentProfil
 		home, _ := os.UserHomeDir()
 		configPath = filepath.Join(home, ".codex", "config.toml")
 	}
-	return applyCodexSkillEnablement(configPath, skills)
+	return configfile.WithPathLock(configPath, func() error {
+		return applyCodexSkillEnablement(configPath, skills)
+	})
 }
 
 func applyCodexSkillEnablement(configPath string, skills []agentdomain.ManagedAgentSkill) error {

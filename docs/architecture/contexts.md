@@ -7,6 +7,7 @@
 | `skillcatalog` | core | installed skill truth |
 | `promptcatalog` | core | prompt truth |
 | `subagentcatalog` | core | subagent persona library and install/uninstall into agent persona directories |
+| `mcpcatalog` | core | MCP server library, local secret readiness gating, and surgical distribution/adoption across agent MCP config files |
 | `agentintegration` | core | agent definitions, push/pull semantics, and agent-side skill enablement behavior |
 | `skillsource` | supporting | tracked repositories, logical skill sources, and source discovery |
 | `backup` | supporting | backup and restore planning |
@@ -120,6 +121,41 @@ Shell concerns such as tray, window state, launch-at-login, single-instance beha
 - `SubagentSummary`
 - `SubagentInstallStatus`
 - `InstallTargetSummary`
+
+## `mcpcatalog`
+
+### Responsibilities
+
+- own the sync-safe MCP server library (`mcp/servers.json`) and local-only secrets/distribution state (`mcp/mcp_local.json`)
+- enforce the local secret readiness gate (`secretEnvKeys` / `secretHeaderKeys` must have non-empty local values before pushing to any agent is permitted)
+- parse pasted JSON/JSON5 MCP snippets and heuristically classify sensitive keys
+- perform surgical non-destructive merge, takeover, removal, and reverse adoption across all built-in agents (Claude Code, Antigravity, Codex TOML, OpenCode, Copilot, OpenClaw JSON5) and custom agents (standard `mcpServers` JSON)
+
+### Aggregate Roots
+
+- `MCPServer`
+
+### Important Value Objects
+
+- `TransportType` (`stdio` | `http` | `sse`)
+- `ServerSecrets`
+- `ResolvedMCPServer`
+- `AgentPushConfig`
+- `AgentPushState`
+- `ObservedAgentServer`
+
+### Domain Rules
+
+- keys declared in `secretEnvKeys` or `secretHeaderKeys` are stripped from plain maps before persisting `mcp/servers.json`
+- when any declared secret is missing locally, `IsReadyToPush` is `false`; manual pushes fail fast with `MissingSecretsError` and auto-sync skips the unready entry safely
+- merge mode mutates only `managedServers` plus newly pushed keys, preserving unrelated host fields and unmanaged user MCP servers; malformed target files are never overwritten
+
+### Published Language
+
+- `ServerSummary`
+- `ServerDetail`
+- `TargetStatusView`
+- `AgentMCPPreview`
 
 ## `agentintegration`
 
@@ -307,4 +343,4 @@ Examples:
 - Settings
 - source candidate list enriched with installed and pushed status
 
-*Last updated: 2026-11-29*
+*Last updated: 2026-12-11*

@@ -25,6 +25,8 @@
 14. [My Prompts](#14-my-prompts)
 15. [My Memory](#15-my-memory)
 16. [My Subagents](#16-my-subagents)
+17. [Headless Linux Web (Server Build)](#17-headless-linux-web-server-build)
+18. [My MCP](#18-my-mcp)
 
 ---
 
@@ -38,6 +40,7 @@ A fixed left sidebar (w-56) provides navigation throughout the app.
 | `/prompts` | FileText | My Prompts |
 | `/memory` | Brain | My Memory |
 | `/subagents` | Bot | My Subagents |
+| `/mcp` | Plug | My MCP |
 | `/tools` | Wrench | My Agents |
 | `/starred` | Star | Starred Repos |
 | `/backup` | Cloud | Cloud Backup |
@@ -48,7 +51,7 @@ A fixed left sidebar (w-56) provides navigation throughout the app.
 - Top-left of sidebar: the `SkillFlow` wordmark shows the app icon immediately to the left; the icon is slightly taller than the text for clarity and preserves its aspect ratio.
 - Top-right of sidebar: **Languages** shortcut button; toggles immediately between **Chinese** and **English**, and persists the preference to `localStorage`.
 - Next to it: **Palette** theme shortcut button; cycles immediately through **Dark → Young → Light → Sport**.
-- Primary sidebar section now contains only the five core work surfaces: **My Skills**, **My Prompts**, **My Memory**, **My Subagents**, and **My Agents**.
+- Primary sidebar section now contains the six core work surfaces: **My Skills**, **My Prompts**, **My Memory**, **My Subagents**, **My MCP**, and **My Agents**.
 - The lower utility section keeps **Starred Repos**, **Cloud Backup**, **Settings**, and **Feedback**.
 - Legacy routes remain valid for compatibility:
   - `/sync/push` redirects to `/`
@@ -444,6 +447,8 @@ For each built-in or custom agent:
 | **Memory Paths section** | Dedicated grouped block for memory-sync paths |
 | **Memory file** | Path to the agent's main memory file |
 | **Rules directory** | Path to the agent's rules directory. Built-in agents without a first-party rules-directory concept, such as Copilot, keep this field empty by default |
+| **Subagent directory** | Path to the agent's markdown persona directory |
+| **MCP config file** | Path to the agent's global MCP config file (built-in defaults: `~/.claude.json`, `~/.gemini/config/mcp_config.json`, `~/.codex/config.toml`, `~/.config/opencode/opencode.json`, `~/.copilot/mcp-config.json`, `~/.openclaw/openclaw.json`; custom agents become MCP distribution targets once filled in) |
 | **Delete agent** (custom agents only) | Removes the custom agent entry |
 
 **Add Custom Agent** entry point (dashed border):
@@ -742,7 +747,7 @@ Browse the skills currently present inside each enabled agent.
 
 | Control | Description |
 |---------|-------------|
-| **Skills / Memory segmented control** | Shown only for a concrete agent; switches the right-side content surface between grouped skill management and memory preview |
+| **Skills / Memory / MCP segmented control** | Shown only for a concrete agent; switches the right-side content surface between grouped skill management, memory preview, and on-disk MCP inspection |
 | **Search input** | Filters only the currently active panel in real time |
 | **Sort toggle** | Stays shared in the toolbar; in **All** and concrete-agent **Skills** it sorts grouped skill names, and in **Memory** it reorders the visible memory entries within that panel |
 | **Create Group** | Shown only in **All**; opens an in-page dialog to create a global skill-name group |
@@ -777,6 +782,14 @@ The result counter in the toolbar is panel-scoped:
 - **Rules Directory** area shows the configured directory path, an **Open Directory** action, and one preview card per flat `.md` file found inside that directory.
 - Rule cards mark `sf-*.md` files as **Managed** so users can distinguish SkillFlow-managed module memories from other agent-local rule files.
 - The shared search input filters memory preview items only while **Memory** is active, and when nothing matches the panel shows a dedicated empty-search message instead of falling back to the skill empty states.
+
+### MCP Panel
+
+- Shown only when the top segmented control is switched to **MCP**.
+- Reads the selected agent's configured **MCP Config File** directly from disk (supporting standard JSON, OpenClaw JSON5, and Codex TOML).
+- **MCP Config File** card shows the configured path and an **Open File** action (copies the server path with a visible toast in headless Web mode).
+- Each discovered MCP server card displays its transport badge (`STDIO` / `HTTP` / `SSE`), name, command/URL preview, and environment/header key chips (secret keys show a lock icon without exposing raw secret values), along with **Managed** vs **Local** and **In Library** badges.
+- Unmanaged entries not yet in the library offer a one-click **Import to My MCP** button (saving structure to the syncable library, routing real secrets into local-only storage, and adopting the entry as managed); every card also supports **Remove** from that agent.
 
 ### Skills Panel
 
@@ -1012,4 +1025,29 @@ Browse, search, and distribute reusable agent persona definitions (subagents) ac
 
 ---
 
-*Last updated: 2026-12-04*
+## 18. My MCP
+
+Manage Model Context Protocol (MCP) server definitions in one place, sync structure safely across devices, and distribute them non-destructively to all built-in and custom agents.
+
+### Storage & Local Secret Readiness Gate
+
+- **Cloud-synced structure + local-only secrets**: Server definitions and secret key declarations are stored in `<AppDataDir>/mcp/servers.json` (included in cloud backup and Git sync), while secret environment variable and HTTP header values live exclusively in `<AppDataDir>/mcp/mcp_local.json` (never uploaded).
+- **Secret readiness gate**: Whenever an MCP server declares secret keys whose values are not yet configured on the current machine, the card displays an amber **Missing Local Secrets** badge and both frontend and backend block pushing that server to any agent. Auto-sync and post-restore compensation safely skip unready servers until the local secret is filled in and saved.
+
+### Three Ways to Add MCP Servers
+
+- **Paste JSON**: Paste `{"mcpServers": {...}}`, OpenCode `{"mcp": {...}}`, VS Code `{"servers": {...}}`, or bare server blocks straight from READMEs (JSON5 comments and trailing commas supported). Sensitive keys (`TOKEN`, `KEY`, `SECRET`, `PAT`, `AUTHORIZATION`, etc.) are automatically flagged as local secrets while template placeholders are stripped.
+- **Import from Agents**: Scan all enabled agent config files on disk. Importing splits the structure into `servers.json` and routes real secret values directly into local `mcp_local.json` so imported servers are ready to distribute to other agents immediately, with an option to mark the original entry as SkillFlow-managed.
+- **Visual Editor Drawer**: Right-side drawer supporting `Stdio`, `Streamable HTTP`, and `SSE` transports, multi-line arguments, environment variables, and HTTP headers. Every key-value row has a lock toggle switching between **Local Secret** (masked password input with eye toggle) and **Plain Value**.
+
+### Surgical Multi-Agent Distribution & Auto-Sync
+
+- Covers all 6 built-in agents (**Claude Code** `~/.claude.json`, **Antigravity** `~/.gemini/config/mcp_config.json`, **Codex** `~/.codex/config.toml`, **OpenCode** `~/.config/opencode/opencode.json`, **Copilot** `~/.copilot/mcp-config.json`, **OpenClaw** `~/.openclaw/openclaw.json`) plus any **Custom Agent** with an **MCP Config File** path (standard `mcpServers` JSON, compatible with Cursor, Windsurf, Claude Desktop, etc.).
+- **Merge mode (default)**: Uses per-agent `managedServers` tracking to add, update, and prune only SkillFlow-managed keys while preserving unrelated host fields (Claude session state, OpenCode `instructions`, Codex `[[skills.config]]` and TOML comments) and user-authored unmanaged MCP servers. Unmanaged name collisions prompt **Skip Conflicts** or **Overwrite & Adopt**.
+- **Takeover mode**: Aligns the target agent's MCP block strictly with the pushed selection.
+- **Single-card Distribute & Inline Batch Push**: Toggle target agents per card to install or uninstall in one pass, or enter inline Batch Push mode to push multiple ready servers at once.
+- **Auto-Sync**: Configure `Off`, `Auto Merge`, or `Auto Takeover` per agent. Every file mutation snapshots the previous config into `runtime/mcp-backups/` and refuses to overwrite malformed host files.
+
+---
+
+*Last updated: 2026-12-11*

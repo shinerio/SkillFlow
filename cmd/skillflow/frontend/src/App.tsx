@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, NavLink, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Package, Cloud, Settings, Star, X, Download, FolderOpen, RefreshCw, AlertTriangle, GitMerge, MessageSquareWarning, ExternalLink, Wrench, Palette, Languages, FileText, Brain, Bot } from 'lucide-react'
+import { Package, Cloud, Settings, Star, X, Download, FolderOpen, RefreshCw, AlertTriangle, GitMerge, MessageSquareWarning, ExternalLink, Wrench, Palette, Languages, FileText, Brain, Bot, Plug } from 'lucide-react'
 import wordmarkIcon from './assets/branding/skillflow-wordmark-icon.png'
 import { isWeb, register, shell } from './lib/shell'
 import Login from './pages/Login'
@@ -33,6 +33,7 @@ const ToolSkills = lazy(() => import('./pages/ToolSkills'))
 const Prompts = lazy(() => import('./pages/Prompts'))
 const Memory = lazy(() => import('./pages/Memory'))
 const Subagents = lazy(() => import('./pages/Subagents'))
+const MCP = lazy(() => import('./pages/MCP'))
 
 function parseConflictPayload(data: string): GitConflictInfo {
   try {
@@ -305,6 +306,7 @@ function AppContent() {
           <NavItem to="/prompts" icon={<FileText size={16} />} label={t('nav.myPrompts')} />
           <NavItem to="/memory" icon={<Brain size={16} />} label={t('nav.myMemory')} />
           <NavItem to="/subagents" icon={<Bot size={16} />} label={t('nav.mySubagents')} end={false} />
+          <NavItem to="/mcp" icon={<Plug size={16} />} label={t('nav.myMCP')} end={false} />
           <NavItem to="/tools" icon={<Wrench size={16} />} label={t('nav.myTools')} end={false} />
           <NavItem to="/starred" icon={<Star size={16} />} label={t('nav.starred')} end={false} />
           <div className="flex-1" />
@@ -371,6 +373,7 @@ function AnimatedRoutes() {
             <Route path="/prompts" element={<Prompts />} />
             <Route path="/memory" element={<Memory />} />
             <Route path="/subagents" element={<Subagents />} />
+            <Route path="/mcp" element={<MCP />} />
           </Routes>
         </Suspense>
       </motion.div>

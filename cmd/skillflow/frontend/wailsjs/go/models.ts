@@ -23,6 +23,109 @@ export namespace agentskills {
 
 export namespace app {
 	
+	export class ObservedKeyInfo {
+	    key: string;
+	    likelySecret: boolean;
+	    hasValue: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ObservedKeyInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
+	        this.likelySecret = source["likelySecret"];
+	        this.hasValue = source["hasValue"];
+	    }
+	}
+	export class AgentMCPServerView {
+	    name: string;
+	    transport: string;
+	    command?: string;
+	    args?: string[];
+	    url?: string;
+	    enabled: boolean;
+	    envKeys?: ObservedKeyInfo[];
+	    headerKeys?: ObservedKeyInfo[];
+	    managed: boolean;
+	    inLibrary: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new AgentMCPServerView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.transport = source["transport"];
+	        this.command = source["command"];
+	        this.args = source["args"];
+	        this.url = source["url"];
+	        this.enabled = source["enabled"];
+	        this.envKeys = this.convertValues(source["envKeys"], ObservedKeyInfo);
+	        this.headerKeys = this.convertValues(source["headerKeys"], ObservedKeyInfo);
+	        this.managed = source["managed"];
+	        this.inLibrary = source["inLibrary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class AgentMCPPreview {
+	    agentName: string;
+	    mcpConfigPath: string;
+	    fileExists: boolean;
+	    servers: AgentMCPServerView[];
+	    parseError?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AgentMCPPreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.agentName = source["agentName"];
+	        this.mcpConfigPath = source["mcpConfigPath"];
+	        this.fileExists = source["fileExists"];
+	        this.servers = this.convertValues(source["servers"], AgentMCPServerView);
+	        this.parseError = source["parseError"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class BuiltinRepoStatus {
 	    repoUrl: string;
 	    repoName: string;
@@ -87,6 +190,61 @@ export namespace app {
 	        this.credentials = source["credentials"];
 	    }
 	}
+	export class ImportFromAgentItem {
+	    agentName: string;
+	    serverName: string;
+	    targetName?: string;
+	    secretEnvKeys?: string[];
+	    secretHeaderKeys?: string[];
+	    adoptAsManaged: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportFromAgentItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.agentName = source["agentName"];
+	        this.serverName = source["serverName"];
+	        this.targetName = source["targetName"];
+	        this.secretEnvKeys = source["secretEnvKeys"];
+	        this.secretHeaderKeys = source["secretHeaderKeys"];
+	        this.adoptAsManaged = source["adoptAsManaged"];
+	    }
+	}
+	export class ImportFromAgentCommand {
+	    items: ImportFromAgentItem[];
+	    overwrite: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportFromAgentCommand(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], ImportFromAgentItem);
+	        this.overwrite = source["overwrite"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class ImportPrompt {
 	    name: string;
 	    description?: string;
@@ -107,6 +265,366 @@ export namespace app {
 	        this.content = source["content"];
 	        this.imageURLs = source["imageURLs"];
 	        this.webLinks = this.convertValues(source["webLinks"], domain.PromptLink);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ImportResult {
+	    imported: number;
+	    skipped: number;
+	    names?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.imported = source["imported"];
+	        this.skipped = source["skipped"];
+	        this.names = source["names"];
+	    }
+	}
+	export class KeyMetaSummary {
+	    key: string;
+	    secret: boolean;
+	    configured: boolean;
+	    valuePreview?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new KeyMetaSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
+	        this.secret = source["secret"];
+	        this.configured = source["configured"];
+	        this.valuePreview = source["valuePreview"];
+	    }
+	}
+	export class KeyValueEntry {
+	    key: string;
+	    value: string;
+	    secret: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new KeyValueEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
+	        this.value = source["value"];
+	        this.secret = source["secret"];
+	    }
+	}
+	
+	export class ServerDetail {
+	    originalName: string;
+	    name: string;
+	    description: string;
+	    enabled: boolean;
+	    transport: string;
+	    command: string;
+	    args: string[];
+	    envEntries: KeyValueEntry[];
+	    url: string;
+	    headerEntries: KeyValueEntry[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ServerDetail(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.originalName = source["originalName"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.enabled = source["enabled"];
+	        this.transport = source["transport"];
+	        this.command = source["command"];
+	        this.args = source["args"];
+	        this.envEntries = this.convertValues(source["envEntries"], KeyValueEntry);
+	        this.url = source["url"];
+	        this.headerEntries = this.convertValues(source["headerEntries"], KeyValueEntry);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ParsedSnippetCandidate {
+	    detail: ServerDetail;
+	    existingInLibrary: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ParsedSnippetCandidate(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.detail = this.convertValues(source["detail"], ServerDetail);
+	        this.existingInLibrary = source["existingInLibrary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class PushAgentResult {
+	    agentName: string;
+	    success: boolean;
+	    conflicts?: string[];
+	    warnings?: string[];
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PushAgentResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.agentName = source["agentName"];
+	        this.success = source["success"];
+	        this.conflicts = source["conflicts"];
+	        this.warnings = source["warnings"];
+	        this.error = source["error"];
+	    }
+	}
+	export class PushCommand {
+	    serverNames: string[];
+	    agentNames: string[];
+	    mode: string;
+	    forceConflicts?: Record<string, Array<string>>;
+	    forceAll?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new PushCommand(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.serverNames = source["serverNames"];
+	        this.agentNames = source["agentNames"];
+	        this.mode = source["mode"];
+	        this.forceConflicts = source["forceConflicts"];
+	        this.forceAll = source["forceAll"];
+	    }
+	}
+	export class PushPreview {
+	    conflicts?: domain.PushConflict[];
+	    warnings?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new PushPreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.conflicts = this.convertValues(source["conflicts"], domain.PushConflict);
+	        this.warnings = source["warnings"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SaveServerCommand {
+	    originalName: string;
+	    name: string;
+	    description: string;
+	    enabled: boolean;
+	    transport: string;
+	    command: string;
+	    args: string[];
+	    envEntries: KeyValueEntry[];
+	    url: string;
+	    headerEntries: KeyValueEntry[];
+	    allowOverwrite: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SaveServerCommand(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.originalName = source["originalName"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.enabled = source["enabled"];
+	        this.transport = source["transport"];
+	        this.command = source["command"];
+	        this.args = source["args"];
+	        this.envEntries = this.convertValues(source["envEntries"], KeyValueEntry);
+	        this.url = source["url"];
+	        this.headerEntries = this.convertValues(source["headerEntries"], KeyValueEntry);
+	        this.allowOverwrite = source["allowOverwrite"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ScannedAgentServer {
+	    agentName: string;
+	    name: string;
+	    transport: string;
+	    command?: string;
+	    args?: string[];
+	    url?: string;
+	    envKeys?: ObservedKeyInfo[];
+	    headerKeys?: ObservedKeyInfo[];
+	    managed: boolean;
+	    existingInLibrary: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ScannedAgentServer(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.agentName = source["agentName"];
+	        this.name = source["name"];
+	        this.transport = source["transport"];
+	        this.command = source["command"];
+	        this.args = source["args"];
+	        this.url = source["url"];
+	        this.envKeys = this.convertValues(source["envKeys"], ObservedKeyInfo);
+	        this.headerKeys = this.convertValues(source["headerKeys"], ObservedKeyInfo);
+	        this.managed = source["managed"];
+	        this.existingInLibrary = source["existingInLibrary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class ServerSummary {
+	    name: string;
+	    description?: string;
+	    enabled: boolean;
+	    transport: string;
+	    command?: string;
+	    args?: string[];
+	    envKeys?: KeyMetaSummary[];
+	    url?: string;
+	    headerKeys?: KeyMetaSummary[];
+	    readyToPush: boolean;
+	    missingSecrets?: domain.MissingSecretItem[];
+	    pushedAgents?: string[];
+	    managedAgents?: string[];
+	    createdAt: string;
+	    updatedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ServerSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.enabled = source["enabled"];
+	        this.transport = source["transport"];
+	        this.command = source["command"];
+	        this.args = source["args"];
+	        this.envKeys = this.convertValues(source["envKeys"], KeyMetaSummary);
+	        this.url = source["url"];
+	        this.headerKeys = this.convertValues(source["headerKeys"], KeyMetaSummary);
+	        this.readyToPush = source["readyToPush"];
+	        this.missingSecrets = this.convertValues(source["missingSecrets"], domain.MissingSecretItem);
+	        this.pushedAgents = source["pushedAgents"];
+	        this.managedAgents = source["managedAgents"];
+	        this.createdAt = source["createdAt"];
+	        this.updatedAt = source["updatedAt"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -155,6 +673,32 @@ export namespace app {
 	        this.total = source["total"];
 	        this.syncError = source["syncError"];
 	        this.lastSyncAt = source["lastSyncAt"];
+	    }
+	}
+	export class TargetStatusView {
+	    agentName: string;
+	    mcpConfigPath: string;
+	    custom: boolean;
+	    mode: string;
+	    autoPush: boolean;
+	    status: string;
+	    managedCount: number;
+	    lastPushedAt?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TargetStatusView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.agentName = source["agentName"];
+	        this.mcpConfigPath = source["mcpConfigPath"];
+	        this.custom = source["custom"];
+	        this.mode = source["mode"];
+	        this.autoPush = source["autoPush"];
+	        this.status = source["status"];
+	        this.managedCount = source["managedCount"];
+	        this.lastPushedAt = source["lastPushedAt"];
 	    }
 	}
 
@@ -230,6 +774,7 @@ export namespace domain {
 	    memoryPath: string;
 	    rulesDir: string;
 	    agentsDir: string;
+	    mcpConfigPath: string;
 	    enabled: boolean;
 	    custom: boolean;
 	
@@ -245,6 +790,7 @@ export namespace domain {
 	        this.memoryPath = source["memoryPath"];
 	        this.rulesDir = source["rulesDir"];
 	        this.agentsDir = source["agentsDir"];
+	        this.mcpConfigPath = source["mcpConfigPath"];
 	        this.enabled = source["enabled"];
 	        this.custom = source["custom"];
 	    }
@@ -420,6 +966,22 @@ export namespace domain {
 	        this.dir = source["dir"];
 	    }
 	}
+	export class MissingSecretItem {
+	    serverName: string;
+	    kind: string;
+	    key: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MissingSecretItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.serverName = source["serverName"];
+	        this.kind = source["kind"];
+	        this.key = source["key"];
+	    }
+	}
 	export class PromptLink {
 	    label: string;
 	    url: string;
@@ -486,11 +1048,8 @@ export namespace domain {
 	}
 	
 	export class PushConflict {
-	    skillId?: string;
-	    skillName: string;
-	    skillPath?: string;
 	    agentName: string;
-	    targetPath: string;
+	    serverName: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new PushConflict(source);
@@ -498,11 +1057,8 @@ export namespace domain {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.skillId = source["skillId"];
-	        this.skillName = source["skillName"];
-	        this.skillPath = source["skillPath"];
 	        this.agentName = source["agentName"];
-	        this.targetPath = source["targetPath"];
+	        this.serverName = source["serverName"];
 	    }
 	}
 	export class RemoteFile {
@@ -793,6 +1349,38 @@ export namespace main {
 	        this.baseUrl = source["baseUrl"];
 	        this.token = source["token"];
 	    }
+	}
+	export class MCPDistributionResultDTO {
+	    results: app.PushAgentResult[];
+	    conflicts?: domain.PushConflict[];
+	
+	    static createFrom(source: any = {}) {
+	        return new MCPDistributionResultDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.results = this.convertValues(source["results"], app.PushAgentResult);
+	        this.conflicts = this.convertValues(source["conflicts"], domain.PushConflict);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class MainMemoryDTO {
 	    content: string;

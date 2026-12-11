@@ -79,14 +79,15 @@ type localAgentSkillManagementState struct {
 // localAgentConfig holds path settings for one agent.
 // Custom agents are stored only here (name + paths + enabled).
 type localAgentConfig struct {
-	Name       string   `json:"name"`
-	ScanDirs   []string `json:"scanDirs"`
-	PushDir    string   `json:"pushDir"`
-	MemoryPath string   `json:"memoryPath"`
-	RulesDir   string   `json:"rulesDir"`
-	AgentsDir  string   `json:"agentsDir"`
-	Custom     bool     `json:"custom"`
-	Enabled    bool     `json:"enabled"` // only meaningful for custom agents
+	Name          string   `json:"name"`
+	ScanDirs      []string `json:"scanDirs"`
+	PushDir       string   `json:"pushDir"`
+	MemoryPath    string   `json:"memoryPath"`
+	RulesDir      string   `json:"rulesDir"`
+	AgentsDir     string   `json:"agentsDir"`
+	MCPConfigPath string   `json:"mcpConfigPath"`
+	Custom        bool     `json:"custom"`
+	Enabled       bool     `json:"enabled"` // only meaningful for custom agents
 }
 
 // legacyAppConfig is used to detect the old single-file format that included
@@ -332,14 +333,15 @@ func (s *Service) defaultLocal() localConfig {
 	agents := make([]localAgentConfig, 0, len(defaultAgentSettings.Agents))
 	for _, agent := range defaultAgentSettings.Agents {
 		agents = append(agents, localAgentConfig{
-			Name:       agent.Name,
-			ScanDirs:   append([]string(nil), agent.ScanDirs...),
-			PushDir:    agent.PushDir,
-			MemoryPath: agent.MemoryPath,
-			RulesDir:   agent.RulesDir,
-			AgentsDir:  agent.AgentsDir,
-			Custom:     agent.Custom,
-			Enabled:    agent.Enabled,
+			Name:          agent.Name,
+			ScanDirs:      append([]string(nil), agent.ScanDirs...),
+			PushDir:       agent.PushDir,
+			MemoryPath:    agent.MemoryPath,
+			RulesDir:      agent.RulesDir,
+			AgentsDir:     agent.AgentsDir,
+			MCPConfigPath: agent.MCPConfigPath,
+			Custom:        agent.Custom,
+			Enabled:       agent.Enabled,
 		})
 	}
 	return localConfig{
@@ -379,6 +381,7 @@ func (s *Service) merge(shared sharedConfig, local localConfig) AppConfig {
 		memoryPath := la.MemoryPath
 		rulesDir := la.RulesDir
 		agentsDir := la.AgentsDir
+		mcpConfigPath := la.MCPConfigPath
 		defaultProfile := agentdomain.DefaultProfile(name)
 		if len(scanDirs) == 0 {
 			scanDirs = defaultProfile.ScanDirs
@@ -395,28 +398,33 @@ func (s *Service) merge(shared sharedConfig, local localConfig) AppConfig {
 		if agentsDir == "" {
 			agentsDir = defaultProfile.AgentsDir
 		}
+		if mcpConfigPath == "" {
+			mcpConfigPath = defaultProfile.MCPConfigPath
+		}
 		agents = append(agents, AgentConfig{
-			Name:       name,
-			ScanDirs:   scanDirs,
-			PushDir:    pushDir,
-			MemoryPath: memoryPath,
-			RulesDir:   rulesDir,
-			AgentsDir:  agentsDir,
-			Enabled:    enabled,
-			Custom:     false,
+			Name:          name,
+			ScanDirs:      scanDirs,
+			PushDir:       pushDir,
+			MemoryPath:    memoryPath,
+			RulesDir:      rulesDir,
+			AgentsDir:     agentsDir,
+			MCPConfigPath: mcpConfigPath,
+			Enabled:       enabled,
+			Custom:        false,
 		})
 	}
 	for _, la := range local.Agents {
 		if la.Custom {
 			agents = append(agents, AgentConfig{
-				Name:       la.Name,
-				ScanDirs:   la.ScanDirs,
-				PushDir:    la.PushDir,
-				MemoryPath: la.MemoryPath,
-				RulesDir:   la.RulesDir,
-				AgentsDir:  la.AgentsDir,
-				Enabled:    la.Enabled,
-				Custom:     true,
+				Name:          la.Name,
+				ScanDirs:      la.ScanDirs,
+				PushDir:       la.PushDir,
+				MemoryPath:    la.MemoryPath,
+				RulesDir:      la.RulesDir,
+				AgentsDir:     la.AgentsDir,
+				MCPConfigPath: la.MCPConfigPath,
+				Enabled:       la.Enabled,
+				Custom:        true,
 			})
 		}
 	}
@@ -452,6 +460,7 @@ func normalizeAgentConfigs(agents []AgentConfig) []AgentConfig {
 		next.MemoryPath = strings.TrimSpace(next.MemoryPath)
 		next.RulesDir = strings.TrimSpace(next.RulesDir)
 		next.AgentsDir = strings.TrimSpace(next.AgentsDir)
+		next.MCPConfigPath = strings.TrimSpace(next.MCPConfigPath)
 		next.ScanDirs = normalizeAgentPathList(next.ScanDirs)
 		if next.Custom && len(next.ScanDirs) == 0 && next.PushDir != "" {
 			next.ScanDirs = []string{next.PushDir}
@@ -602,14 +611,15 @@ func (s *Service) splitLocal(cfg AppConfig) localConfig {
 	agents := make([]localAgentConfig, 0, len(cfg.Agents))
 	for _, agent := range cfg.Agents {
 		agents = append(agents, localAgentConfig{
-			Name:       agent.Name,
-			ScanDirs:   agent.ScanDirs,
-			PushDir:    agent.PushDir,
-			MemoryPath: agent.MemoryPath,
-			RulesDir:   agent.RulesDir,
-			AgentsDir:  agent.AgentsDir,
-			Custom:     agent.Custom,
-			Enabled:    agent.Enabled,
+			Name:          agent.Name,
+			ScanDirs:      agent.ScanDirs,
+			PushDir:       agent.PushDir,
+			MemoryPath:    agent.MemoryPath,
+			RulesDir:      agent.RulesDir,
+			AgentsDir:     agent.AgentsDir,
+			MCPConfigPath: agent.MCPConfigPath,
+			Custom:        agent.Custom,
+			Enabled:       agent.Enabled,
 		})
 	}
 	profiles := mergeRuntimeCloudProfiles(nil, cfg.CloudProfiles, cfg.Cloud)

@@ -113,6 +113,22 @@ var daemonAppMethodAllowlist = map[string]struct{}{
 	"GetBuiltinSubagentRepoStatus":   {},
 	"GetSubagentSourceInfo":          {},
 	"SwitchBuiltinSubagentSource":    {},
+	"ListMCPServers":                 {},
+	"GetMCPServerDetail":             {},
+	"SaveMCPServer":                  {},
+	"BatchSaveMCPServers":            {},
+	"DeleteMCPServer":                {},
+	"SetMCPServerEnabled":            {},
+	"ParseMCPJSONSnippet":            {},
+	"ListMCPPushTargets":             {},
+	"SaveMCPPushConfig":              {},
+	"PreviewPushMCPServers":          {},
+	"PushMCPServers":                 {},
+	"UpdateMCPServerAgents":          {},
+	"ScanAllAgentMCPServers":         {},
+	"ImportMCPFromAgents":            {},
+	"GetAgentMCPPreview":             {},
+	"RemoveAgentMCPServer":           {},
 }
 
 func (a *App) GetBackendClientConfig() (*BackendClientConfig, error) {
