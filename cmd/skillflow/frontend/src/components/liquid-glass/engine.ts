@@ -455,7 +455,7 @@ export const GLOW_SMALL: typeof GLOW = { ...GLOW, reach: 0.7, spread: 0.7, riseS
  * lens as it lands, a Slide to Confirm thumb that has ended in success. It peaks at once, holds
  * barely and fades fast; these replace GLOW's timing for that one light, whatever the glass's size.
  */
-export const GLOW_BRIEF = { hold: 0.05, riseSpeed: 90, fadeSpeed: 11, spreadSpeed: 10 }
+const GLOW_BRIEF = { hold: 0.05, riseSpeed: 90, fadeSpeed: 11, spreadSpeed: 10 }
 
 /** The light on a morphing control (Popover): GLOW's, staying longer and adding up a little further. */
 export const MORPH_GLOW: typeof GLOW = { ...GLOW, stack: 3.5, hold: 0.5 }
@@ -641,8 +641,7 @@ export const HANDED_ON = new WeakSet<Event>()
  * The kit's two tempos. `default`: every motion at the time it was made with. `quick`: the same
  * motions in less time, after Emil Kowalski's rules for interface motion: a list or a menu that opens
  * is in place within 2% by 250 ms and gone by 200 (closing a little faster than opening), a
- * disclosure by 300, a label that changes by 250. Only the time changes, never the shape. The page's tempo is `setGlassTempo`'s
- * (it also marks <html data-glass-tempo>); a component's `tempo` prop overrides it for that one.
+ * disclosure by 300, a label that changes by 250. Only the time changes, never the shape. A component's `tempo` prop picks it; `default` otherwise.
  */
 export type GlassTempo = 'default' | 'quick'
 /** What `quick` plays the motions at. Popups: × their pace. Menu: its spring times (seconds). */
@@ -654,26 +653,8 @@ export const QUICK = {
   /** The growing menu (Menu): MENU.open and MENU.close in place of Glass HQ's 0.42 and 0.32. */
   menu: { open: 0.4, close: 0.27 },
 }
-let tempoNow: GlassTempo = 'default'
-const tempoListeners = new Set<() => void>()
-/** The page's tempo. */
-export const glassTempo = () => tempoNow
-/** Sets the page's tempo, for every component that has no `tempo` of its own. */
-export function setGlassTempo(tempo: GlassTempo) {
-  tempoNow = tempo
-  if (typeof document !== 'undefined') {
-    if (tempo === 'quick') document.documentElement.dataset.glassTempo = 'quick'
-    else delete document.documentElement.dataset.glassTempo
-  }
-  tempoListeners.forEach((l) => l())
-}
-/** Told whenever the page's tempo changes (for React: useGlassTempo in glass-layer.tsx). */
-export function onGlassTempo(listener: () => void) {
-  tempoListeners.add(listener)
-  return () => void tempoListeners.delete(listener)
-}
-/** A component's tempo: its own `tempo` prop, else the page's. */
-export const tempoOf = (own?: GlassTempo) => own ?? tempoNow
+/** A component's tempo: its own `tempo` prop, else `default`. */
+export const tempoOf = (own?: GlassTempo) => own ?? 'default'
 /**
  * The CSS times `quick` changes, as custom properties: a label or an icon that changes (GlassSwap,
  * Action Button's letters, a popup control's label). The nearest `data-glass-tempo` decides, so a
@@ -683,7 +664,7 @@ export const TEMPO_CSS = `[data-glass-tempo=quick]{--glass-swap-time:.25s;--glas
 [data-glass-tempo=default]{--glass-swap-time:.38s;--glass-swap-ease:cubic-bezier(.2,.8,.2,1);--glass-letter-time:.4s;--glass-letter-ease:ease-out}`
 
 /** A rubber band: a short pull follows almost one to one, a long one nears `limit` and never reaches it. */
-export function rubberBand(offset: number, limit: number, resistance = 0.55) {
+function rubberBand(offset: number, limit: number, resistance = 0.55) {
   if (!(limit > 0)) return 0
   return Math.sign(offset) * limit * (1 - 1 / ((Math.abs(offset) * resistance) / limit + 1))
 }

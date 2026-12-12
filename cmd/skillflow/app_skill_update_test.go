@@ -260,7 +260,7 @@ func setupStarredRepoAutoUpdateFixture(t *testing.T, app *App, dataDir, repoURL,
 	require.NoError(t, app.storage.UpdateMeta(sk))
 
 	if app.starStorage == nil {
-		app.starStorage = sourcerepo.NewStarRepoStorageWithCacheDir(filepath.Join(dataDir, "star_repos.json"), app.repoCacheDir())
+		app.starStorage = sourcerepo.NewStarRepoStorageWithBuiltinsAndCacheDir(filepath.Join(dataDir, "star_repos.json"), nil, app.repoCacheDir())
 	}
 	repos, err := app.starStorage.Load()
 	require.NoError(t, err)

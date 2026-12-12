@@ -1,4 +1,4 @@
-import { Children, createContext, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useEffect, useMemo, useRef } from 'react'
 
 import { drawAround, drawDom } from './dom-snapshot'
 import { GLOW, GLOW_SMALL, GOOEY, HANDED_ON, MENU, MORPH, MORPH_GLOW, MORPH_GLOW_SMALL, QUICK, SPRINGS, TEMPO_CSS, clamp, getGlassEngine, lerp, mixRgb, rgbCss, smooth, stepSpring, surfaceColorOf, tempoOf, type GlassEngine, type GlassTempo, type GlassLens, type GlassView, type Rgb, type Spring } from './engine'
@@ -19,25 +19,6 @@ const CARD = { tint: 0.6, darkTint: 0.6, dark: [0, 0, 0] as Rgb, blur: 10.25, fr
 const FILLED = 0.92
 /** The surface has no light of its own: this 0.3 px line draws its edge (black at 8% on light glass, white at 79% on dark), a soft CSS shadow lifts it. */
 const LINE = { alpha: 0.08, darkAlpha: 0.79, width: 0.3 }
-/**
- * The same glass as a GlassCard's props, for a card that belongs to a surface and lies beside it
- * (a menu's submenu): `<GlassCard {...SURFACE_CARD} />`.
- */
-export const SURFACE_CARD: { tint: number; blur: number; optics: GlassOptics } = {
-  tint: CARD.tint,
-  blur: CARD.blur,
-  optics: {
-    borderColor: '#000000',
-    borderAlpha: LINE.alpha,
-    borderWidth: LINE.width,
-    frostMix: CARD.frostMix,
-    frostEdge: CARD.frostEdge,
-    saturation: CARD.saturation,
-    bendDepth: CARD.bendDepth,
-    bendCurve: CARD.bendCurve,
-    dark: { tintColor: '#000000', borderColor: '#ffffff', borderAlpha: LINE.darkAlpha },
-  },
-}
 /** Room around the trigger's own canvas, and around the popup's. */
 const TRIGGER_PAD = 16
 /** How far (px) the control's canvas reaches past the seam, under the popup's, so no line shows where they meet. */
@@ -1581,25 +1562,6 @@ export type GlassPopupOpening = 'stretch' | 'morph' | 'grow'
  */
 export type GlassPopupFrom = 'top' | 'bottom'
 
-/**
- * Classes that centre a popup over its control, whatever the control's height: UI SDK keeps that
- * height on the content (`--anchor-height`), so it is pulled back by half of it and then by half
- * of its own height. Always with a transform: UI SDK places the box as if it had none, while a
- * margin it would take for its own error and undo the moment the control moves (a hover's swell).
- */
-export const OVER_CENTER =
-  '[position-try-fallbacks:none]! data-[side=bottom]:-translate-y-1/2 data-[side=top]:translate-y-1/2 data-[side=bottom]:[transform:translateY(calc(var(--anchor-height)*-0.5))] data-[side=top]:[transform:translateY(calc(var(--anchor-height)*0.5))]'
-
-/**
- * The popup a control inside may anchor: GlassDropdownMenu provides it, and a GlassButtonGroup
- * under it becomes the anchor, so the menu swells out of the whole group.
- */
-/**
- * And classes that lay a popup edge on edge with its control, growing away from it: pulled back
- * by the control's whole height, from whichever side it landed on.
- */
-export const OVER_EDGE = 'data-[side=bottom]:[transform:translateY(calc(var(--anchor-height)*-1))] data-[side=top]:[transform:translateY(var(--anchor-height))]'
-
 export const GlassPopupContext = createContext<GlassPopup | null>(null)
 
 const canvasStyle = { position: 'absolute', zIndex: -1, maxWidth: 'none', pointerEvents: 'none', width: 0, height: 0 } as const
@@ -1633,28 +1595,6 @@ export function GlassPopupAnchor({ popup }: { popup: GlassPopup }) {
     </>
   )
 }
-
-/**
- * The label of a morphing control, coming back letter by letter the moment the surface is back in,
- * with the control's swell. `delay` (seconds) starts it that much later. Read aloud as one string.
- */
-export function GlassPopupText({ children, delay = 0, className }: { children: string; delay?: number; className?: string }) {
-  return (
-    <span className={className}>
-      <span className="sr-only">{children}</span>
-      <span aria-hidden style={{ '--glass-at': `${delay}s` } as CSSProperties}>
-        {Array.from(children, (char, i) => (
-          <span key={i} data-glass-char="" style={{ '--glass-c': i } as CSSProperties}>
-            {char}
-          </span>
-        ))}
-      </span>
-    </span>
-  )
-}
-
-/** A control's children, each plain text among them in GlassPopupText: its label comes back letter by letter. */
-export const spellLabel = (children: ReactNode) => Children.map(children, (child) => (typeof child === 'string' && child.trim() ? <GlassPopupText>{child}</GlassPopupText> : child))
 
 /** One gooey popup: hand the result to its GlassPopupAnchor and GlassPopupSurface. `matchWidth` keeps the surface as wide as the anchor; `opening` picks the motion (see GlassPopupOpening) and `from` the way a morphing surface comes in (see GlassPopupFrom). */
 export function useGlassPopup({ matchWidth = false, opening = 'stretch', from = 'top', tempo }: { matchWidth?: boolean; opening?: GlassPopupOpening; from?: GlassPopupFrom; tempo?: GlassTempo } = {}): GlassPopup {

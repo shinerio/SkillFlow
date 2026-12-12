@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 
-export const THEMES = ['dark', 'young', 'light', 'sport'] as const
+const THEMES = ['dark', 'young', 'light', 'sport'] as const
 
 export type Theme = typeof THEMES[number]
 

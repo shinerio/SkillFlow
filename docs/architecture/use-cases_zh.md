@@ -128,16 +128,15 @@
 - 安装记录（`agent_installs_local.json`，仅本机保存）是对账后"已安装到智能体"状态的真相源；presence index 仅用于非托管同名内容警告与拉取候选
 - 安装方式严格全局（`skillInstallMode`，默认软链接，仅对新安装生效）；已核验不跟随链接的智能体降级为拷贝，链接创建失败也兜底为拷贝并在结果中报告
 - 拉取冲突判定与安装覆盖警告属于这个上下文，不应散落在壳层适配器或来源管理代码里
-- 遗留的 `PushSkills` / `CheckMissingPushDirs` 服务方法作为端口能力暂保留，但已无生产调用方；App 面的推送入口已删除
 - 该上下文应消费 `skillcatalog` 发布的 summary，而不是直接持有其聚合
 
 ## `skillsource`
 
 ### Commands
 
-- `TrackStarRepo`
-- `TrackStarRepoWithCredentials`
-- `UntrackStarRepo`
+- `TrackStarRepoByKind`
+- `TrackStarRepoWithCredentialsByKind`
+- `UntrackStarRepoByKind`
 - `RefreshStarRepo`
 - `RefreshAllStarRepos`
 - `MarkStarRepoSyncFailure`
@@ -172,7 +171,6 @@
 ### Queries
 
 - `GetBackupProfile`
-- `ListRemoteBackupFiles`
 - `GetLastBackupResult`
 - `GetLastBackupCompletedAt`
 - `PreviewBackupChanges`

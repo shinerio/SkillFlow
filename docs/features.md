@@ -390,7 +390,7 @@ Triggered automatically after any of these mutations (when cloud is enabled):
 - Automatic skill update (successful force-overwrite)
 - Import from starred repo
 
-Progress events surface in the UI via the Wails event system (`backup.started`, `backup.progress`, `backup.completed`, `backup.failed`).
+Progress events surface in the UI via the Wails event system (`backup.progress`, `backup.completed`, `backup.failed`).
 
 ### Git Sync (Git provider only)
 
@@ -621,7 +621,6 @@ Events emitted from the Go backend to the frontend via Wails runtime:
 
 | Event | When fired | Payload |
 |-------|-----------|---------|
-| `backup.started` | Auto-backup begins | — |
 | `backup.progress` | Each file uploaded | `{ currentFile: string }` |
 | `backup.completed` | Backup finished | `{ files: Array<{ path, size, action }> }` |
 | `backup.failed` | Backup error | — |
@@ -629,7 +628,6 @@ Events emitted from the Go backend to the frontend via Wails runtime:
 | `skills.update_failed` | One skill's automatic forced update failed | `{ skillId, skillName, reason, trigger }` |
 | `star.sync.progress` | One repo synced | `{ repoURL, repoName, syncError }` |
 | `star.sync.done` | All repos synced | — |
-| `git.sync.started` | Git pull/push begins | — |
 | `git.sync.completed` | Git sync succeeded | `{ files: Array<{ path, size, action }> }` when triggered by backup/restore/conflict resolution |
 | `git.sync.failed` | Git sync error | — |
 | `git.conflict` | Git merge conflict detected | `{ message: string, files?: string[] }` |

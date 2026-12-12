@@ -36,8 +36,9 @@ func newStarredTestApp(t *testing.T) (*App, string, string) {
 	app := NewApp()
 	app.config = cfgSvc
 	app.storage = skillcatalogapp.NewService(skillrepo.NewFilesystemStorage(appdata.SkillsDir(dataDir)))
-	app.starStorage = sourcerepo.NewStarRepoStorageWithCacheDir(
+	app.starStorage = sourcerepo.NewStarRepoStorageWithBuiltinsAndCacheDir(
 		filepath.Join(dataDir, "star_repos.json"),
+		nil,
 		app.repoCacheDir(),
 	)
 	return app, dataDir, agentDir

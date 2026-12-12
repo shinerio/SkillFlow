@@ -118,36 +118,6 @@ func (t *TencentProvider) Restore(ctx context.Context, bucket, remotePath, local
 	return nil
 }
 
-func (t *TencentProvider) List(ctx context.Context, bucket, remotePath string) ([]backupdomain.RemoteFile, error) {
-	client, err := t.clientForBucket(bucket)
-	if err != nil {
-		return nil, err
-	}
-	var files []backupdomain.RemoteFile
-	var marker string
-	for {
-		result, _, err := client.Bucket.Get(ctx, &cos.BucketGetOptions{
-			Prefix: remotePath,
-			Marker: marker,
-		})
-		if err != nil {
-			return nil, err
-		}
-		for _, obj := range result.Contents {
-			rel := strings.TrimPrefix(obj.Key, remotePath)
-			if snapshotinfra.ShouldSkipBackupPath(rel) {
-				continue
-			}
-			files = append(files, backupdomain.RemoteFile{Path: rel, Size: obj.Size})
-		}
-		if !result.IsTruncated {
-			break
-		}
-		marker = result.NextMarker
-	}
-	return files, nil
-}
-
 func (t *TencentProvider) clientForBucket(bucket string) (*cos.Client, error) {
 	if strings.TrimSpace(t.endpoint) == "" {
 		return nil, fmt.Errorf("tencent cos client is not initialized")

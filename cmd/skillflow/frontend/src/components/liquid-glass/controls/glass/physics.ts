@@ -29,13 +29,6 @@ export function stepSpring(s: Spring, target: number, omega: number, zeta: numbe
 /** The slider's press spring: pressSpeed 16, pressBounce 0.4. */
 export const PRESS = { omega: 16, zeta: 0.6 }
 
-/**
- * Hover swell springs. Width and height use different speeds and low damping, so they
- * overshoot out of phase and the glass wobbles like a drop of liquid as it grows.
- */
-export const HOVER_X = { omega: 17, zeta: 0.42 }
-export const HOVER_Y = { omega: 12, zeta: 0.34 }
-
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 export const saturate = (v: number) => Math.max(0, Math.min(1, v))
 

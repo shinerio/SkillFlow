@@ -1,4 +1,4 @@
-import { isValidElement, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { isValidElement, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 
 import { drawAround, drawDom } from './dom-snapshot'
 import {
@@ -16,9 +16,6 @@ import {
   smooth,
   stepSpring,
   surfaceColorOf,
-  onGlassTempo,
-  tempoOf,
-  type GlassTempo,
   type GlassView,
   type Rgb,
   type Spring,
@@ -173,14 +170,6 @@ const HOVER_GROW = 0.08
 const MAX_GROW_PX = 6
 /** Gap between the separated droplet and the body, as a share of the height. */
 const DROPLET_GAP = 0.25
-const lightOf = new WeakMap<Element, () => void>()
-/**
- * Lights the glass layer of this host once, at its centre, with no press behind it: for glass
- * that has landed by itself (an item that has opened). A button takes the light of a press, a
- * surface the soft light of a choice (the engine's rule, above GLOW). Nothing where there is no glass.
- */
-export const lightGlass = (host: Element) => lightOf.get(host)?.()
-
 /** A pulse: the glass swells as if hovered and pressed for this long (seconds, unless `pulseHold` says otherwise), then lets go. */
 const PULSE = 0.16
 /** A droplet melting in: the glass nods once it is this far in (0–1 of the way out). */
@@ -305,11 +294,6 @@ function sameLook(a: ReactNode, b: ReactNode): boolean {
  * GlassButton and GlassButtonGroupItem wrap their label and their icon in it; use it for a label
  * of your own that changes inside glass.
  */
-/** A component's tempo, as React state: its own `tempo`, else the page's (setGlassTempo), kept up to date. */
-export function useGlassTempo(own?: GlassTempo): GlassTempo {
-  return useSyncExternalStore(onGlassTempo, () => tempoOf(own), () => own ?? 'default')
-}
-
 export function GlassSwap({ children }: { children?: ReactNode }) {
   const [shown, setShown] = useState({ look: children, turn: 0 })
   // Several things side by side (an icon and a word) each change by themselves, and stay the host's own children: its gap still lies between them.
@@ -1176,12 +1160,6 @@ export function GlassLayer({
       engine.light(view)
       dirty()
     }
-    // (See `lightGlass`.)
-    lightOf.set(host, () => {
-      engine.light(view)
-      dirty()
-    })
-    const unlit = () => lightOf.delete(host)
     const onDown = () => {
       if (!swell || isDisabled()) return
       pressed = true
@@ -1269,7 +1247,6 @@ export function GlassLayer({
       pokeRef.current = null
       pulseRef.current = null
       nodRef.current = null
-      unlit()
     }
   }, [material, backdrop, live, roomX, roomY, fixedWidth, except, trigger, disabled, swell, pull])
 

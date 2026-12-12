@@ -128,16 +128,15 @@ The main rule is:
 - install records (`agent_installs_local.json`, device-local) are the source of truth for "installed to agent" state after reconciliation; the presence index only drives unmanaged same-name warnings and pull candidates
 - install mode is strictly global (`skillInstallMode`, symlink by default, applies to new installs only); agents verified not to follow links are downgraded to copy, and link-creation failures fall back to copy with a reported result
 - pull conflict detection and install overwrite warnings belong here, not in shell adapters or source-management code
-- the legacy `PushSkills` / `CheckMissingPushDirs` service methods remain as port capabilities without production callers; the App-facing push entries were removed
 - this context should consume installed-skill summaries rather than holding `skillcatalog` aggregates directly
 
 ## `skillsource`
 
 ### Commands
 
-- `TrackStarRepo`
-- `TrackStarRepoWithCredentials`
-- `UntrackStarRepo`
+- `TrackStarRepoByKind`
+- `TrackStarRepoWithCredentialsByKind`
+- `UntrackStarRepoByKind`
 - `RefreshStarRepo`
 - `RefreshAllStarRepos`
 - `MarkStarRepoSyncFailure`
@@ -172,7 +171,6 @@ The main rule is:
 ### Queries
 
 - `GetBackupProfile`
-- `ListRemoteBackupFiles`
 - `GetLastBackupResult`
 - `GetLastBackupCompletedAt`
 - `PreviewBackupChanges`

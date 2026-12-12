@@ -131,39 +131,6 @@ func (a *AWSProvider) Restore(ctx context.Context, bucket, remotePath, localDir 
 	return nil
 }
 
-func (a *AWSProvider) List(ctx context.Context, bucket, remotePath string) ([]backupdomain.RemoteFile, error) {
-	bucketName, err := a.bucketName(bucket)
-	if err != nil {
-		return nil, err
-	}
-	pager := s3.NewListObjectsV2Paginator(a.client, &s3.ListObjectsV2Input{
-		Bucket: aws.String(bucketName),
-		Prefix: aws.String(remotePath),
-	})
-	var files []backupdomain.RemoteFile
-	for pager.HasMorePages() {
-		page, err := pager.NextPage(ctx)
-		if err != nil {
-			return nil, err
-		}
-		for _, obj := range page.Contents {
-			if obj.Key == nil {
-				continue
-			}
-			rel := strings.TrimPrefix(aws.ToString(obj.Key), remotePath)
-			if rel == "" || snapshotinfra.ShouldSkipBackupPath(rel) {
-				continue
-			}
-			var size int64
-			if obj.Size != nil {
-				size = *obj.Size
-			}
-			files = append(files, backupdomain.RemoteFile{Path: rel, Size: size})
-		}
-	}
-	return files, nil
-}
-
 func (a *AWSProvider) bucketName(raw string) (string, error) {
 	if a.client == nil {
 		return "", fmt.Errorf("aws s3 client is not initialized")

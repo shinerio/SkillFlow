@@ -10,8 +10,6 @@ import (
 
 const (
 	EventMemoryContentChanged = string(eventbus.EventMemoryContentChanged)
-	EventMemoryPushCompleted  = string(eventbus.EventMemoryPushCompleted)
-	EventMemoryStatusChanged  = string(eventbus.EventMemoryStatusChanged)
 )
 
 func forwardEvents(ctx context.Context, hub *eventbus.Hub) {

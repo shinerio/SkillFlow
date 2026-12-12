@@ -45,8 +45,7 @@ import { GlassButton } from './glass-button'
 import { GATHER, canGather, gatherPage } from './glass-gather'
 import { GLASS_REVEAL, GlassLayer, GlassReveal, type GlassOptics } from './glass-layer'
 
-export { createToaster, toast } from '@ui-sdk/react/toast'
-export type { ToastData as GlassToastData } from '@ui-sdk/react/toast'
+export { toast } from '@ui-sdk/react/toast'
 
 export type GlassToasterProps = {
   /** Renders each toast, with `GlassToast` and its parts. Left out, every toast is a `GlassToast` with its icon, title, description, cancel button and action. */

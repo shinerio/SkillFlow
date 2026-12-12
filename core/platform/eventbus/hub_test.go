@@ -13,11 +13,11 @@ func TestHubPublishSubscribe(t *testing.T) {
 	ch := hub.Subscribe()
 	defer hub.Unsubscribe(ch)
 
-	hub.Publish(eventbus.Event{Type: eventbus.EventBackupStarted})
+	hub.Publish(eventbus.Event{Type: eventbus.EventBackupProgress})
 
 	select {
 	case evt := <-ch:
-		assert.Equal(t, eventbus.EventBackupStarted, evt.Type)
+		assert.Equal(t, eventbus.EventBackupProgress, evt.Type)
 	case <-time.After(100 * time.Millisecond):
 		t.Fatal("expected event, got timeout")
 	}

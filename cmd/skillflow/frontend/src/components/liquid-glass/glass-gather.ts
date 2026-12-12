@@ -506,17 +506,6 @@ export function gatherPage(point: { x: number; y: number }, options: GatherOptio
   return run && run.end
 }
 
-/**
- * What a lean makes the first time it is asked for, made ahead of it while nothing moves: the
- * field's context and program, the storage of its picture, and one picture of the page (which
- * also reads the page's fonts and icons for the first time). Nothing is put on the page: the
- * field is taken away again in the same task. A lean that begins later takes its own picture as
- * always: this one is thrown away. Nothing happens while a gather is on the page.
- */
-export function warmLean(point: { x: number; y: number }, options: GatherOptions = {}): void {
-  if (running) return
-  play(point, options, () => null)?.end()
-}
 
 /** The furthest a lean goes: twice the gather's own. Past 1 the page is drawn in harder than a gather draws it (a blow, before it is let go). */
 const DEEPEST = 2

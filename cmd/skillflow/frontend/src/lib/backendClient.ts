@@ -88,13 +88,8 @@ export function createBackendClient(options: CreateBackendClientOptions = {}) {
     return payload.result as T
   }
 
-  function reset() {
-    configPromise = null
-  }
-
   return {
     invoke,
-    reset,
   }
 }
 

@@ -23,7 +23,7 @@ export type AgentMemoryEntry = {
   managed: boolean
 }
 
-export const MAIN_MEMORY_ENTRY_TITLE = 'Main Memory'
+const MAIN_MEMORY_ENTRY_TITLE = 'Main Memory'
 
 export function buildAgentMemoryEntries(preview?: AgentMemoryPreviewLike | null): AgentMemoryEntry[] {
   if (!preview) return []

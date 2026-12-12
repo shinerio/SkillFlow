@@ -11,7 +11,7 @@ export interface Palette {
 
 export type PaletteName = 'colorful' | 'green' | 'ocean' | 'sunset' | 'mono'
 
-export const PALETTES: Record<PaletteName, Palette> = {
+const PALETTES: Record<PaletteName, Palette> = {
   colorful: {
     colors: [
       [255, 201, 21],
@@ -77,32 +77,6 @@ export const PALETTES: Record<PaletteName, Palette> = {
     ahead: [255, 255, 255],
     behind: [160, 165, 180],
   },
-}
-
-const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-
-/** One colour, lighter ahead of the front and deeper behind it (DistortionWavePalette.single). */
-export function singlePalette(c: RGB): Palette {
-  return {
-    colors: [c, mix(c, [255, 255, 255], 0.25), c, mix(c, [0, 0, 0], 0.15)],
-    ahead: mix(c, [255, 255, 255], 0.45),
-    behind: mix(c, [0, 0, 0], 0.3),
-  }
-}
-
-export function hexToRgb(hex: string): RGB {
-  const v = parseInt(hex.replace('#', ''), 16)
-  return [(v >> 16) & 255, (v >> 8) & 255, v & 255]
-}
-
-export function rgbToHex(c: RGB): string {
-  return (
-    '#' +
-    c
-      .map((v) => Math.round(v).toString(16).padStart(2, '0'))
-      .join('')
-      .toUpperCase()
-  )
 }
 
 export interface WaveStyle {
@@ -250,7 +224,7 @@ export function duration(s: WaveStyle): number {
 }
 
 /** CSS cubic-bezier(), solved by halving as the Swift easing does. */
-export function bezierEase(x1: number, y1: number, x2: number, y2: number) {
+function bezierEase(x1: number, y1: number, x2: number, y2: number) {
   const b = (s: number, a: number, c: number) => {
     const r = 1 - s
     return 3 * r * r * s * a + 3 * r * s * s * c + s * s * s

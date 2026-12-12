@@ -211,7 +211,7 @@ func newRestoreTestApp(t *testing.T) (*App, string, string, string) {
 	app.config = svc
 	app.storage = skillcatalogapp.NewService(skillrepo.NewFilesystemStorage(skillsDir))
 	app.cacheDir = filepath.Join(dataDir, "cache")
-	app.starStorage = sourcerepo.NewStarRepoStorageWithCacheDir(starsPath, cfg.RepoCacheDir)
+	app.starStorage = sourcerepo.NewStarRepoStorageWithBuiltinsAndCacheDir(starsPath, nil, cfg.RepoCacheDir)
 	return app, pushDir, skillsDir, starsPath
 }
 

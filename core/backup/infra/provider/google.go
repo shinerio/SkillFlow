@@ -120,34 +120,6 @@ func (g *GoogleProvider) Restore(ctx context.Context, bucket, remotePath, localD
 	})
 }
 
-func (g *GoogleProvider) List(ctx context.Context, bucket, remotePath string) ([]backupdomain.RemoteFile, error) {
-	bucketName, err := g.bucketName(bucket)
-	if err != nil {
-		return nil, err
-	}
-	var files []backupdomain.RemoteFile
-	listCall := g.service.Objects.List(bucketName).Prefix(remotePath)
-	if err := listCall.Pages(ctx, func(objects *gcsapi.Objects) error {
-		for _, object := range objects.Items {
-			if object == nil {
-				continue
-			}
-			rel := strings.TrimPrefix(object.Name, remotePath)
-			if rel == "" || snapshotinfra.ShouldSkipBackupPath(rel) {
-				continue
-			}
-			files = append(files, backupdomain.RemoteFile{
-				Path: rel,
-				Size: int64(object.Size),
-			})
-		}
-		return nil
-	}); err != nil {
-		return nil, err
-	}
-	return files, nil
-}
-
 func (g *GoogleProvider) bucketName(bucket string) (string, error) {
 	if g.service == nil {
 		return "", fmt.Errorf("google cloud storage service is not initialized")

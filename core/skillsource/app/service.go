@@ -49,10 +49,6 @@ func NewService(store StarRepoStore, scanner RepoScanner, git GitClient) *Servic
 	}
 }
 
-func (s *Service) TrackStarRepo(ctx context.Context, dataDir, repoURL, proxyURL string) (*sourcedomain.StarRepo, error) {
-	return s.TrackStarRepoByKind(ctx, dataDir, sourcedomain.StarRepoKindSkill, repoURL, proxyURL)
-}
-
 func (s *Service) TrackStarRepoByKind(ctx context.Context, dataDir string, kind sourcedomain.StarRepoKind, repoURL, proxyURL string) (*sourcedomain.StarRepo, error) {
 	normalizedKind, err := sourcedomain.ParseStarRepoKind(string(kind))
 	if err != nil {
@@ -95,10 +91,6 @@ func (s *Service) TrackStarRepoByKind(ctx context.Context, dataDir string, kind 
 	return &repos[len(repos)-1], nil
 }
 
-func (s *Service) TrackStarRepoWithCredentials(ctx context.Context, dataDir, repoURL, proxyURL, username, password string) (*sourcedomain.StarRepo, error) {
-	return s.TrackStarRepoWithCredentialsByKind(ctx, dataDir, sourcedomain.StarRepoKindSkill, repoURL, proxyURL, username, password)
-}
-
 func (s *Service) TrackStarRepoWithCredentialsByKind(ctx context.Context, dataDir string, kind sourcedomain.StarRepoKind, repoURL, proxyURL, username, password string) (*sourcedomain.StarRepo, error) {
 	normalizedKind, err := sourcedomain.ParseStarRepoKind(string(kind))
 	if err != nil {
@@ -130,10 +122,6 @@ func (s *Service) TrackStarRepoWithCredentialsByKind(ctx context.Context, dataDi
 		return nil, err
 	}
 	return &filtered[len(filtered)-1], nil
-}
-
-func (s *Service) UntrackStarRepo(repoURL string) error {
-	return s.UntrackStarRepoByKind(sourcedomain.StarRepoKindSkill, repoURL)
 }
 
 func (s *Service) UntrackStarRepoByKind(kind sourcedomain.StarRepoKind, repoURL string) error {

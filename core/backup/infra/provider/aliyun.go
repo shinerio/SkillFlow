@@ -106,33 +106,6 @@ func (a *AliyunProvider) Restore(_ context.Context, bucket, remotePath, localDir
 	return nil
 }
 
-func (a *AliyunProvider) List(_ context.Context, bucket, remotePath string) ([]backupdomain.RemoteFile, error) {
-	bucketHandle, err := a.bucketHandle(bucket)
-	if err != nil {
-		return nil, err
-	}
-	var files []backupdomain.RemoteFile
-	marker := ""
-	for {
-		result, err := bucketHandle.ListObjects(oss.Prefix(remotePath), oss.Marker(marker))
-		if err != nil {
-			return nil, err
-		}
-		for _, obj := range result.Objects {
-			rel := strings.TrimPrefix(obj.Key, remotePath)
-			if snapshotinfra.ShouldSkipBackupPath(rel) {
-				continue
-			}
-			files = append(files, backupdomain.RemoteFile{Path: rel, Size: obj.Size})
-		}
-		if !result.IsTruncated {
-			break
-		}
-		marker = result.NextMarker
-	}
-	return files, nil
-}
-
 func (a *AliyunProvider) bucketHandle(bucket string) (*oss.Bucket, error) {
 	if a.client == nil {
 		return nil, fmt.Errorf("aliyun oss client is not initialized")

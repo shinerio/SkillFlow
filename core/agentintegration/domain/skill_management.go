@@ -22,11 +22,11 @@ type SkillManagementConfig struct {
 }
 
 type ManagedSkillName struct {
-	SkillName   string
-	GroupName   string
-	Paths       []string
-	Disabled    bool
-	DisabledBy  string
+	SkillName  string
+	GroupName  string
+	Paths      []string
+	Disabled   bool
+	DisabledBy string
 }
 
 func ResolveSkillGroup(skillName string, assignments []SkillGroupAssignment) string {
@@ -101,13 +101,4 @@ func containsNormalized(values []string, want string) bool {
 		}
 	}
 	return false
-}
-
-func appendIfMissing(values []string, candidate string) []string {
-	for _, value := range values {
-		if value == candidate {
-			return values
-		}
-	}
-	return append(values, candidate)
 }

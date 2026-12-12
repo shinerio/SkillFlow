@@ -127,34 +127,6 @@ func (h *HuaweiProvider) Restore(_ context.Context, bucket, remotePath, localDir
 	return nil
 }
 
-func (h *HuaweiProvider) List(_ context.Context, bucket, remotePath string) ([]backupdomain.RemoteFile, error) {
-	bucketName, err := h.bucketName(bucket)
-	if err != nil {
-		return nil, err
-	}
-	input := &obs.ListObjectsInput{Bucket: bucketName}
-	input.Prefix = remotePath
-	var files []backupdomain.RemoteFile
-	for {
-		result, err := h.client.ListObjects(input)
-		if err != nil {
-			return nil, err
-		}
-		for _, obj := range result.Contents {
-			rel := strings.TrimPrefix(obj.Key, remotePath)
-			if snapshotinfra.ShouldSkipBackupPath(rel) {
-				continue
-			}
-			files = append(files, backupdomain.RemoteFile{Path: rel, Size: obj.Size})
-		}
-		if !result.IsTruncated {
-			break
-		}
-		input.Marker = result.NextMarker
-	}
-	return files, nil
-}
-
 func (h *HuaweiProvider) bucketName(raw string) (string, error) {
 	if h.client == nil {
 		return "", fmt.Errorf("huawei obs client is not initialized")

@@ -61,14 +61,6 @@ func (s *Service) RunBackup(ctx context.Context, profile backupdomain.BackupProf
 	}, nil
 }
 
-func (s *Service) ListRemoteBackupFiles(ctx context.Context, profile backupdomain.BackupProfile) ([]backupdomain.RemoteFile, error) {
-	provider, err := s.provider(profile)
-	if err != nil {
-		return nil, err
-	}
-	return provider.List(ctx, profile.BucketName, profile.RemotePath)
-}
-
 func (s *Service) RestoreBackup(ctx context.Context, profile backupdomain.BackupProfile) (backupdomain.RunResult, error) {
 	provider, err := s.provider(profile)
 	if err != nil {
