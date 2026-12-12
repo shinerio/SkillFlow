@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { FileText, Image as ImageIcon, Link2, Sparkles, Trash2, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Braces, FileText, Image as ImageIcon, Link2, Sparkles, Trash2, X } from 'lucide-react'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
@@ -47,9 +47,12 @@ export default function PromptEditorDialog({
   const [webLinkInput, setWebLinkInput] = useState('')
   const [webLinkError, setWebLinkError] = useState('')
   const [previewImageURL, setPreviewImageURL] = useState<string | null>(null)
+  const contentRef = useRef<HTMLTextAreaElement>(null)
+  const argCounterRef = useRef(0)
 
   useEffect(() => {
     if (!open) return
+    argCounterRef.current = 0
     setForm(draft)
     setImageURLInput('')
     setImageError('')
@@ -94,6 +97,26 @@ export default function PromptEditorDialog({
     setForm((current) => ({ ...current, webLinks: [...current.webLinks, nextLink] }))
     setWebLinkInput('')
     setWebLinkError('')
+  }
+
+  const insertParameter = () => {
+    const textarea = contentRef.current
+    if (!textarea) return
+    argCounterRef.current += 1
+    const name = `arg_${argCounterRef.current}`
+    const insertion = `{{${name}}}
+`
+    const start = textarea.selectionStart
+    const end = textarea.selectionEnd
+    const content = form.content
+    const nextContent = content.slice(0, start) + insertion + content.slice(end)
+    setForm((current) => ({ ...current, content: nextContent }))
+    // Restore focus and place the caret at the cursor position after the inserted text.
+    requestAnimationFrame(() => {
+      textarea.focus()
+      const caret = start + insertion.length
+      textarea.setSelectionRange(caret, caret)
+    })
   }
 
   return (
@@ -257,10 +280,24 @@ export default function PromptEditorDialog({
 
             <div className="mb-2 flex items-center justify-between gap-3 text-xs opacity-60">
               <span>{t('prompts.editorContentLabel')}</span>
-              <span>{t('prompts.editorStats', { count: form.content.length, lines: lineCount })}</span>
+              <span className="inline-flex items-center gap-3">
+                <span>{t('prompts.editorStats', { count: form.content.length, lines: lineCount })}</span>
+                <GlassButton
+                  size="sm"
+                  material="tinted"
+                  icon={<Braces size={12} />}
+                  iconPosition="start"
+                  className="bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                  title={t('prompts.editorInsertParameterHint')}
+                  onClick={insertParameter}
+                >
+                  {t('prompts.editorInsertParameter')}
+                </GlassButton>
+              </span>
             </div>
             <div className="rounded-2xl p-3" style={{ background: 'var(--bg-base)', border: '1px solid var(--border-base)' }}>
               <textarea
+                ref={contentRef}
                 value={form.content}
                 onChange={(event) => setForm(current => ({ ...current, content: event.target.value }))}
                 placeholder={t('prompts.editorPlaceholder')}

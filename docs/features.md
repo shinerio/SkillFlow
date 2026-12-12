@@ -821,6 +821,7 @@ Store reusable system prompts inside the synced `prompts/` directory.
 - Cards no longer show related image thumbnails or saved web-link chips in the list, keeping the prompt grid focused on text scanning.
 - When the content is longer than the preview window, the card displays **Click to view more**.
 - Top-right action button copies the full prompt content to the desktop clipboard in one click, preserving multi-line content on Windows.
+- If the prompt content contains `{{arg_name}}` parameter placeholders, clicking copy first opens a parameter-fill dialog: the number of inputs equals the number of parameters (one `arg_name:` input per line). Pressing Enter or clicking Confirm validates completeness first — any unfilled input turns red with a prompt — and only then substitutes the placeholders with the entered values and copies the result to the clipboard. Content without placeholders copies directly.
 - Prompt copy now falls back across desktop runtime, browser clipboard, and document copy APIs so the action still succeeds when one clipboard path is unavailable.
 - Bottom-right **Delete** action opens a confirmation dialog before removing both the card and the underlying prompt folder.
 
@@ -832,6 +833,7 @@ Store reusable system prompts inside the synced `prompts/` directory.
 - Clicking an editor thumbnail opens an enlarged in-app preview overlay above the editor instead of sending the user to the external browser.
 - The editor now keeps the footer reachable inside smaller desktop windows by constraining the body and prompt content area with internal scrolling instead of growing beyond the app window.
 - The editor supports **web links** through a single-line markdown input placed in the shared attachment area after the main prompt content. Clicking **Add** appends the parsed link above as a clickable chip using the markdown label text from `[Label](https://example.com/doc)`, then clears the input field.
+- The editor content area provides an **Insert Parameter** button that inserts a `{{arg_name}}` parameter placeholder (e.g. `{{arg_1}}`) at the current cursor position, auto-numbering each inserted parameter for use as a template variable.
 - Clicking an existing prompt card opens the same editor pre-filled for editing and rename operations.
 - Saving writes the prompt body back to `prompts/<category>/<name>/system.md` and writes metadata such as description, image URLs, and web links to `prompts/<category>/<name>/prompt.json`.
 

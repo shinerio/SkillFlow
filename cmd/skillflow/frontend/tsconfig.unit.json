@@ -30,6 +30,7 @@
     "src/lib/motionVariants.ts",
     "src/lib/promptExport.ts",
     "src/lib/promptImportConflicts.ts",
+    "src/lib/promptParameters.ts",
     "src/lib/promptRichContent.ts",
     "src/lib/proxyConnection.ts",
     "src/lib/settingsPaths.ts",

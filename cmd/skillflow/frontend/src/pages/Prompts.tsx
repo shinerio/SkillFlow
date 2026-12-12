@@ -6,6 +6,7 @@ import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescripti
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { shell } from '../lib/shell'
 import PromptEditorDialog, { type PromptDraft } from '../components/PromptEditorDialog'
+import PromptParametersDialog from '../components/PromptParametersDialog'
 import PromptCategoryPanel from '../components/PromptCategoryPanel'
 import ConflictDialog from '../components/ConflictDialog'
 import SkillListControls from '../components/SkillListControls'
@@ -14,6 +15,7 @@ import { copyTextToClipboard } from '../lib/clipboard'
 import { applyPromptImportDecision } from '../lib/promptImportConflicts'
 import { buildPromptExportActions, canExportPromptSelection, listPromptExportCandidates, resolvePromptExportNames, type PromptExportMode } from '../lib/promptExport'
 import { buildPromptLinksMarkdown, normalizePromptImageURLs, type PromptWebLink } from '../lib/promptRichContent'
+import { extractPromptParameters, fillPromptParameters, type PromptParameter } from '../lib/promptParameters'
 import { SkillSortOrder } from '../lib/skillList'
 import { matchesKeywordExpression } from '../lib/search'
 import {
@@ -99,6 +101,7 @@ export default function Prompts() {
   const [deleting, setDeleting] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [copiedName, setCopiedName] = useState<string | null>(null)
+  const [parameterItem, setParameterItem] = useState<PromptItem | null>(null)
   const [draggingPromptName, setDraggingPromptName] = useState<string | null>(null)
   const [categoryDragActive, setCategoryDragActive] = useState(false)
   const noticeToastID = useRef<string | null>(null)
@@ -232,11 +235,35 @@ export default function Prompts() {
   }
 
   const handleCopy = async (item: PromptItem) => {
+    const parameters = extractPromptParameters(item.content)
+    if (parameters.length > 0) {
+      setParameterItem(item)
+      return
+    }
+    await copyPrompt(item)
+  }
+
+  const copyPrompt = async (item: PromptItem) => {
     try {
       await copyTextToClipboard(item.content)
       setCopiedName(item.name)
       window.setTimeout(() => {
         setCopiedName(current => current === item.name ? null : current)
+      }, 1800)
+    } catch {
+      setCopiedName(null)
+    }
+  }
+
+  const handleParameterConfirm = async (values: Record<string, string>) => {
+    if (!parameterItem) return
+    const filled = fillPromptParameters(parameterItem.content, values)
+    setParameterItem(null)
+    try {
+      await copyTextToClipboard(filled)
+      setCopiedName(parameterItem.name)
+      window.setTimeout(() => {
+        setCopiedName(current => current === parameterItem.name ? null : current)
       }, 1800)
     } catch {
       setCopiedName(null)
@@ -371,6 +398,11 @@ export default function Prompts() {
     setImportConflicts(next.remainingConflicts)
     setImportApplyToRemaining(false)
   }
+
+  const parameterParameters = useMemo<PromptParameter[]>(
+    () => (parameterItem ? extractPromptParameters(parameterItem.content) : []),
+    [parameterItem],
+  )
 
   return (
     <div className="flex h-full overflow-hidden">
@@ -559,6 +591,13 @@ export default function Prompts() {
           setSaveError('')
         }}
         onSave={handleSave}
+      />
+
+      <PromptParametersDialog
+        open={parameterItem !== null}
+        parameters={parameterParameters}
+        onClose={() => setParameterItem(null)}
+        onConfirm={handleParameterConfirm}
       />
 
       <GlassDialog
