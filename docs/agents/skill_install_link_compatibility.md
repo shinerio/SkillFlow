@@ -3,7 +3,7 @@
 Issue #104 引入软链接安装（`PushDir/<技能名>` → SkillFlow 库目录；Windows 为目录 junction）。本矩阵记录各内置智能体对"技能目录本身是符号链接/junction"的识别行为，是 `domain.AgentLinkSupport` 的证据来源。
 
 - 结论分级：**follows**（跟随，可默认软链接）/ **not-follows**（不跟随，按 agent 自动降级拷贝）/ **unknown**（未确认，尝试软链接 + 创建失败降级拷贝）
-- 调研日期：2026-12-11
+- 调研日期：2026-12-11 / 2026-12-12（Pi、DeepSeek Harness）
 
 ## 汇总
 
@@ -15,6 +15,8 @@ Issue #104 引入软链接安装（`PushDir/<技能名>` → SkillFlow 库目录
 | Antigravity | `~/.gemini/config/skills` | follows | 高（macOS 实测） | 未实测 |
 | OpenClaw | `~/.openclaw/skills` | follows（管理目录无条件） | 高（文档+源码） | Node 语义同等处理，未实测 |
 | Copilot CLI | `~/.copilot/skills` | unknown（倾向 follows） | 低-中（间接证据） | unknown |
+| Pi | `~/.pi/agent/skills` | follows | 高（源码核验） | Node 语义同等处理，未实测 |
+| DeepSeek Harness | `~/.dsh/skills` | follows | 高（源码核验） | Node 语义同等处理，未实测 |
 
 ## 证据
 
@@ -50,9 +52,21 @@ Issue #104 引入软链接安装（`PushDir/<技能名>` → SkillFlow 库目录
 - 官方 changelog 1.0.115（2026-11-23）："Skills with sibling symlinks keep their folder names and no longer hide other skills named after the symlinks"——说明 symlink 形态技能文件夹参与发现与加载，但非行为承诺。
 - 处置：按 unknown 处理；后续在装有 Copilot CLI 的环境用探针实测后更新本矩阵与 `AgentLinkSupport`。
 
+### Pi — follows（源码）
+
+- `packages/coding-agent/src/core/skills.ts`（earendil-works/pi，main）：目录扫描对 `isSymbolicLink()` 条目显式 `statSync`（跟随）判定文件/目录，注释明确 "For symlinks, check if they point to a directory and follow them"；坏链接跳过。
+- 加载去重按 `realpath`（`getResourcePathKey`），同一技能经不同 symlink 路径只加载一次。
+- junction：Node `stat`/`realpath` 透明跟随 junction，与 OpenCode 的论证相同。
+
+### DeepSeek Harness — follows（源码）
+
+- `packages/skill/skill-filesystem/src/discover.ts`（deepseek-ai/deepseek-harness，master）：按 `entry.type === 'directory'` 判定技能目录并读取 `<dir>/SKILL.md`。
+- `packages/util/file-operations/src/index.ts` 的 `list` 操作：对每个子条目先 `resolveTarget`（realpath 解析，跟随 symlink）再 `probe(real)`（`fs.stat`，跟随），因此软链接目录被报告为 `directory` 而非 `symlink`；`lstat` 才报告 `symlink`，技能发现不使用它。
+- junction：Node `stat`/`realpath` 透明跟随 junction，未实测。
+
 ## 对实现的约束
 
 1. `AgentLinkSupport` 返回 not-follows 的智能体一律拷贝安装；unknown 尝试软链接，创建失败降级拷贝并提示。
-2. Windows junction 在三个开源工具均为源码级论证，发布前应在 Windows 环境各做一次探针实测。
+2. Windows junction 在各开源工具均为源码级论证，发布前应在 Windows 环境各做一次探针实测。
 3. 自定义智能体一律按 unknown 处理（尝试软链接 + 降级兜底）。
 4. 本矩阵更新时同步更新 `core/agentintegration/domain/install.go` 的 `AgentLinkSupport`。

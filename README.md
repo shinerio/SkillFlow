@@ -44,7 +44,7 @@
 ## Why SkillFlow?
 
 - **📦 Turn discoveries into durable assets**: Stop letting great skills, prompts, and rules rot in browser bookmarks. Organize, version, update, and retire them in one local library.
-- **🔄 Break AI tool silos**: Reuse the exact same skills, memories, personas, and MCP servers across **Claude Code**, **Codex**, **Antigravity**, **OpenCode**, **GitHub Copilot**, **OpenClaw**, and custom agents (such as Cursor / Windsurf).
+- **🔄 Break AI tool silos**: Reuse the exact same skills, memories, personas, and MCP servers across **Claude Code**, **Codex**, **Antigravity**, **OpenCode**, **GitHub Copilot**, **OpenClaw**, **Pi**, **DeepSeek Harness**, and custom agents (such as Cursor / Windsurf).
 - **🔌 Central MCP hub with secret gating**: Paste README JSON snippets or adopt existing local configs in one click; sync server structures safely via cloud backup while keeping secrets strictly local and gated before surgical merge into JSON, JSON5, and TOML agent configs.
 - **🧠 Modular memory system**: Maintain one shared **Main Memory** plus toggleable **Module Memories**, automatically synced to each agent in **Merge** (non-destructive) or **Takeover** mode.
 - **⚡ Stay fresh automatically**: Track Git skill repositories and let upstream updates apply themselves — library copies and every managed agent install are force-updated hands-free, with your local edits backed up first.
@@ -90,6 +90,8 @@ SkillFlow ships with built-in adapters for popular AI coding agents:
 | **OpenCode** | ✅ | ✅ (`AGENTS.md` + `rules/`) | ✅ (`~/.config/opencode/agents`) | ✅ (`~/.config/opencode/opencode.json`) |
 | **GitHub Copilot** | ✅ | ✅ (`copilot-instructions.md`) | ✅ (`~/.copilot/agents`) | ✅ (`~/.copilot/mcp-config.json`) |
 | **OpenClaw** | ✅ | ✅ | Configurable | ✅ (`~/.openclaw/openclaw.json`) |
+| **Pi** | ✅ | ✅ (`AGENTS.md`) | Configurable | ✅ (`~/.pi/agent/mcp.json`) |
+| **DeepSeek Harness** | ✅ | ✅ (`AGENTS.md`) | Configurable | Configurable (no first-party MCP file) |
 | **Custom Agents** | ✅ | ✅ | ✅ (optional) | ✅ (optional, standard `mcpServers` JSON) |
 
 You can add unlimited **Custom Agents** in **Settings → Agent Paths** by specifying local skill, memory, and subagent directories.

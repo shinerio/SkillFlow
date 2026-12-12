@@ -40,3 +40,8 @@ test('getMemoryAgentLabel returns Copilot brand name', () => {
   assert.equal(getMemoryAgentLabel('copilot'), 'Copilot')
   assert.equal(getMemoryAgentLabel('custom-agent'), 'custom-agent')
 })
+
+test('getMemoryAgentLabel returns Pi and DeepSeek Harness brand names', () => {
+  assert.equal(getMemoryAgentLabel('pi'), 'Pi')
+  assert.equal(getMemoryAgentLabel('deepseek-harness'), 'DeepSeek Harness')
+})

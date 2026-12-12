@@ -11,7 +11,7 @@ import (
 )
 
 func TestBuiltinAgentNamesAreStable(t *testing.T) {
-	assert.Equal(t, []string{"claude-code", "opencode", "codex", "antigravity", "openclaw", "copilot"}, domain.BuiltinAgentNames())
+	assert.Equal(t, []string{"claude-code", "opencode", "codex", "antigravity", "openclaw", "copilot", "pi", "deepseek-harness"}, domain.BuiltinAgentNames())
 }
 
 func TestDefaultProfileUsesExpectedDirectories(t *testing.T) {
@@ -37,6 +37,40 @@ func TestDefaultProfileUsesExpectedDirectories(t *testing.T) {
 	assert.Equal(t, filepath.Join(home, ".config", "opencode", "opencode.json"), domain.DefaultProfile("opencode").MCPConfigPath)
 	assert.Equal(t, filepath.Join(home, ".copilot", "mcp-config.json"), domain.DefaultProfile("copilot").MCPConfigPath)
 	assert.Equal(t, filepath.Join(home, ".openclaw", "openclaw.json"), domain.DefaultProfile("openclaw").MCPConfigPath)
+	assert.Equal(t, filepath.Join(home, ".pi", "agent", "mcp.json"), domain.DefaultProfile("pi").MCPConfigPath)
+	assert.Empty(t, domain.DefaultProfile("deepseek-harness").MCPConfigPath)
+}
+
+func TestDefaultProfileUsesExpectedDirectoriesForPiAndDeepSeekHarness(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	pi := domain.DefaultProfile("pi")
+	require.True(t, pi.Enabled)
+	assert.False(t, pi.Custom)
+	assert.Equal(t, filepath.Join(home, ".pi", "agent", "skills"), pi.PushDir)
+	assert.Equal(t, []string{
+		filepath.Join(home, ".pi", "agent", "skills"),
+		filepath.Join(home, ".agents", "skills"),
+	}, pi.ScanDirs)
+	assert.Equal(t, filepath.Join(home, ".pi", "agent", "AGENTS.md"), pi.MemoryPath)
+	assert.Empty(t, pi.RulesDir)
+	assert.Empty(t, pi.AgentsDir)
+	assert.Equal(t, filepath.Join(home, ".pi", "agent", "mcp.json"), pi.MCPConfigPath)
+
+	dsh := domain.DefaultProfile("deepseek-harness")
+	require.True(t, dsh.Enabled)
+	assert.False(t, dsh.Custom)
+	assert.Equal(t, filepath.Join(home, ".dsh", "skills"), dsh.PushDir)
+	assert.Equal(t, []string{
+		filepath.Join(home, ".dsh", "skills"),
+		filepath.Join(home, ".agents", "skills"),
+	}, dsh.ScanDirs)
+	assert.Equal(t, filepath.Join(home, ".dsh", "AGENTS.md"), dsh.MemoryPath)
+	assert.Empty(t, dsh.RulesDir)
+	assert.Empty(t, dsh.AgentsDir)
+	assert.Empty(t, dsh.MCPConfigPath)
 }
 
 func TestDefaultProfileUsesExpectedDirectoriesForCopilot(t *testing.T) {

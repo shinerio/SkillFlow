@@ -13,6 +13,7 @@ type Registry struct {
 	opencode    gateway.AgentConfigAdapter
 	copilot     gateway.AgentConfigAdapter
 	openclaw    gateway.AgentConfigAdapter
+	pi          gateway.AgentConfigAdapter
 	standard    gateway.AgentConfigAdapter
 }
 
@@ -24,6 +25,7 @@ func NewRegistry() *Registry {
 		opencode:    NewOpenCodeAdapter(),
 		copilot:     NewCopilotAdapter(),
 		openclaw:    NewOpenClawAdapter(),
+		pi:          NewPiAdapter(),
 		standard:    NewStandardJSONAdapter(),
 	}
 }
@@ -45,6 +47,8 @@ func (r *Registry) ForAgent(agentName string, custom bool) gateway.AgentConfigAd
 		return r.copilot
 	case "openclaw":
 		return r.openclaw
+	case "pi":
+		return r.pi
 	default:
 		return r.standard
 	}

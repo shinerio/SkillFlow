@@ -33,6 +33,8 @@ const agentDisplayName: Record<string, string> = {
   copilot: 'Copilot',
   antigravity: 'Antigravity',
   opencode: 'OpenCode',
+  pi: 'Pi',
+  'deepseek-harness': 'DeepSeek Harness',
 }
 
 // Manage-install dialog mirroring the Subagents pane, extended with the

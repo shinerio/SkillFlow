@@ -165,6 +165,39 @@ func TestAllJSONDialectsPreserveHostFieldsAndRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEmpty(t, agyRes.Warnings, "Antigravity must warn on legacy SSE transport")
 
+	// Pi (~/.pi/agent/mcp.json with unrelated user state; Claude-shaped mcpServers)
+	piPath := filepath.Join(dir, "pi-mcp.json")
+	require.NoError(t, os.WriteFile(piPath, []byte(`{
+  "theme": "dark",
+  "mcpServers": {
+    "user-manual": {
+      "command": "node",
+      "args": ["manual.js"]
+    }
+  }
+}`), 0o600))
+	piAdapter := reg.ForAgent("pi", false)
+	piRes, err := piAdapter.ApplyServers(gateway.ApplyRequest{
+		ConfigPath: piPath,
+		BackupDir:  backupDir,
+		AgentName:  "pi",
+		Operation:  gateway.ApplyOperationUpsert,
+		Desired: []domain.ResolvedMCPServer{
+			sampleStdioServer("github"),
+			sampleHTTPServer("remote"),
+		},
+	})
+	require.NoError(t, err)
+	assert.Empty(t, piRes.Warnings)
+	rawPi, err := os.ReadFile(piPath)
+	require.NoError(t, err)
+	var parsedPi map[string]any
+	require.NoError(t, json.Unmarshal(rawPi, &parsedPi))
+	assert.Equal(t, "dark", parsedPi["theme"])
+	obsPi, err := piAdapter.ReadServers(piPath)
+	require.NoError(t, err)
+	assert.Len(t, obsPi, 3)
+
 	copilotPath := filepath.Join(dir, "copilot-mcp.json")
 	_, err = reg.ForAgent("copilot", false).ApplyServers(gateway.ApplyRequest{
 		ConfigPath: copilotPath,
@@ -280,4 +313,40 @@ func TestAdaptersRefuseToOverwriteCorruptedFiles(t *testing.T) {
 		Desired:    []domain.ResolvedMCPServer{sampleStdioServer("github")},
 	})
 	require.Error(t, err)
+}
+
+func TestPiAdapterWarnsOnLegacySSETransport(t *testing.T) {
+	dir := t.TempDir()
+	piPath := filepath.Join(dir, "mcp.json")
+	res, err := adapters.NewRegistry().ForAgent("pi", false).ApplyServers(gateway.ApplyRequest{
+		ConfigPath: piPath,
+		BackupDir:  filepath.Join(dir, "backups"),
+		AgentName:  "pi",
+		Operation:  gateway.ApplyOperationUpsert,
+		Desired: []domain.ResolvedMCPServer{{
+			Name:      "legacy-sse",
+			Transport: domain.TransportSSE,
+			URL:       "https://example.com/sse",
+		}},
+	})
+	require.NoError(t, err)
+	assert.NotEmpty(t, res.Warnings, "pi must warn on legacy SSE transport")
+}
+
+func TestDeepSeekHarnessFallsBackToStandardJSONAdapter(t *testing.T) {
+	dir := t.TempDir()
+	reg := adapters.NewRegistry()
+	dshPath := filepath.Join(dir, "mcp.json")
+	_, err := reg.ForAgent("deepseek-harness", false).ApplyServers(gateway.ApplyRequest{
+		ConfigPath: dshPath,
+		BackupDir:  filepath.Join(dir, "backups"),
+		AgentName:  "deepseek-harness",
+		Operation:  gateway.ApplyOperationUpsert,
+		Desired:    []domain.ResolvedMCPServer{sampleStdioServer("github")},
+	})
+	require.NoError(t, err)
+	obs, err := reg.ForAgent("deepseek-harness", false).ReadServers(dshPath)
+	require.NoError(t, err)
+	require.Len(t, obs, 1)
+	assert.Equal(t, "github", obs[0].Name)
 }

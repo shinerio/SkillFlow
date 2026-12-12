@@ -6,7 +6,7 @@ import (
 	"sort"
 )
 
-var builtinAgentNames = []string{"claude-code", "opencode", "codex", "antigravity", "openclaw", "copilot"}
+var builtinAgentNames = []string{"claude-code", "opencode", "codex", "antigravity", "openclaw", "copilot", "pi", "deepseek-harness"}
 
 func BuiltinAgentNames() []string {
 	return append([]string(nil), builtinAgentNames...)
@@ -35,13 +35,18 @@ func defaultMCPConfigPath(agentName string) string {
 		"opencode":    filepath.Join(home, ".config", "opencode", "opencode.json"),
 		"copilot":     filepath.Join(home, ".copilot", "mcp-config.json"),
 		"openclaw":    filepath.Join(home, ".openclaw", "openclaw.json"),
+		"pi":          filepath.Join(home, ".pi", "agent", "mcp.json"),
+		// deepseek-harness has no first-party MCP config file: servers are
+		// configured through Cordis YAML overlays ($DSH_HOME/cordis.patch.yml)
+		// or its settings UI, so the default path stays empty.
 	}
 	return paths[agentName]
 }
 
 // defaultAgentsDir returns the default directory an agent reads markdown
-// persona/subagent files from. Codex and OpenClaw default to empty because
-// their native agent formats require conversion from markdown; users can
+// persona/subagent files from. Codex, OpenClaw, Pi and DeepSeek Harness
+// default to empty because their native agent formats require conversion
+// from markdown (or have no markdown persona concept at all); users can
 // still configure a directory manually if they accept raw markdown install.
 func defaultAgentsDir(agentName string) string {
 	home, _ := os.UserHomeDir()
@@ -58,12 +63,14 @@ func defaultPushDir(agentName string, scanDirs []string) string {
 	home, _ := os.UserHomeDir()
 
 	dirs := map[string]string{
-		"claude-code": filepath.Join(home, ".claude", "skills"),
-		"opencode":    filepath.Join(home, ".config", "opencode", "skills"),
-		"codex":       filepath.Join(home, ".agents", "skills"),
-		"antigravity": filepath.Join(home, ".gemini", "config", "skills"),
-		"openclaw":    filepath.Join(home, ".openclaw", "skills"),
-		"copilot":     filepath.Join(home, ".copilot", "skills"),
+		"claude-code":      filepath.Join(home, ".claude", "skills"),
+		"opencode":         filepath.Join(home, ".config", "opencode", "skills"),
+		"codex":            filepath.Join(home, ".agents", "skills"),
+		"antigravity":      filepath.Join(home, ".gemini", "config", "skills"),
+		"openclaw":         filepath.Join(home, ".openclaw", "skills"),
+		"copilot":          filepath.Join(home, ".copilot", "skills"),
+		"pi":               filepath.Join(home, ".pi", "agent", "skills"),
+		"deepseek-harness": filepath.Join(home, ".dsh", "skills"),
 	}
 	if dir, ok := dirs[agentName]; ok {
 		return dir
@@ -102,6 +109,14 @@ func defaultMemoryPaths(agentName string) (memoryPath, rulesDir string) {
 			filepath.Join(home, ".copilot", "copilot-instructions.md"),
 			"",
 		},
+		"pi": {
+			filepath.Join(home, ".pi", "agent", "AGENTS.md"),
+			"",
+		},
+		"deepseek-harness": {
+			filepath.Join(home, ".dsh", "AGENTS.md"),
+			"",
+		},
 	}
 	if p, ok := paths[agentName]; ok {
 		return p[0], p[1]
@@ -136,6 +151,14 @@ func defaultScanDirs(agentName string) []string {
 		},
 		"copilot": {
 			filepath.Join(home, ".claude", "skills"),
+			agentsDir,
+		},
+		"pi": {
+			filepath.Join(home, ".pi", "agent", "skills"),
+			agentsDir,
+		},
+		"deepseek-harness": {
+			filepath.Join(home, ".dsh", "skills"),
 			agentsDir,
 		},
 	}

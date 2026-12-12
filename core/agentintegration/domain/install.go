@@ -31,7 +31,7 @@ type SkillInstall struct {
 // CutoverDone marks the one-time legacy copy adoption as executed; once set,
 // reconciliation never adopts real directories again.
 type InstallRegistry struct {
-	CutoverDone bool                             `json:"cutoverDone"`
+	CutoverDone bool                               `json:"cutoverDone"`
 	Installs    map[string]map[string]SkillInstall `json:"installs"`
 }
 
@@ -94,6 +94,15 @@ func AgentLinkSupport(agentName string) LinkSupport {
 	case "antigravity":
 		// Verified empirically on macOS 2026-12-12 (probe skill discovered
 		// through a symlinked skill directory in ~/.gemini/config/skills).
+		return LinkSupportFollows
+	case "pi":
+		// Source-verified: skills.ts stats symlink entries and follows them
+		// into directories; duplicates are deduped by realpath.
+		return LinkSupportFollows
+	case "deepseek-harness":
+		// Source-verified: fs-local list resolves each child realpath and
+		// stats it (follows symlinks), so discover.ts sees symlinked skill
+		// directories as type "directory" and reads their SKILL.md.
 		return LinkSupportFollows
 	default:
 		// copilot: closed source, indirect evidence leans follows.

@@ -116,7 +116,7 @@ Shell concerns such as tray, window state, launch-at-login, single-instance beha
 - a valid agent markdown file requires YAML frontmatter with both `name` and `description`
 - the slug is the imported file base name and is the library identity
 - install/uninstall operate on `<agentsDir>/<slug>.md` files only; they never touch skill directories owned by `agentintegration`
-- Codex and OpenClaw are out of scope for install targets because their agent formats require conversion from markdown
+- Codex, OpenClaw, Pi, and DeepSeek Harness are out of scope for install targets because their agent formats require conversion from markdown or they have no markdown persona directory
 - subagent files live under the backup root and are backup-safe, like prompts
 
 ### Published Language
@@ -132,7 +132,7 @@ Shell concerns such as tray, window state, launch-at-login, single-instance beha
 - own the sync-safe MCP server library (`mcp/servers.json`) and local-only secrets/distribution state (`mcp/mcp_local.json`)
 - enforce the local secret readiness gate (`secretEnvKeys` / `secretHeaderKeys` must have non-empty local values before pushing to any agent is permitted)
 - parse pasted JSON/JSON5 MCP snippets and heuristically classify sensitive keys
-- perform surgical non-destructive merge, takeover, removal, and reverse adoption across all built-in agents (Claude Code, Antigravity, Codex TOML, OpenCode, Copilot, OpenClaw JSON5) and custom agents (standard `mcpServers` JSON)
+- perform surgical non-destructive merge, takeover, removal, and reverse adoption across all built-in agents with a first-party MCP config file (Claude Code, Antigravity, Codex TOML, OpenCode, Copilot, OpenClaw JSON5, Pi) and custom agents (standard `mcpServers` JSON); DeepSeek Harness has no first-party MCP config file (Cordis YAML overlays) and only participates once a path is configured
 
 ### Aggregate Roots
 
@@ -199,7 +199,7 @@ Shell concerns such as tray, window state, launch-at-login, single-instance beha
 - only the one-time startup cutover (`core/platform/upgrade`) adopts legacy pushed copies as managed `copy` installs; the registry file's existence is the one-shot marker
 - link detection covers `ModeSymlink | ModeIrregular` because Go 1.23+ reports Windows junctions as `ModeIrregular`; targets are resolved with `os.Readlink`
 - Windows creation prefers junctions (no privileges), falls back to `os.Symlink`, then degrades to copy; agents verified not to follow links are always installed as copy
-- the per-agent compatibility matrix lives in `docs/agents/skill_install_link_compatibility.md` (claude-code empirically verified; opencode/codex/openclaw source-verified; antigravity/copilot unknown, attempt link with copy fallback)
+- the per-agent compatibility matrix lives in `docs/agents/skill_install_link_compatibility.md` (claude-code/antigravity empirically verified; opencode/codex/openclaw/pi/deepseek-harness source-verified; copilot unknown, attempt link with copy fallback)
 - scanning recurses into directories and into links/junctions that resolve to directories (`link.EntryIsDirLike`); copying resolves the source root first (`core/platform/fscopy`)
 
 ### Domain Rules

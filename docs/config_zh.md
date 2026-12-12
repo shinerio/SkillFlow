@@ -82,7 +82,9 @@
     { "name": "claude-code", "enabled": true },
     { "name": "codex", "enabled": true },
     { "name": "copilot", "enabled": true },
-    { "name": "antigravity", "enabled": false }
+    { "name": "antigravity", "enabled": false },
+    { "name": "pi", "enabled": true },
+    { "name": "deepseek-harness", "enabled": true }
   ],
   "cloud": {
     "provider": "git",
@@ -121,7 +123,7 @@
 | `repoScanMaxDepth` | number | 扫描智能体目录与仓库时允许的最大递归深度。会被归一化到 `1-20` 范围内，默认值是 `5`。 |
 | `skillInstallMode` | string | 技能安装到智能体的默认方式：`symlink`（软链接，默认）或 `copy`（拷贝）。**仅对新安装生效**；已有安装保持原方式，取消勾选后重新勾选可按当前方式重装。非法值归一化为 `symlink`。Windows 无法创建链接时自动降级为拷贝。 |
 | `agents` | object[] | 只保存内置智能体的启用/停用状态。路径相关设置保存在 `config_local.json`。 |
-| `agents[].name` | string | 内置智能体名，例如 `claude-code`、`codex`、`copilot`、`antigravity`、`opencode`、`openclaw`。 |
+| `agents[].name` | string | 内置智能体名，例如 `claude-code`、`codex`、`copilot`、`antigravity`、`opencode`、`openclaw`、`pi`、`deepseek-harness`。 |
 | `agents[].enabled` | boolean | 该内置智能体是否在界面与扫描/推送流程中启用。 |
 | `cloud` | object | 当前选中的云备份提供方及调度状态。 |
 | `cloud.provider` | string | 当前激活的 provider 名称，例如 `git`、`aws`、`aliyun`、`azure`、`google`、`huawei`、`tencent`。 |
@@ -207,6 +209,20 @@
       "enabled": true
     },
     {
+      "name": "deepseek-harness",
+      "scanDirs": [
+        "/Users/demo/.dsh/skills",
+        "/Users/demo/.agents/skills"
+      ],
+      "pushDir": "/Users/demo/.dsh/skills",
+      "memoryPath": "/Users/demo/.dsh/AGENTS.md",
+      "rulesDir": "",
+      "agentsDir": "",
+      "mcpConfigPath": "",
+      "custom": false,
+      "enabled": true
+    },
+    {
       "name": "my-custom-agent",
       "scanDirs": ["/Users/demo/work/my-agent/skills"],
       "pushDir": "/Users/demo/work/my-agent/skills",
@@ -261,9 +277,9 @@
 | `agents[].scanDirs` | string[] | 扫描该智能体外部 Skill 的本地目录列表。 |
 | `agents[].pushDir` | string | 将 Skill 安装（软链接或拷贝）到该智能体时使用的目标目录。 |
 | `agents[].memoryPath` | string | 智能体主记忆文件的本地路径，供 **我的记忆** 推送和 **我的智能体** 记忆预览使用。 |
-| `agents[].rulesDir` | string | 智能体规则目录的本地路径，供记忆模块推送和预览使用。对于没有官方规则目录语义的内置智能体（如 Copilot），这里可以为空字符串。 |
+| `agents[].rulesDir` | string | 智能体规则目录的本地路径，供记忆模块推送和预览使用。对于没有官方规则目录语义的内置智能体（如 Copilot、Pi、DeepSeek Harness），这里可以为空字符串。 |
 | `agents[].agentsDir` | string | 智能体子代理（persona）目录的本地路径，供 **我的子代理** 安装使用。留空时回退到内置默认（`~/.claude/agents`、Antigravity 的 `~/.gemini/config/agents`、`~/.config/opencode/agents`、`~/.copilot/agents`）；自定义智能体留空则不作为子代理安装目标。 |
-| `agents[].mcpConfigPath` | string | 智能体全局 MCP 配置文件的本地路径，供 **我的 MCP** 分发/扫描及 **我的智能体 → MCP** 预览使用。内置智能体留空时回退到默认值（`~/.claude.json`、`~/.gemini/config/mcp_config.json`、`~/.codex/config.toml`、`~/.config/opencode/opencode.json`、`~/.copilot/mcp-config.json`、`~/.openclaw/openclaw.json`）；自定义智能体留空则不作为 MCP 分发目标。 |
+| `agents[].mcpConfigPath` | string | 智能体全局 MCP 配置文件的本地路径，供 **我的 MCP** 分发/扫描及 **我的智能体 → MCP** 预览使用。内置智能体留空时回退到默认值（`~/.claude.json`、`~/.gemini/config/mcp_config.json`、`~/.codex/config.toml`、`~/.config/opencode/opencode.json`、`~/.copilot/mcp-config.json`、`~/.openclaw/openclaw.json`、`~/.pi/agent/mcp.json`）；自定义智能体留空则不作为 MCP 分发目标。DeepSeek Harness 没有官方 MCP 配置文件（使用 Cordis YAML overlay），默认留空，未手动配置路径时不作为 MCP 分发目标。 |
 | `agents[].custom` | boolean | `true` 表示用户创建的自定义智能体，`false` 表示内置智能体。 |
 | `agents[].enabled` | boolean | 每个智能体都会带上这个字段，但在 `config_local.json` 中它只对自定义智能体有实际意义；内置智能体的启用状态以 `config.json` 为准。 |
 | `cloudCredentialsByProvider` | object | 以 provider 名称为键的敏感凭据集合。 |

@@ -44,7 +44,7 @@
 ## 为什么选择 SkillFlow？
 
 - **📦 资产内化**：终结“收藏即吃灰”。将日常实践、博客和开源社区里发现的 Skill、Prompt、Memory 与角色沉淀为可分类、可迭代、可淘汰的个人 AI 资产库。
-- **🔄 打破智能体孤岛**：同一套技能、记忆、子代理角色与 MCP 服务无缝复用于 **Claude Code**、**Codex**、**Antigravity**、**OpenCode**、**GitHub Copilot**、**OpenClaw** 及自定义智能体（如 Cursor / Windsurf）。
+- **🔄 打破智能体孤岛**：同一套技能、记忆、子代理角色与 MCP 服务无缝复用于 **Claude Code**、**Codex**、**Antigravity**、**OpenCode**、**GitHub Copilot**、**OpenClaw**、**Pi**、**DeepSeek Harness** 及自定义智能体（如 Cursor / Windsurf）。
 - **🔌 MCP 统一纳管与密钥门禁**：粘贴 README JSON 或一键扫描本机存量配置即可入库；MCP 结构随云端安全同步，敏感密钥仅存本地且配齐后才允许一键无损合并到各智能体的 JSON / JSON5 / TOML 配置文件。
 - **🧠 模块化记忆管理**：同时维护一份全局 **主记忆** 与多份可独立启停的 **模块记忆**，按智能体选择 **自动合并（不破坏原有内容）** 或 **自动覆盖** 策略同步。
 - **⚡ 始终最新**：持续追踪 Git 技能仓库，自动检测上游提交并强制更新库内副本与全部托管安装，全程无需手动点击；覆盖前会先备份你的本地修改。
@@ -90,6 +90,8 @@ SkillFlow 内置主流 AI 编程智能体适配器，开箱即用：
 | **OpenCode** | ✅ | ✅（`AGENTS.md` + `rules/`） | ✅（`~/.config/opencode/agents`） | ✅（`~/.config/opencode/opencode.json`） |
 | **GitHub Copilot** | ✅ | ✅（`copilot-instructions.md`） | ✅（`~/.copilot/agents`） | ✅（`~/.copilot/mcp-config.json`） |
 | **OpenClaw** | ✅ | ✅ | 可自定义配置 | ✅（`~/.openclaw/openclaw.json`） |
+| **Pi** | ✅ | ✅（`AGENTS.md`） | 可自定义配置 | ✅（`~/.pi/agent/mcp.json`） |
+| **DeepSeek Harness** | ✅ | ✅（`AGENTS.md`） | 可自定义配置 | 可自定义配置（无官方 MCP 配置文件） |
 | **自定义智能体** | ✅ | ✅ | ✅（可选） | ✅（可选，标准 `mcpServers` JSON） |
 
 你也可以在 **设置 → 智能体路径** 中自由添加任意 **自定义智能体**，配置其本地技能、记忆与角色目录。

@@ -432,9 +432,9 @@ UpdateStarredRepo(url) / UpdateStarredReposByKind(kind)
 | **扫描路径** | 拉取时搜索的目录（可多个）；每条记录有文件夹选择按钮和删除按钮；通过"输入框 + 文件夹选择 + 添加"新增，选择器会重新定位到当前路径或最近存在的父目录。内置智能体的扫描路径可以和推送路径不同；Copilot 默认把推送路径保持在 `~/.copilot/skills`，并单独扫描其他共享来源 |
 | **记忆路径分组** | 独立展示与记忆同步相关的路径设置 |
 | **记忆文件** | 智能体主记忆文件路径 |
-| **规则目录** | 智能体规则目录路径。对于没有官方规则目录概念的内置智能体（如 Copilot），该字段默认留空 |
+| **规则目录** | 智能体规则目录路径。对于没有官方规则目录概念的内置智能体（如 Copilot、Pi、DeepSeek Harness），该字段默认留空 |
 | **子代理目录** | 智能体角色（persona）Markdown 目录路径 |
-| **MCP 配置文件** | 智能体全局 MCP 配置文件路径（内置默认：`~/.claude.json`、`~/.gemini/config/mcp_config.json`、`~/.codex/config.toml`、`~/.config/opencode/opencode.json`、`~/.copilot/mcp-config.json`、`~/.openclaw/openclaw.json`；自定义智能体填写后自动成为 MCP 分发目标） |
+| **MCP 配置文件** | 智能体全局 MCP 配置文件路径（内置默认：`~/.claude.json`、`~/.gemini/config/mcp_config.json`、`~/.codex/config.toml`、`~/.config/opencode/opencode.json`、`~/.copilot/mcp-config.json`、`~/.openclaw/openclaw.json`、`~/.pi/agent/mcp.json`；DeepSeek Harness 没有官方 MCP 配置文件，默认留空；自定义智能体填写后自动成为 MCP 分发目标） |
 | **删除智能体**（仅自定义智能体） | 移除该自定义智能体条目 |
 
 **添加自定义智能体** 入口（虚线边框区域）：
@@ -926,7 +926,7 @@ SkillFlow 提供统一的记忆管理工作台，支持在一处编写、组织�
 - **Skill 路径**：分组展示推送路径和可多条编辑的扫描路径。
 - **记忆路径**：分组展示主记忆文件和规则目录。
 - **记忆文件**：智能体主记忆文件路径（显示默认值，用户可修改）。
-- **规则目录**：智能体规则目录路径。对于没有官方规则目录概念的内置智能体（如 Copilot），该字段默认留空。
+- **规则目录**：智能体规则目录路径。对于没有官方规则目录概念的内置智能体（如 Copilot、Pi、DeepSeek Harness），该字段默认留空。
 
 ### 智能体侧校验
 
@@ -984,7 +984,7 @@ SkillFlow 提供统一的记忆管理工作台，支持在一处编写、组织�
 - Antigravity 是覆盖桌面 App 与 `agy` 命令行的同一个内置目标：两者共用 `~/.gemini/config` 下的自定义配置，因此安装一次角色即可在两个入口使用。Gemini CLI 旧的 `~/.gemini/agents` 目录不再是默认目标。
 - 勾选某个智能体会把 `<slug>.md` 安装（或刷新）到该智能体的 agents 目录；取消勾选则删除该文件。确认后一次性完成双向变更。
 - 目标列表从设置中的智能体配置解析：每个已启用且配了子代理目录（自定义或默认）的智能体都会出现。自定义智能体填写了 **子代理目录** 后也会作为安装目标，方便用户把角色安装到任何读取 Markdown 智能体文件的 AI 工具。
-- 内置智能体的子代理目录留空时回退到默认目录。Codex 与 OpenClaw 默认为空（其原生格式需从 Markdown 转换），但用户可手动配置目录以接受原始 Markdown 安装。
+- 内置智能体的子代理目录留空时回退到默认目录。Codex、OpenClaw、Pi 与 DeepSeek Harness 默认为空（其原生格式需从 Markdown 转换，或没有 Markdown persona 概念），但用户可手动配置目录以接受原始 Markdown 安装。
 
 ### 删除
 
@@ -1027,7 +1027,7 @@ SkillFlow 提供统一的记忆管理工作台，支持在一处编写、组织�
 
 ### 无损异构分发与自动同步
 
-- 一次性覆盖全部 6 个内置智能体（**Claude Code** `~/.claude.json`、**Antigravity** `~/.gemini/config/mcp_config.json`、**Codex** `~/.codex/config.toml`、**OpenCode** `~/.config/opencode/opencode.json`、**Copilot** `~/.copilot/mcp-config.json`、**OpenClaw** `~/.openclaw/openclaw.json`）以及任何配置了 `MCP 配置文件` 路径的**自定义智能体**（标准 `mcpServers` JSON，直接兼容 Cursor、Windsurf、Claude Desktop 等）。
+- 一次性覆盖所有拥有官方 MCP 配置文件的内置智能体（**Claude Code** `~/.claude.json`、**Antigravity** `~/.gemini/config/mcp_config.json`、**Codex** `~/.codex/config.toml`、**OpenCode** `~/.config/opencode/opencode.json`、**Copilot** `~/.copilot/mcp-config.json`、**OpenClaw** `~/.openclaw/openclaw.json`、**Pi** `~/.pi/agent/mcp.json`）以及任何配置了 `MCP 配置文件` 路径的**自定义智能体**（标准 `mcpServers` JSON，直接兼容 Cursor、Windsurf、Claude Desktop 等）。**DeepSeek Harness** 通过 Cordis YAML overlay 配置 MCP，没有独立配置文件，需手动填写 `MCP 配置文件` 路径后才参与分发。Pi 拒绝旧版 SSE 服务器，推送时会给出警告。
 - **合并模式（默认）**：按 `managedServers` 托管清单执行外科手术式更新，100% 保留宿主文件中的非 MCP 配置（如 Claude 会话状态、OpenCode `instructions`、Codex `[[skills.config]]` 与注释）以及用户手配的未纳管 MCP；若遇到同名未纳管条目，弹出冲突对话框供选择 **跳过冲突项** 或 **覆盖并纳管**。
 - **接管模式**：使目标智能体的 MCP 集合严格对齐本次推送集合。
 - **单卡「管理分发」与「批量推送」**：单卡弹窗支持勾选目标智能体写入、取消勾选精准卸载；工具栏「批量推送」进入页内多选推送态（未配齐本地密钥的卡片自动禁用勾选）。

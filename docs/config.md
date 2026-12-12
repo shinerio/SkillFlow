@@ -84,7 +84,9 @@ Before config is loaded, SkillFlow runs the one-time terminology cutover in `cor
     { "name": "claude-code", "enabled": true },
     { "name": "codex", "enabled": true },
     { "name": "copilot", "enabled": true },
-    { "name": "antigravity", "enabled": false }
+    { "name": "antigravity", "enabled": false },
+    { "name": "pi", "enabled": true },
+    { "name": "deepseek-harness", "enabled": true }
   ],
   "cloud": {
     "provider": "git",
@@ -123,7 +125,7 @@ Before config is loaded, SkillFlow runs the one-time terminology cutover in `cor
 | `repoScanMaxDepth` | number | Maximum recursive depth used when scanning agent directories and repos. Values are normalized to the `1-20` range, with `5` as the default. |
 | `skillInstallMode` | string | Default mode for installing skills into agents: `symlink` (default) or `copy`. **Applies to new installs only**; existing installs keep their mode, and unchecking then re-checking an agent reinstalls with the current mode. Invalid values normalize to `symlink`. On Windows, install falls back to copy when link creation is not permitted. |
 | `agents` | object[] | Built-in agent enable/disable state only. Path-related agent settings are stored in `config_local.json`. |
-| `agents[].name` | string | Built-in agent name such as `claude-code`, `codex`, `copilot`, `antigravity`, `opencode`, or `openclaw`. |
+| `agents[].name` | string | Built-in agent name such as `claude-code`, `codex`, `copilot`, `antigravity`, `opencode`, `openclaw`, `pi`, or `deepseek-harness`. |
 | `agents[].enabled` | boolean | Whether this built-in agent is enabled in the UI and scanning/push flows. |
 | `cloud` | object | Active cloud-backup selection and scheduling state. |
 | `cloud.provider` | string | Active provider name, such as `git`, `aws`, `aliyun`, `azure`, `google`, `huawei`, or `tencent`. |
@@ -209,6 +211,20 @@ The same startup cutover also rewrites legacy `tools` to `agents` and deletes th
       "enabled": true
     },
     {
+      "name": "deepseek-harness",
+      "scanDirs": [
+        "/Users/demo/.dsh/skills",
+        "/Users/demo/.agents/skills"
+      ],
+      "pushDir": "/Users/demo/.dsh/skills",
+      "memoryPath": "/Users/demo/.dsh/AGENTS.md",
+      "rulesDir": "",
+      "agentsDir": "",
+      "mcpConfigPath": "",
+      "custom": false,
+      "enabled": true
+    },
+    {
       "name": "my-custom-agent",
       "scanDirs": ["/Users/demo/work/my-agent/skills"],
       "pushDir": "/Users/demo/work/my-agent/skills",
@@ -263,9 +279,9 @@ The same startup cutover also rewrites legacy `tools` to `agents` and deletes th
 | `agents[].scanDirs` | string[] | Local directories scanned for external skills from this agent. |
 | `agents[].pushDir` | string | Local target directory used when installing skills (symlink or copy) into this agent. |
 | `agents[].memoryPath` | string | Local path to the agent's main memory file used by **My Memory** push and **My Agents** memory preview. |
-| `agents[].rulesDir` | string | Local path to the agent's rules directory used by memory module push and preview. This may be empty for built-in agents that do not expose a first-party rules directory, such as Copilot. |
+| `agents[].rulesDir` | string | Local path to the agent's rules directory used by memory module push and preview. This may be empty for built-in agents that do not expose a first-party rules directory, such as Copilot, Pi, and DeepSeek Harness. |
 | `agents[].agentsDir` | string | Local path to the agent's subagent/persona directory used by **My Subagents** install. Empty falls back to the built-in default (`~/.claude/agents`, `~/.gemini/config/agents` for Antigravity, `~/.config/opencode/agents`, `~/.copilot/agents`); custom agents with an empty value are not offered as subagent install targets. |
-| `agents[].mcpConfigPath` | string | Local path to the agent's global MCP config file used by **My MCP** distribution/scanning and **My Agents → MCP** preview. Built-in agents fall back to their default file (`~/.claude.json`, `~/.gemini/config/mcp_config.json`, `~/.codex/config.toml`, `~/.config/opencode/opencode.json`, `~/.copilot/mcp-config.json`, `~/.openclaw/openclaw.json`) when empty; custom agents with an empty path are excluded from MCP distribution. |
+| `agents[].mcpConfigPath` | string | Local path to the agent's global MCP config file used by **My MCP** distribution/scanning and **My Agents → MCP** preview. Built-in agents fall back to their default file (`~/.claude.json`, `~/.gemini/config/mcp_config.json`, `~/.codex/config.toml`, `~/.config/opencode/opencode.json`, `~/.copilot/mcp-config.json`, `~/.openclaw/openclaw.json`, `~/.pi/agent/mcp.json`) when empty; custom agents with an empty path are excluded from MCP distribution. DeepSeek Harness has no first-party MCP config file (it uses Cordis YAML overlays), so its default is empty and it is excluded from MCP distribution unless a path is configured. |
 | `agents[].custom` | boolean | `true` for user-created custom agents, `false` for built-in agents. |
 | `agents[].enabled` | boolean | Stored for every agent, but only meaningful for custom agents in `config_local.json`; built-in enable state comes from `config.json`. |
 | `cloudCredentialsByProvider` | object | Sensitive provider credentials keyed by provider name. |
