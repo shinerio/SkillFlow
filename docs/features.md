@@ -36,12 +36,12 @@ A fixed left sidebar (w-56) provides navigation throughout the app.
 
 | Route | Icon | Label |
 |-------|------|-------|
-| `/` | Package | My Skills |
-| `/prompts` | FileText | My Prompts |
-| `/memory` | Brain | My Memory |
-| `/subagents` | Bot | My Subagents |
-| `/mcp` | Plug | My MCP |
-| `/tools` | Wrench | My Agents |
+| `/tools` | Wrench | Agents |
+| `/` | Package | Skills |
+| `/memory` | Brain | Memory |
+| `/mcp` | Plug | MCP |
+| `/subagents` | Bot | Subagents |
+| `/prompts` | FileText | Prompts |
 | `/starred` | Star | Starred Repos |
 | `/backup` | Cloud | Cloud Backup |
 | `/settings` | Settings | Settings |
@@ -51,8 +51,8 @@ A fixed left sidebar (w-56) provides navigation throughout the app.
 - Top-left of sidebar: the `SkillFlow` wordmark shows the app icon immediately to the left; the icon is slightly taller than the text for clarity and preserves its aspect ratio.
 - Top-right of sidebar: **Languages** shortcut button; toggles immediately between **Chinese** and **English**, and persists the preference to `localStorage`.
 - Next to it: **Palette** theme shortcut button; cycles immediately through **Dark → Young → Light → Sport**.
-- Primary sidebar section now contains the six core work surfaces: **My Skills**, **My Prompts**, **My Memory**, **My Subagents**, **My MCP**, and **My Agents**.
-- The lower utility section keeps **Starred Repos**, **Cloud Backup**, **Settings**, and **Feedback**.
+- Primary sidebar section lists the seven core navigation items in order: **Agents**, **Skills**, **Memory**, **MCP**, **Subagents**, **Prompts**, and **Starred Repos**.
+- The lower utility section keeps **Cloud Backup**, **Settings**, and **Feedback**.
 - Legacy routes remain valid for compatibility:
   - `/sync/push` redirects to `/`
   - `/sync/pull` redirects to `/tools`
@@ -520,8 +520,8 @@ Reusable card component shown in **My Skills**, **Starred Repos**, and **My Agen
 
 | Element | Description |
 |---------|-------------|
-| **Bottom status row** | Source badge (GitHub / manual) + installed-agent ToolIcon row (up to 4 icons, overflow collapsed into `+N`) + a green status dot (installed) or "Not installed" text; fed by the install records (`installedAgents`) |
-| **Skill name** | Two-line clamp; padded to avoid overlap with action buttons |
+| **Bottom status row** | Source badge (icon + label inside one rectangular badge: GitHub icon + `GitHub` or folder icon + `Manual`) + installed-agent ToolIcon row (up to 4 icons, overflow collapsed into `+N`) + a green status dot (installed) or "Not installed" text; fed by the install records (`installedAgents`) |
+| **Skill name** | Two-line clamp without a leading source icon; padded to avoid overlap with action buttons |
 | **Click the card** | Opens the skill detail dialog (metadata + SKILL.md preview + manage-install entry) |
 | **Open folder button** (FolderOpenDot, top-right) | `OpenPath(skill.path)` — opens directory in OS file manager; visible on hover only |
 | **Select checkbox** (top-left) | Visible in select mode only |
@@ -713,55 +713,39 @@ The startup check is skipped when `Version == "dev"` (local development).
 
 ---
 
-## 13. My Agents
+## 13. Agents
 
-Browse the skills currently present inside each enabled agent.
+Browse the skills, memory files, MCP configuration, and subagent files currently present inside each enabled agent.
 
 ### Layout
 
-- Left sidebar now starts with a global **All** entry, followed by enabled agents.
-- Selecting **All** opens the cross-agent grouping surface for every enabled agent's `pushDir` plus all configured `scanDirs`, using a **left group sidebar + right card grid** layout.
-- Main area shows one shared toolbar plus a top segmented control for the skills and memory surfaces when a concrete agent is selected.
-- For a concrete agent, the **Skills** surface now has two states: **Browse** and **Enablement Management**.
-- The segmented control defaults to **Skills** when a concrete agent page first loads.
-- In Chinese mode the segmented labels are localized instead of mixing English into the primary workflow.
-- Switching to another agent keeps the current panel selection instead of forcing the page back to **Skills**.
+- Left sidebar lists enabled agents only (the global **All** entry and skill-group / enablement management views have been removed).
+- Opening **Agents** automatically selects the first enabled agent.
+- Main area shows one shared toolbar plus a top segmented control with four tabs: **Skills**, **Memory**, **MCP**, and **Subagents**.
+- The segmented control defaults to **Skills** when the page first loads.
+- In Chinese mode the segmented labels are localized (`技能`, `记忆`, `MCP`, `子代理`).
+- Switching to another agent keeps the current tab selection instead of forcing the page back to **Skills**.
 
 ### Toolbar
 
 | Control | Description |
 |---------|-------------|
-| **Skills / Memory / MCP segmented control** | Shown only for a concrete agent; switches the right-side content surface between grouped skill management, memory preview, and on-disk MCP inspection |
-| **Search input** | Filters only the currently active panel in real time |
-| **Sort toggle** | Stays shared in the toolbar; in **All** and concrete-agent **Skills** it sorts grouped skill names, and in **Memory** it reorders the visible memory entries within that panel |
-| **Create Group** | Shown only in **All**; opens an in-page dialog to create a global skill-name group |
-| **Manage Enablement / Back to Browse** | Shown only in a concrete agent's **Skills** surface; switches between the browse surface and the enable/disable management surface |
-| **Manual Pull / Batch Delete** | Shown only in **Skills → Browse**; hidden while the enablement-management surface is active |
-| **Codex restart hint** | Shown only in Codex **Skills**; reminds the user that enablement changes apply after restart |
+| **Skills / Memory / MCP / Subagents segmented control** | Switches the right-side content surface between on-disk skills, memory preview, MCP inspection, and subagent inspection for the selected agent |
+| **Search input** | Filters only the currently active tab in real time |
+| **Sort toggle** | Shared A-Z / Z-A sort toggle scoped to the currently active tab |
+| **Manual Pull / Batch Delete** | Shown only in the **Skills** tab |
 
-The result counter in the toolbar is panel-scoped:
-- **All** counts visible grouped skill names only.
-- **Skills** counts visible grouped skill names only.
-- **Memory** counts visible memory preview entries only.
-
-### All View
-
-- The **All** entry is a cross-agent management surface, not a real agent.
-- It aggregates all enabled agents' current skill names from both push paths and scan paths, then collapses them by **skill name**.
-- The left sidebar lists **All / Ungrouped / named groups** and shows the current card count for each group.
-- The sidebar footer includes **Create Group**. Named groups also support right-click **Rename / Delete** actions.
-- The right side is a multi-row card grid. Each card shows the skill name, current global group, which agents contain that name, and the total number of discovered on-disk instances.
-- It does not show skill descriptions, frontmatter details, or version differences.
-- A skill name can belong to at most one global group.
-- Group assignments are intentionally name-based only and ignore version mismatches across agents.
-- Users can drag a skill card onto a sidebar group to reassign it, or drop it on **Ungrouped** to clear the assignment.
-- Group create, rename, and delete all happen through in-page dialogs instead of browser prompts.
+The result counter in the toolbar is tab-scoped:
+- **Skills** counts visible push-path and scan-path skills (or scanned candidates while in Manual Pull mode).
+- **Memory** counts visible memory preview entries.
+- **MCP** counts visible MCP server entries.
+- **Subagents** counts visible subagent Markdown entries.
 
 ### Memory Panel
 
 - Shown only when the top segmented control is switched to **Memory**.
 - Shows the selected agent's currently configured main memory file and rules directory content directly from that agent's filesystem paths.
-- Header includes a **Refresh** action so users can re-read the agent's current on-disk memory state without leaving **My Agents**.
+- Header includes a **Refresh** action so users can re-read the agent's current on-disk memory state without leaving **Agents**.
 - **Memory File** card shows the configured file path, an **Open File** action, and the current file content preview. If the path is missing or the file does not exist yet, the card keeps the configured path area visible and shows the corresponding empty state instead of failing the whole page.
 - **Rules Directory** area shows the configured directory path, an **Open Directory** action, and one preview card per flat `.md` file found inside that directory.
 - Rule cards mark `sf-*.md` files as **Managed** so users can distinguish SkillFlow-managed module memories from other agent-local rule files.
@@ -775,18 +759,22 @@ The result counter in the toolbar is panel-scoped:
 - Each discovered MCP server card displays its transport badge (`STDIO` / `HTTP` / `SSE`), name, command/URL preview, and environment/header key chips (secret keys show a lock icon without exposing raw secret values), along with **Managed** vs **Local** and **In Library** badges.
 - Unmanaged entries not yet in the library offer a one-click **Import to My MCP** button (saving structure to the syncable library, routing real secrets into local-only storage, and adopting the entry as managed); every card also supports **Remove** from that agent.
 
+### Subagents Panel
+
+- Shown only when the top segmented control is switched to **Subagents**.
+- Reads the selected agent's configured **Subagents Directory** (`agentsDir`) directly from disk via `GetAgentSubagentsPreview(agentName)`.
+- Header includes a **Refresh** action; the **Subagents Directory** card shows the configured path and an **Open Directory** action (copies the server path with a visible toast in headless Web mode).
+- If `agentsDir` is unconfigured or does not exist yet on disk, the panel displays the corresponding non-blocking empty state.
+- Each discovered Markdown subagent card shows its **In Library** or **Local** badge, optional emoji + display name, description excerpt, file path, and hover **Open File** action.
+- Clicking a card opens an in-page detail dialog previewing the full Markdown content, with **Open File** and **Close** actions.
+- Local entries that carry valid `name`/`description` frontmatter and are not yet in the library offer a one-click **Import to Subagents** action (`ImportAgentSubagent`); every card also supports **Remove** (`RemoveAgentSubagent`) with confirmation, removing the file only from that agent's directory without deleting it from the Subagents library.
+
 ### Skills Panel
 
 - Shown only when the top segmented control is switched to **Skills**.
-- The Skills panel now has two states:
-  - **Browse**: keeps the existing push-path and scan-path card grids for the selected agent.
-  - **Enablement Management**: reorganizes the current agent's manageable skills by the shared global groups and splits them into **Enabled** and **Disabled** card sections.
-- Browse keeps the existing multi-column grids so users can inspect real files in the push path and scan paths.
+- Displays the selected agent's `pushDir` skills (deletable, supporting single delete and batch delete) and scan-only skills discovered in `scanDirs` (read-only).
+- Supports inline **Manual Pull** mode to scan the agent's skill directories and import selected skills into a chosen library category.
 - Pull candidates exclude SkillFlow's **managed installs** (recorded copies or links pointing into the library), so a force pull can never destroy a library skill; the "updatable" pill is no longer shown because updates are force-applied automatically.
-- In Enablement Management, each skill card shows the group, path count, and final enablement state for that agent, plus direct **Enable / Disable** and **Open Directory** actions.
-- Each real group inside Enablement Management also exposes **Enable Group / Disable Group** actions.
-- For Codex, enablement is persisted through `~/.codex/config.toml` `[[skills.config]]` entries. SkillFlow disables a path by writing `enabled = false` and re-enables it by removing the matching disabled entry.
-- If multiple Codex skill instances share the same name, SkillFlow enables or disables all of them together.
 
 ---
 

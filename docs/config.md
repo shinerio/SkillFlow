@@ -160,7 +160,7 @@ Path: `<AppDataDir>/config_local.json`
 
 `config_local.json` stores machine-specific paths, local runtime state, and secrets. It is intentionally excluded from cloud backup and Git sync.
 
-The same startup cutover also rewrites legacy `tools` to `agents` and deletes the retired `autoPushTools` / `autoPushAgents` / `autoUpdateSkills` keys before `config_local.json` is read (issue #104: installation is an explicit per-skill action and updates are forced on detection, so both auto switches no longer exist).
+The same startup cutover also rewrites legacy `tools` to `agents` and deletes the retired `autoPushTools` / `autoPushAgents` / `autoUpdateSkills` / `agentSkillManagement` keys before `config_local.json` is read.
 
 ### Example
 
@@ -168,19 +168,6 @@ The same startup cutover also rewrites legacy `tools` to `agents` and deletes th
 {
   "repoCacheDir": "/Users/demo/Library/Application Support/SkillFlow/cache/repos",
   "launchAtLogin": true,
-  "agentSkillManagement": {
-    "groups": ["frontend", "backend"],
-    "assignments": [
-      { "skillName": "react-expert", "groupName": "frontend" }
-    ],
-    "agentStates": [
-      {
-        "agentName": "codex",
-        "disabledSkillNames": ["legacy-lint"],
-        "disabledGroupNames": ["backend"]
-      }
-    ]
-  },
   "agents": [
     {
       "name": "claude-code",
@@ -265,22 +252,13 @@ The same startup cutover also rewrites legacy `tools` to `agents` and deletes th
 |-----|------|---------|
 | `repoCacheDir` | string | Absolute local root used for cloned starred-repository caches. Defaults to `<AppDataDir>/cache/repos` when empty. |
 | `launchAtLogin` | boolean | Whether the desktop client should register itself as a login/startup item on the current machine. Local-only (never synced via cloud/git backup) and ignored/preserved by headless `-tags server` builds. |
-| `agentSkillManagement` | object | Local-only agent skill grouping and enable/disable state used by **My Agents**. |
-| `agentSkillManagement.groups` | string[] | Global skill-group names managed from **My Agents → All**. |
-| `agentSkillManagement.assignments` | object[] | Name-based `skillName -> groupName` assignments. One skill name can belong to at most one group. |
-| `agentSkillManagement.assignments[].skillName` | string | Agent skill name used as the global grouping key. |
-| `agentSkillManagement.assignments[].groupName` | string | Global group assigned to that skill name. |
-| `agentSkillManagement.agentStates` | object[] | Per-agent local disable state for single skills and whole groups. |
-| `agentSkillManagement.agentStates[].agentName` | string | Agent identifier such as `codex`. |
-| `agentSkillManagement.agentStates[].disabledSkillNames` | string[] | Skill names disabled only for that agent. |
-| `agentSkillManagement.agentStates[].disabledGroupNames` | string[] | Global group names disabled only for that agent. |
 | `agents` | object[] | Agent path configuration. This includes built-in agents and all custom agents. |
 | `agents[].name` | string | Agent identifier. |
 | `agents[].scanDirs` | string[] | Local directories scanned for external skills from this agent. |
 | `agents[].pushDir` | string | Local target directory used when installing skills (symlink or copy) into this agent. |
 | `agents[].memoryPath` | string | Local path to the agent's main memory file used by **My Memory** push and **My Agents** memory preview. |
 | `agents[].rulesDir` | string | Local path to the agent's rules directory used by memory module push and preview. This may be empty for built-in agents that do not expose a first-party rules directory, such as Copilot, Pi, and DeepSeek Harness. |
-| `agents[].agentsDir` | string | Local path to the agent's subagent/persona directory used by **My Subagents** install. Empty falls back to the built-in default (`~/.claude/agents`, `~/.gemini/config/agents` for Antigravity, `~/.config/opencode/agents`, `~/.copilot/agents`); custom agents with an empty value are not offered as subagent install targets. |
+| `agents[].agentsDir` | string | Local path to the agent's subagent/persona directory used by **Subagents** install and **Agents → Subagents** inspection. Empty falls back to the built-in default (`~/.claude/agents`, `~/.gemini/config/agents` for Antigravity, `~/.config/opencode/agents`, `~/.copilot/agents`); custom agents with an empty value are not offered as subagent install targets. |
 | `agents[].mcpConfigPath` | string | Local path to the agent's global MCP config file used by **My MCP** distribution/scanning and **My Agents → MCP** preview. Built-in agents fall back to their default file (`~/.claude.json`, `~/.gemini/config/mcp_config.json`, `~/.codex/config.toml`, `~/.config/opencode/opencode.json`, `~/.copilot/mcp-config.json`, `~/.openclaw/openclaw.json`, `~/.pi/agent/mcp.json`) when empty; custom agents with an empty path are excluded from MCP distribution. DeepSeek Harness has no first-party MCP config file (it uses Cordis YAML overlays), so its default is empty and it is excluded from MCP distribution unless a path is configured. |
 | `agents[].custom` | boolean | `true` for user-created custom agents, `false` for built-in agents. |
 | `agents[].enabled` | boolean | Stored for every agent, but only meaningful for custom agents in `config_local.json`; built-in enable state comes from `config.json`. |

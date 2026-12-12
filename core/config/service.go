@@ -49,7 +49,6 @@ type localConfig struct {
 	RepoCacheDir               string                       `json:"repoCacheDir"`
 	LaunchAtLogin              bool                         `json:"launchAtLogin"`
 	Agents                     []localAgentConfig           `json:"agents"`
-	AgentSkillManagement       localAgentSkillManagement    `json:"agentSkillManagement,omitempty"`
 	CloudCredentialsByProvider map[string]map[string]string `json:"cloudCredentialsByProvider,omitempty"`
 	CloudCredentials           map[string]string            `json:"cloudCredentials,omitempty"`
 	Proxy                      ProxyConfig                  `json:"proxy"`
@@ -61,18 +60,6 @@ type localConfig struct {
 // config_local.json so it is never synced or exposed through GetConfig.
 type WebLocalSettings struct {
 	AccessTokenHash string `json:"accessTokenHash,omitempty"`
-}
-
-type localAgentSkillManagement struct {
-	Groups      []string                         `json:"groups,omitempty"`
-	Assignments []AgentSkillGroupAssignment      `json:"assignments,omitempty"`
-	AgentStates []localAgentSkillManagementState `json:"agentStates,omitempty"`
-}
-
-type localAgentSkillManagementState struct {
-	AgentName          string   `json:"agentName"`
-	DisabledSkillNames []string `json:"disabledSkillNames,omitempty"`
-	DisabledGroupNames []string `json:"disabledGroupNames,omitempty"`
 }
 
 // localAgentConfig holds path settings for one agent.
@@ -156,7 +143,6 @@ func (s *Service) Save(cfg AppConfig) error {
 	cfg.SkillInstallMode = NormalizeSkillInstallMode(cfg.SkillInstallMode)
 	cfg.Proxy = NormalizeProxyConfig(cfg.Proxy)
 	cfg.Agents = normalizeAgentConfigs(cfg.Agents)
-	cfg.AgentSkillManagement = normalizeAgentSkillManagement(cfg.AgentSkillManagement)
 
 	shared, err := s.loadShared()
 	if err != nil {
@@ -258,7 +244,6 @@ func (s *Service) loadLocal() localConfig {
 	}
 	lc.RepoCacheDir = normalizeRepoCacheDir(lc.RepoCacheDir, s.DataDir())
 	lc.CloudCredentialsByProvider = normalizeCredentialProfiles(lc.CloudCredentialsByProvider)
-	lc.AgentSkillManagement = toLocalAgentSkillManagement(fromLocalAgentSkillManagement(lc.AgentSkillManagement))
 	normalizedShell := shellsettings.NormalizeLocalSettings(shellsettings.LocalSettings{
 		LaunchAtLogin: lc.LaunchAtLogin,
 		Proxy:         lc.Proxy,
@@ -341,10 +326,9 @@ func (s *Service) defaultLocal() localConfig {
 		})
 	}
 	return localConfig{
-		RepoCacheDir:         appdata.RepoCacheDir(s.DataDir()),
-		Agents:               agents,
-		AgentSkillManagement: localAgentSkillManagement{},
-		Proxy:                defaultShellSettings.Proxy,
+		RepoCacheDir: appdata.RepoCacheDir(s.DataDir()),
+		Agents:       agents,
+		Proxy:        defaultShellSettings.Proxy,
 	}
 }
 
@@ -438,7 +422,6 @@ func (s *Service) merge(shared sharedConfig, local localConfig) AppConfig {
 		Cloud:                buildRuntimeCloudConfig(shared.Cloud, cloudProfiles),
 		CloudProfiles:        cloudProfiles,
 		Proxy:                NormalizeProxyConfig(local.Proxy),
-		AgentSkillManagement: fromLocalAgentSkillManagement(local.AgentSkillManagement),
 		SkippedUpdateVersion: shared.SkippedUpdateVersion,
 	}
 }
@@ -488,95 +471,6 @@ func normalizeStringList(values []string) []string {
 	return normalized
 }
 
-func normalizeAgentSkillManagement(cfg AgentSkillManagementConfig) AgentSkillManagementConfig {
-	cfg.Groups = normalizeStringList(cfg.Groups)
-
-	assignments := make([]AgentSkillGroupAssignment, 0, len(cfg.Assignments))
-	seenAssignments := make(map[string]struct{}, len(cfg.Assignments))
-	for _, assignment := range cfg.Assignments {
-		skillName := strings.TrimSpace(assignment.SkillName)
-		groupName := strings.TrimSpace(assignment.GroupName)
-		if skillName == "" || groupName == "" {
-			continue
-		}
-		if _, ok := seenAssignments[skillName]; ok {
-			continue
-		}
-		seenAssignments[skillName] = struct{}{}
-		assignments = append(assignments, AgentSkillGroupAssignment{
-			SkillName: skillName,
-			GroupName: groupName,
-		})
-	}
-	if len(assignments) == 0 {
-		cfg.Assignments = nil
-	} else {
-		cfg.Assignments = assignments
-	}
-
-	agentStates := make([]AgentSkillAgentState, 0, len(cfg.AgentStates))
-	seenAgentStates := make(map[string]struct{}, len(cfg.AgentStates))
-	for _, state := range cfg.AgentStates {
-		agentName := strings.TrimSpace(state.AgentName)
-		if agentName == "" {
-			continue
-		}
-		if _, ok := seenAgentStates[agentName]; ok {
-			continue
-		}
-		seenAgentStates[agentName] = struct{}{}
-		agentStates = append(agentStates, AgentSkillAgentState{
-			AgentName:          agentName,
-			DisabledSkillNames: normalizeStringList(state.DisabledSkillNames),
-			DisabledGroupNames: normalizeStringList(state.DisabledGroupNames),
-		})
-	}
-	if len(agentStates) == 0 {
-		cfg.AgentStates = nil
-	} else {
-		cfg.AgentStates = agentStates
-	}
-
-	return cfg
-}
-
-func fromLocalAgentSkillManagement(local localAgentSkillManagement) AgentSkillManagementConfig {
-	cfg := AgentSkillManagementConfig{
-		Groups:      append([]string(nil), local.Groups...),
-		Assignments: append([]AgentSkillGroupAssignment(nil), local.Assignments...),
-	}
-	if len(local.AgentStates) > 0 {
-		cfg.AgentStates = make([]AgentSkillAgentState, 0, len(local.AgentStates))
-		for _, state := range local.AgentStates {
-			cfg.AgentStates = append(cfg.AgentStates, AgentSkillAgentState{
-				AgentName:          state.AgentName,
-				DisabledSkillNames: append([]string(nil), state.DisabledSkillNames...),
-				DisabledGroupNames: append([]string(nil), state.DisabledGroupNames...),
-			})
-		}
-	}
-	return normalizeAgentSkillManagement(cfg)
-}
-
-func toLocalAgentSkillManagement(cfg AgentSkillManagementConfig) localAgentSkillManagement {
-	cfg = normalizeAgentSkillManagement(cfg)
-	local := localAgentSkillManagement{
-		Groups:      append([]string(nil), cfg.Groups...),
-		Assignments: append([]AgentSkillGroupAssignment(nil), cfg.Assignments...),
-	}
-	if len(cfg.AgentStates) > 0 {
-		local.AgentStates = make([]localAgentSkillManagementState, 0, len(cfg.AgentStates))
-		for _, state := range cfg.AgentStates {
-			local.AgentStates = append(local.AgentStates, localAgentSkillManagementState{
-				AgentName:          state.AgentName,
-				DisabledSkillNames: append([]string(nil), state.DisabledSkillNames...),
-				DisabledGroupNames: append([]string(nil), state.DisabledGroupNames...),
-			})
-		}
-	}
-	return local
-}
-
 func normalizeAgentPathList(paths []string) []string {
 	return normalizeStringList(paths)
 }
@@ -623,7 +517,6 @@ func (s *Service) splitLocal(cfg AppConfig) localConfig {
 		RepoCacheDir:               cfg.RepoCacheDir,
 		LaunchAtLogin:              cfg.LaunchAtLogin,
 		Agents:                     agents,
-		AgentSkillManagement:       toLocalAgentSkillManagement(cfg.AgentSkillManagement),
 		CloudCredentialsByProvider: splitLocalCloudCredentialsByProvider(profiles),
 		Proxy:                      NormalizeProxyConfig(cfg.Proxy),
 	}

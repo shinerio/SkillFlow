@@ -187,22 +187,17 @@ export default function SkillCard({
         )}
 
         <div className={`min-w-0 ${selectMode ? 'pl-5' : 'pr-5'}`}>
-          <div className="flex items-center gap-2">
-            {skill.source === 'github'
-              ? <Github size={14} style={{ color: 'var(--text-muted)' }} className="shrink-0" />
-              : <FolderOpen size={14} style={{ color: 'var(--text-muted)' }} className="shrink-0" />}
-            <p
-              className="min-h-[2.75rem] font-medium text-sm leading-snug line-clamp-2"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              {skill.name}
-            </p>
-          </div>
+          <p
+            className="min-h-[2.75rem] font-medium text-sm leading-snug line-clamp-2"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            {skill.name}
+          </p>
         </div>
 
         <div className="mt-auto flex min-w-0 items-center gap-2 pt-3">
           <span
-            className="max-w-[96px] shrink-0 truncate rounded px-1.5 py-0.5 text-[10px]"
+            className="inline-flex max-w-[104px] shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px]"
             style={skill.source === 'github' ? {
               color: 'var(--accent-secondary)',
               background: 'rgba(14, 165, 233, 0.15)',
@@ -213,7 +208,10 @@ export default function SkillCard({
               border: '1px solid var(--border-base)',
             }}
           >
-            {sourceLabel}
+            {skill.source === 'github'
+              ? <Github size={11} className="shrink-0" />
+              : <FolderOpen size={11} className="shrink-0" />}
+            <span className="truncate">{sourceLabel}</span>
           </span>
           <div className="flex items-center gap-1 min-w-0">
             {visibleAgents.map((agentName) => (

@@ -14,10 +14,6 @@ export function ApplyAppUpdate() {
   return window['go']['main']['App']['ApplyAppUpdate']();
 }
 
-export function AssignAgentSkillGroup(arg1, arg2) {
-  return window['go']['main']['App']['AssignAgentSkillGroup'](arg1, arg2);
-}
-
 export function BackupNow() {
   return window['go']['main']['App']['BackupNow']();
 }
@@ -34,16 +30,8 @@ export function CheckAppUpdateAndNotify() {
   return window['go']['main']['App']['CheckAppUpdateAndNotify']();
 }
 
-export function ClearAgentSkillGroup(arg1) {
-  return window['go']['main']['App']['ClearAgentSkillGroup'](arg1);
-}
-
 export function CompleteImportPrompts(arg1, arg2) {
   return window['go']['main']['App']['CompleteImportPrompts'](arg1, arg2);
-}
-
-export function CreateAgentSkillGroup(arg1) {
-  return window['go']['main']['App']['CreateAgentSkillGroup'](arg1);
 }
 
 export function CreateCategory(arg1) {
@@ -64,10 +52,6 @@ export function CreatePromptCategory(arg1) {
 
 export function DeleteAgentSkill(arg1, arg2) {
   return window['go']['main']['App']['DeleteAgentSkill'](arg1, arg2);
-}
-
-export function DeleteAgentSkillGroup(arg1) {
-  return window['go']['main']['App']['DeleteAgentSkillGroup'](arg1);
 }
 
 export function DeleteCategory(arg1) {
@@ -112,6 +96,10 @@ export function GetAgentMCPPreview(arg1) {
 
 export function GetAgentMemoryPreview(arg1) {
   return window['go']['main']['App']['GetAgentMemoryPreview'](arg1);
+}
+
+export function GetAgentSubagentsPreview(arg1) {
+  return window['go']['main']['App']['GetAgentSubagentsPreview'](arg1);
 }
 
 export function GetAllMemoryPushConfigs() {
@@ -186,6 +174,10 @@ export function GetSubagentSourceInfo(arg1) {
   return window['go']['main']['App']['GetSubagentSourceInfo'](arg1);
 }
 
+export function ImportAgentSubagent(arg1, arg2) {
+  return window['go']['main']['App']['ImportAgentSubagent'](arg1, arg2);
+}
+
 export function ImportLocal(arg1, arg2) {
   return window['go']['main']['App']['ImportLocal'](arg1, arg2);
 }
@@ -222,10 +214,6 @@ export function ListAgentSkills(arg1) {
   return window['go']['main']['App']['ListAgentSkills'](arg1);
 }
 
-export function ListAllAgentSkills() {
-  return window['go']['main']['App']['ListAllAgentSkills']();
-}
-
 export function ListAllStarMCPServers() {
   return window['go']['main']['App']['ListAllStarMCPServers']();
 }
@@ -252,10 +240,6 @@ export function ListMCPPushTargets() {
 
 export function ListMCPServers() {
   return window['go']['main']['App']['ListMCPServers']();
-}
-
-export function ListManagedAgentSkills(arg1) {
-  return window['go']['main']['App']['ListManagedAgentSkills'](arg1);
 }
 
 export function ListModuleMemories() {
@@ -386,12 +370,12 @@ export function RemoveAgentMCPServer(arg1, arg2) {
   return window['go']['main']['App']['RemoveAgentMCPServer'](arg1, arg2);
 }
 
-export function RemoveStarredRepoByKind(arg1, arg2) {
-  return window['go']['main']['App']['RemoveStarredRepoByKind'](arg1, arg2);
+export function RemoveAgentSubagent(arg1, arg2) {
+  return window['go']['main']['App']['RemoveAgentSubagent'](arg1, arg2);
 }
 
-export function RenameAgentSkillGroup(arg1, arg2) {
-  return window['go']['main']['App']['RenameAgentSkillGroup'](arg1, arg2);
+export function RemoveStarredRepoByKind(arg1, arg2) {
+  return window['go']['main']['App']['RemoveStarredRepoByKind'](arg1, arg2);
 }
 
 export function RenameCategory(arg1, arg2) {
@@ -440,14 +424,6 @@ export function ScanAgentSkills(arg1) {
 
 export function ScanAllAgentMCPServers() {
   return window['go']['main']['App']['ScanAllAgentMCPServers']();
-}
-
-export function SetAgentSkillEnabled(arg1, arg2, arg3) {
-  return window['go']['main']['App']['SetAgentSkillEnabled'](arg1, arg2, arg3);
-}
-
-export function SetAgentSkillGroupEnabled(arg1, arg2, arg3) {
-  return window['go']['main']['App']['SetAgentSkillGroupEnabled'](arg1, arg2, arg3);
 }
 
 export function SetMCPServerEnabled(arg1, arg2) {

@@ -1,26 +1,3 @@
-export namespace agentskills {
-	
-	export class AllEntry {
-	    name: string;
-	    groupName?: string;
-	    agents: string[];
-	    instanceCount: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new AllEntry(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.groupName = source["groupName"];
-	        this.agents = source["agents"];
-	        this.instanceCount = source["instanceCount"];
-	    }
-	}
-
-}
-
 export namespace app {
 	
 	export class ObservedKeyInfo {
@@ -126,6 +103,70 @@ export namespace app {
 		}
 	}
 	
+	export class AgentSubagentEntry {
+	    name: string;
+	    displayName?: string;
+	    description?: string;
+	    emoji?: string;
+	    vibe?: string;
+	    filePath: string;
+	    content: string;
+	    inLibrary: boolean;
+	    importable: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new AgentSubagentEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.displayName = source["displayName"];
+	        this.description = source["description"];
+	        this.emoji = source["emoji"];
+	        this.vibe = source["vibe"];
+	        this.filePath = source["filePath"];
+	        this.content = source["content"];
+	        this.inLibrary = source["inLibrary"];
+	        this.importable = source["importable"];
+	    }
+	}
+	export class AgentSubagentsPreview {
+	    agentName: string;
+	    agentsDir: string;
+	    dirExists: boolean;
+	    subagents: AgentSubagentEntry[];
+	
+	    static createFrom(source: any = {}) {
+	        return new AgentSubagentsPreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.agentName = source["agentName"];
+	        this.agentsDir = source["agentsDir"];
+	        this.dirExists = source["dirExists"];
+	        this.subagents = this.convertValues(source["subagents"], AgentSubagentEntry);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class CloudConfig {
 	    provider: string;
 	    enabled: boolean;
@@ -709,7 +750,6 @@ export namespace config {
 	    cloud: app.CloudConfig;
 	    cloudProfiles?: Record<string, app.CloudProviderConfig>;
 	    proxy: shellsettings.ProxyConfig;
-	    agentSkillManagement?: domain.SkillManagementConfig;
 	    skippedUpdateVersion?: string;
 	    subagentSourceLang?: string;
 	
@@ -729,7 +769,6 @@ export namespace config {
 	        this.cloud = this.convertValues(source["cloud"], app.CloudConfig);
 	        this.cloudProfiles = this.convertValues(source["cloudProfiles"], app.CloudProviderConfig, true);
 	        this.proxy = this.convertValues(source["proxy"], shellsettings.ProxyConfig);
-	        this.agentSkillManagement = this.convertValues(source["agentSkillManagement"], domain.SkillManagementConfig);
 	        this.skippedUpdateVersion = source["skippedUpdateVersion"];
 	        this.subagentSourceLang = source["subagentSourceLang"];
 	    }
@@ -790,8 +829,6 @@ export namespace domain {
 	    path: string;
 	    source: string;
 	    logicalKey: string;
-	    groupName?: string;
-	    enabled: boolean;
 	    installed: boolean;
 	    imported: boolean;
 	    updatable: boolean;
@@ -808,8 +845,6 @@ export namespace domain {
 	        this.path = source["path"];
 	        this.source = source["source"];
 	        this.logicalKey = source["logicalKey"];
-	        this.groupName = source["groupName"];
-	        this.enabled = source["enabled"];
 	        this.installed = source["installed"];
 	        this.imported = source["imported"];
 	        this.updatable = source["updatable"];
@@ -822,8 +857,6 @@ export namespace domain {
 	    path: string;
 	    source: string;
 	    logicalKey: string;
-	    groupName?: string;
-	    enabled: boolean;
 	    installed: boolean;
 	    imported: boolean;
 	    updatable: boolean;
@@ -841,30 +874,12 @@ export namespace domain {
 	        this.path = source["path"];
 	        this.source = source["source"];
 	        this.logicalKey = source["logicalKey"];
-	        this.groupName = source["groupName"];
-	        this.enabled = source["enabled"];
 	        this.installed = source["installed"];
 	        this.imported = source["imported"];
 	        this.updatable = source["updatable"];
 	        this.pushed = source["pushed"];
 	        this.pushedAgents = source["pushedAgents"];
 	        this.seenInAgentScan = source["seenInAgentScan"];
-	    }
-	}
-	export class AgentSkillState {
-	    AgentName: string;
-	    DisabledSkillNames: string[];
-	    DisabledGroupNames: string[];
-	
-	    static createFrom(source: any = {}) {
-	        return new AgentSkillState(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.AgentName = source["AgentName"];
-	        this.DisabledSkillNames = source["DisabledSkillNames"];
-	        this.DisabledGroupNames = source["DisabledGroupNames"];
 	    }
 	}
 	export class InstallResult {
@@ -946,26 +961,6 @@ export namespace domain {
 		    }
 		    return a;
 		}
-	}
-	export class ManagedAgentSkill {
-	    name: string;
-	    groupName?: string;
-	    paths: string[];
-	    agents?: string[];
-	    enabled: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new ManagedAgentSkill(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.groupName = source["groupName"];
-	        this.paths = source["paths"];
-	        this.agents = source["agents"];
-	        this.enabled = source["enabled"];
-	    }
 	}
 	export class MissingSecretItem {
 	    serverName: string;
@@ -1079,54 +1074,6 @@ export namespace domain {
 	        this.isDir = source["isDir"];
 	        this.action = source["action"];
 	    }
-	}
-	export class SkillGroupAssignment {
-	    SkillName: string;
-	    GroupName: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new SkillGroupAssignment(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.SkillName = source["SkillName"];
-	        this.GroupName = source["GroupName"];
-	    }
-	}
-	export class SkillManagementConfig {
-	    Groups: string[];
-	    Assignments: SkillGroupAssignment[];
-	    AgentStates: AgentSkillState[];
-	
-	    static createFrom(source: any = {}) {
-	        return new SkillManagementConfig(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.Groups = source["Groups"];
-	        this.Assignments = this.convertValues(source["Assignments"], SkillGroupAssignment);
-	        this.AgentStates = this.convertValues(source["AgentStates"], AgentSkillState);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
 	}
 	export class SkillMeta {
 	    Name: string;

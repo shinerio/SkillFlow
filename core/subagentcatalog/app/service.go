@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -97,6 +98,29 @@ type ImportFilesResult struct {
 	Updated  int      `json:"updated"`
 	Skipped  int      `json:"skipped"`
 	Names    []string `json:"names,omitempty"`
+}
+
+// AgentSubagentEntry represents a single markdown subagent file discovered
+// inside an agent's configured agentsDir.
+type AgentSubagentEntry struct {
+	Name        string `json:"name"`
+	DisplayName string `json:"displayName,omitempty"`
+	Description string `json:"description,omitempty"`
+	Emoji       string `json:"emoji,omitempty"`
+	Vibe        string `json:"vibe,omitempty"`
+	FilePath    string `json:"filePath"`
+	Content     string `json:"content"`
+	InLibrary   bool   `json:"inLibrary"`
+	Importable  bool   `json:"importable"`
+}
+
+// AgentSubagentsPreview describes the current state of an agent's subagents
+// directory and the markdown subagent files found inside it.
+type AgentSubagentsPreview struct {
+	AgentName string               `json:"agentName"`
+	AgentsDir string               `json:"agentsDir"`
+	DirExists bool                 `json:"dirExists"`
+	Subagents []AgentSubagentEntry `json:"subagents"`
 }
 
 // ScanDir discovers agent markdown candidates inside srcDir without modifying the library.
@@ -301,6 +325,150 @@ func (s *Service) InstallStatus(targets []domain.InstallTarget) (map[string][]st
 func fileExists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
+}
+
+// GetAgentPreview inspects an agent's subagents directory and returns every
+// markdown subagent file discovered inside it, enriched with frontmatter
+// metadata and library correlation.
+func (s *Service) GetAgentPreview(agentName, agentsDir string) (*AgentSubagentsPreview, error) {
+	trimmedDir := strings.TrimSpace(agentsDir)
+	preview := &AgentSubagentsPreview{
+		AgentName: strings.TrimSpace(agentName),
+		AgentsDir: trimmedDir,
+		Subagents: []AgentSubagentEntry{},
+	}
+	if trimmedDir == "" {
+		return preview, nil
+	}
+	info, err := os.Stat(trimmedDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return preview, nil
+		}
+		return nil, err
+	}
+	if !info.IsDir() {
+		return preview, nil
+	}
+	preview.DirExists = true
+
+	inLibrary := map[string]struct{}{}
+	if s.repo != nil {
+		items, err := s.repo.ListAll()
+		if err != nil {
+			return nil, err
+		}
+		for _, item := range items {
+			inLibrary[item.Name] = struct{}{}
+		}
+	}
+
+	var entries []AgentSubagentEntry
+	if err := scanAgentSubagentPreviewDir(trimmedDir, 1, DefaultImportScanDepth, inLibrary, &entries); err != nil {
+		return nil, err
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		leftName := strings.ToLower(strings.TrimSpace(entries[i].DisplayName))
+		if leftName == "" {
+			leftName = strings.ToLower(entries[i].Name)
+		}
+		rightName := strings.ToLower(strings.TrimSpace(entries[j].DisplayName))
+		if rightName == "" {
+			rightName = strings.ToLower(entries[j].Name)
+		}
+		if leftName == rightName {
+			return entries[i].FilePath < entries[j].FilePath
+		}
+		return leftName < rightName
+	})
+	preview.Subagents = entries
+	return preview, nil
+}
+
+func scanAgentSubagentPreviewDir(dir string, depth, maxDepth int, inLibrary map[string]struct{}, out *[]AgentSubagentEntry) error {
+	dirEntries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range dirEntries {
+		if strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		fullPath := filepath.Join(dir, entry.Name())
+		if entry.IsDir() {
+			if depth >= maxDepth {
+				continue
+			}
+			if err := scanAgentSubagentPreviewDir(fullPath, depth+1, maxDepth, inLibrary, out); err != nil {
+				return err
+			}
+			continue
+		}
+		if !strings.EqualFold(filepath.Ext(entry.Name()), ".md") || strings.EqualFold(entry.Name(), "skill.md") {
+			continue
+		}
+		data, err := os.ReadFile(fullPath)
+		if err != nil {
+			return err
+		}
+		content := string(data)
+		slug := domain.SlugFromFileBase(entry.Name())
+		item := AgentSubagentEntry{
+			Name:     slug,
+			FilePath: fullPath,
+			Content:  content,
+		}
+		if fm, ok := domain.ParseFrontmatter(content); ok {
+			item.DisplayName = strings.TrimSpace(fm.Name)
+			item.Description = strings.TrimSpace(fm.Description)
+			item.Emoji = strings.TrimSpace(fm.Emoji)
+			item.Vibe = strings.TrimSpace(fm.Vibe)
+		}
+		if _, exists := inLibrary[slug]; exists {
+			item.InLibrary = true
+		}
+		if _, err := domain.NormalizeSubagentName(slug); err == nil && domain.IsAgentMarkdown(content) {
+			item.Importable = true
+		}
+		*out = append(*out, item)
+	}
+	return nil
+}
+
+// RemoveAgentSubagent removes a subagent markdown file inside the agent's
+// configured agentsDir without affecting the SkillFlow subagent library.
+func (s *Service) RemoveAgentSubagent(agentsDir, filePath string) error {
+	cleanDir := filepath.Clean(strings.TrimSpace(agentsDir))
+	cleanFile := filepath.Clean(strings.TrimSpace(filePath))
+	if cleanDir == "" || cleanDir == "." || cleanFile == "" || cleanFile == "." {
+		return fmt.Errorf("agentsDir and filePath are required")
+	}
+	rel, err := filepath.Rel(cleanDir, cleanFile)
+	if err != nil || rel == "." || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) {
+		return fmt.Errorf("subagent file path %q is outside agent directory", filePath)
+	}
+	if err := os.Remove(cleanFile); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+// ImportAgentSubagent imports a single markdown subagent file from an agent's
+// agentsDir into the SkillFlow subagent library under the Default category.
+func (s *Service) ImportAgentSubagent(agentsDir, filePath, agentName string) (string, error) {
+	cleanDir := filepath.Clean(strings.TrimSpace(agentsDir))
+	cleanFile := filepath.Clean(strings.TrimSpace(filePath))
+	if cleanDir == "" || cleanDir == "." || cleanFile == "" || cleanFile == "." {
+		return "", fmt.Errorf("agentsDir and filePath are required")
+	}
+	res, err := s.ImportFromFiles([]string{cleanFile}, cleanDir, domain.DefaultCategoryName, strings.TrimSpace(agentName), "", false)
+	if err != nil {
+		return "", err
+	}
+	if len(res.Names) > 0 {
+		return res.Names[0], nil
+	}
+	return domain.SlugFromFileBase(filepath.Base(cleanFile)), nil
 }
 
 // SyncBuiltinRepo clones or fetches the built-in agent collection repository

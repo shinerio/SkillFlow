@@ -196,3 +196,89 @@ func TestImportFromFilesPreservesCategoryAndRespectsOverwrite(t *testing.T) {
 		t.Fatal("expected error for file path outside repoDir")
 	}
 }
+
+func TestGetAgentPreviewImportAndRemove(t *testing.T) {
+	service, _ := newTestService(t)
+	agentsDir := t.TempDir()
+
+	// Empty agentsDir returns not-configured preview.
+	emptyPreview, err := service.GetAgentPreview("codex", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if emptyPreview.DirExists || len(emptyPreview.Subagents) != 0 {
+		t.Fatalf("unexpected empty preview: %+v", emptyPreview)
+	}
+
+	// Missing directory returns DirExists=false.
+	missingPreview, err := service.GetAgentPreview("claude-code", filepath.Join(agentsDir, "missing"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if missingPreview.DirExists || len(missingPreview.Subagents) != 0 {
+		t.Fatalf("unexpected missing preview: %+v", missingPreview)
+	}
+
+	// Valid subagent file + plain markdown note without frontmatter.
+	validPath := filepath.Join(agentsDir, "backend-architect.md")
+	writeTestAgentFile(t, validPath)
+	plainPath := filepath.Join(agentsDir, "scratch.md")
+	if err := os.WriteFile(plainPath, []byte("# Scratch notes\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	// skill.md and hidden files should be ignored.
+	if err := os.WriteFile(filepath.Join(agentsDir, "SKILL.md"), []byte("# skill\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(agentsDir, ".hidden.md"), []byte("# hidden\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	preview, err := service.GetAgentPreview("claude-code", agentsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !preview.DirExists || len(preview.Subagents) != 2 {
+		t.Fatalf("expected 2 subagents, got %+v", preview)
+	}
+	if preview.Subagents[0].Name != "backend-architect" || !preview.Subagents[0].Importable || preview.Subagents[0].InLibrary {
+		t.Fatalf("unexpected first entry: %+v", preview.Subagents[0])
+	}
+	if preview.Subagents[1].Name != "scratch" || preview.Subagents[1].Importable || preview.Subagents[1].InLibrary {
+		t.Fatalf("unexpected second entry: %+v", preview.Subagents[1])
+	}
+
+	// Import into library marks InLibrary=true on next preview.
+	importedName, err := service.ImportAgentSubagent(agentsDir, validPath, "claude-code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if importedName != "backend-architect" {
+		t.Fatalf("expected backend-architect, got %q", importedName)
+	}
+	previewAfterImport, err := service.GetAgentPreview("claude-code", agentsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !previewAfterImport.Subagents[0].InLibrary {
+		t.Fatalf("expected imported subagent to have InLibrary=true: %+v", previewAfterImport.Subagents[0])
+	}
+
+	// Remove rejects paths outside agentsDir.
+	outside := filepath.Join(t.TempDir(), "evil.md")
+	writeTestAgentFile(t, outside)
+	if err := service.RemoveAgentSubagent(agentsDir, outside); err == nil {
+		t.Fatal("expected error removing file outside agentsDir")
+	}
+
+	// Remove deletes from agentsDir without deleting from library.
+	if err := service.RemoveAgentSubagent(agentsDir, validPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(validPath); !os.IsNotExist(err) {
+		t.Fatal("expected agent file to be removed")
+	}
+	if _, err := service.GetSubagent("backend-architect"); err != nil {
+		t.Fatalf("expected library subagent to remain intact: %v", err)
+	}
+}
