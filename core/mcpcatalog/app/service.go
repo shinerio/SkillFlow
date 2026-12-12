@@ -367,9 +367,6 @@ func (s *Service) DeleteServer(name string, removeFromAgents bool, targets []Age
 	if removeFromAgents {
 		for _, target := range FilterValidTargets(targets) {
 			st := local.PushState[target.Name]
-			if !containsStr(st.ManagedServers, trimmed) {
-				// Also remove if present on disk when user explicitly requested removeFromAgents.
-			}
 			adapter := s.adapters.ForAgent(target.Name, target.Custom)
 			_, _ = adapter.RemoveServer(target.MCPConfigPath, s.backupDir, target.Name, trimmed)
 			if containsStr(st.ManagedServers, trimmed) {

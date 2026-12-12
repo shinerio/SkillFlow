@@ -150,9 +150,7 @@ function AppContent() {
 
   const handleOpenRelease = () => {
     const releaseURL = updateInfo?.releaseUrl || 'https://github.com/shinerio/SkillFlow/releases/latest'
-    if (releaseURL) {
-      void shell.OpenURL(releaseURL)
-    }
+    void shell.OpenURL(releaseURL)
     setDialogState('idle')
   }
 

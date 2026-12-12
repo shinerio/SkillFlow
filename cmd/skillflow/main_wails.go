@@ -67,11 +67,10 @@ func runUIProcess() error {
 func buildUIOptions(app *App) *options.App {
 	return &options.App{
 		Title:             "SkillFlow",
-		Width:             1360,
-		Height:            860,
-		MinWidth:          960,
-		MinHeight:         680,
-		HideWindowOnClose: uiProcessOwnsTrayLifecycle(),
+		Width:     1360,
+		Height:    860,
+		MinWidth:  960,
+		MinHeight: 680,
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},

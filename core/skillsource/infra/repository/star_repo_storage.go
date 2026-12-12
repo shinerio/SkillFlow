@@ -17,7 +17,6 @@ import (
 type StarRepoStorage struct {
 	path            string
 	localPath       string
-	dataDir         string
 	cacheRoot       string
 	builtinRepoURLs []string
 	mu              sync.Mutex
@@ -43,7 +42,6 @@ func NewStarRepoStorageWithBuiltinsAndCacheDir(path string, builtinRepoURLs []st
 	return &StarRepoStorage{
 		path:            cleanPath,
 		localPath:       filepath.Join(dataDir, "star_repos_local.json"),
-		dataDir:         dataDir,
 		cacheRoot:       filepath.Clean(cacheRoot),
 		builtinRepoURLs: builtins,
 	}

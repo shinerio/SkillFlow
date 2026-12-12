@@ -25,7 +25,7 @@ func TestCheckAppUpdateUsesBackgroundContextWhenAppContextIsNil(t *testing.T) {
 		return nil, sentinel
 	}
 
-	info, err := NewApp().CheckAppUpdate()
+	info, err := NewApp().checkAppUpdate()
 	require.ErrorIs(t, err, sentinel)
 	assert.Nil(t, info)
 }

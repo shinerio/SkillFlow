@@ -107,9 +107,6 @@ func (s *Service) ListInstalledSkills(ctx context.Context, input InstalledSkills
 		return nil, err
 	}
 	entries := buildInstalledSkillEntries(installed, presence, s.installRecords(), input.DefaultCategory)
-	if entries == nil {
-		entries = []InstalledSkillEntry{}
-	}
 
 	if err := s.saveSnapshot(InstalledSkillsSnapshotName, input.SnapshotFingerprint, entries); err != nil {
 		return nil, err
@@ -140,9 +137,6 @@ func (s *Service) ListAllStarSkills(ctx context.Context, input StarSkillsInput) 
 		return nil, err
 	}
 	resolved := resolveSourceCandidates(candidates, idx, presence, installedAgentsByLogicalKey(installed, s.installRecords()))
-	if resolved == nil {
-		resolved = []StarSkillEntry{}
-	}
 
 	if err := s.saveSnapshot(AllStarSkillsSnapshotName, input.SnapshotFingerprint, resolved); err != nil {
 		return nil, err
@@ -167,11 +161,7 @@ func (s *Service) ListRepoStarSkills(ctx context.Context, repoURL string, input 
 		return nil, err
 	}
 
-	resolved := resolveSourceCandidates(candidates, idx, presence, installedAgentsByLogicalKey(installed, s.installRecords()))
-	if resolved == nil {
-		return []StarSkillEntry{}, nil
-	}
-	return resolved, nil
+	return resolveSourceCandidates(candidates, idx, presence, installedAgentsByLogicalKey(installed, s.installRecords())), nil
 }
 
 func (s *Service) loadInstalledIndex() ([]*skilldomain.InstalledSkill, *skillquery.InstalledIndex, error) {

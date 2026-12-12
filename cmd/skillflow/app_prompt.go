@@ -185,17 +185,6 @@ func (a *App) DeletePromptCategory(name string) error {
 	return nil
 }
 
-func (a *App) ImportPrompts() (int, error) {
-	result, err := a.PrepareImportPrompts()
-	if err != nil {
-		return 0, err
-	}
-	if result == nil || result.SessionID == "" {
-		return 0, nil
-	}
-	return a.CompleteImportPrompts(result.SessionID, promptImportNames(result.Conflicts))
-}
-
 func (a *App) PrepareImportPrompts() (*PromptImportPrepareResult, error) {
 	service, root, err := a.promptService()
 	if err != nil {
@@ -269,10 +258,6 @@ func (a *App) CancelImportPrompts(sessionID string) error {
 	return nil
 }
 
-func (a *App) ExportPrompts() (string, error) {
-	return a.ExportPromptsByNames(nil)
-}
-
 // exportPromptsJSON is shared by the desktop file export and the web byte
 // export. Both paths therefore serialize exactly the same bundle.
 func (a *App) exportPromptsJSON(names []string) ([]byte, error) {
@@ -318,20 +303,4 @@ func (a *App) ExportPromptsByNames(names []string) (string, error) {
 	}
 	a.logInfof("prompt export completed: file=%s promptCount=%d", filePath, len(names))
 	return filePath, nil
-}
-
-func (a *App) PromptRootDir() (string, error) {
-	_, root, err := a.promptService()
-	if err != nil {
-		return "", fmt.Errorf("load prompt root failed: %w", err)
-	}
-	return root, nil
-}
-
-func promptImportNames(items []promptcatalogapp.ImportPrompt) []string {
-	names := make([]string, 0, len(items))
-	for _, item := range items {
-		names = append(names, item.Name)
-	}
-	return names
 }

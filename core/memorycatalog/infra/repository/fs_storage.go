@@ -261,19 +261,14 @@ func (s *FsStorage) DeleteModule(name string) error {
 // ── Local config JSON structs ─────────────────────────────────────────────────
 
 type localConfig struct {
-	PushConfigs  map[string]pushConfigJSON    `json:"pushConfigs"`
-	Modules      map[string]moduleTargetsJSON `json:"modules"`
-	ModuleStates map[string]moduleStateJSON   `json:"moduleStates"`
-	PushState    map[string]pushStateJSON     `json:"pushState"`
+	PushConfigs  map[string]pushConfigJSON  `json:"pushConfigs"`
+	ModuleStates map[string]moduleStateJSON `json:"moduleStates"`
+	PushState    map[string]pushStateJSON   `json:"pushState"`
 }
 
 type pushConfigJSON struct {
 	Mode     string `json:"mode"`
 	AutoPush bool   `json:"autoPush"`
-}
-
-type moduleTargetsJSON struct {
-	PushTargets []string `json:"pushTargets"`
 }
 
 type moduleStateJSON struct {
@@ -378,85 +373,6 @@ func (s *FsStorage) GetAllPushConfigs() ([]domain.MemoryPushConfig, error) {
 		})
 	}
 	return result, nil
-}
-
-// ── Module push targets ────────────────────────────────────────────────────────
-
-// GetModulePushTargets returns the push targets for the given module. Returns
-// an empty ModulePushTargets (not an error) if not found.
-func (s *FsStorage) GetModulePushTargets(moduleName string) (domain.ModulePushTargets, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	cfg, err := s.loadLocalConfig()
-	if err != nil {
-		return domain.ModulePushTargets{}, err
-	}
-	raw, ok := cfg.Modules[moduleName]
-	if !ok {
-		return domain.ModulePushTargets{}, nil
-	}
-	targets := make([]string, len(raw.PushTargets))
-	copy(targets, raw.PushTargets)
-	return domain.ModulePushTargets{
-		ModuleName:  moduleName,
-		PushTargets: targets,
-	}, nil
-}
-
-// SaveModulePushTargets persists the module push targets in the config.
-func (s *FsStorage) SaveModulePushTargets(targets domain.ModulePushTargets) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	cfg, err := s.loadLocalConfig()
-	if err != nil {
-		return err
-	}
-	if cfg.Modules == nil {
-		cfg.Modules = make(map[string]moduleTargetsJSON)
-	}
-	pts := make([]string, len(targets.PushTargets))
-	copy(pts, targets.PushTargets)
-	cfg.Modules[targets.ModuleName] = moduleTargetsJSON{PushTargets: pts}
-	return s.saveLocalConfig(cfg)
-}
-
-// GetAllModulePushTargets returns all stored module push targets as a slice.
-func (s *FsStorage) GetAllModulePushTargets() ([]domain.ModulePushTargets, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	cfg, err := s.loadLocalConfig()
-	if err != nil {
-		return nil, err
-	}
-	result := make([]domain.ModulePushTargets, 0, len(cfg.Modules))
-	for moduleName, raw := range cfg.Modules {
-		pts := make([]string, len(raw.PushTargets))
-		copy(pts, raw.PushTargets)
-		result = append(result, domain.ModulePushTargets{
-			ModuleName:  moduleName,
-			PushTargets: pts,
-		})
-	}
-	return result, nil
-}
-
-// DeleteModulePushTargets removes the push targets entry for a module.
-func (s *FsStorage) DeleteModulePushTargets(moduleName string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	cfg, err := s.loadLocalConfig()
-	if err != nil {
-		return err
-	}
-	if cfg.Modules == nil {
-		return nil
-	}
-	delete(cfg.Modules, moduleName)
-	return s.saveLocalConfig(cfg)
 }
 
 // GetModuleEnabled returns the stored enabled state for a module. Nil means unset.
@@ -566,23 +482,4 @@ func (s *FsStorage) SavePushState(agentType string, state domain.MemoryPushState
 		LastPushedHash: state.LastPushedHash,
 	}
 	return s.saveLocalConfig(cfg)
-}
-
-// GetAllPushStates returns all stored push states as a map keyed by agent type.
-func (s *FsStorage) GetAllPushStates() (map[string]domain.MemoryPushState, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	cfg, err := s.loadLocalConfig()
-	if err != nil {
-		return nil, err
-	}
-	result := make(map[string]domain.MemoryPushState, len(cfg.PushState))
-	for agentType, raw := range cfg.PushState {
-		result[agentType] = domain.MemoryPushState{
-			LastPushedAt:   raw.LastPushedAt,
-			LastPushedHash: raw.LastPushedHash,
-		}
-	}
-	return result, nil
 }

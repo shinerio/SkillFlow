@@ -4,7 +4,3 @@
  * the Wails desktop apps and the headless server build.
  */
 export const isWeb = typeof window === 'undefined' || !(window as any).go?.main?.App
-
-export function isSecureConnection(): boolean {
-  return typeof window !== 'undefined' && window.location.protocol === 'https:'
-}

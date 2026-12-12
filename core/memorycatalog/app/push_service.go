@@ -199,13 +199,6 @@ func composeManagedMemory(mainContent string, rulesIndex gatewayport.RulesIndex)
 }
 
 func selectModulesForPush(allModules []*domain.ModuleMemory, selectedNames []string) ([]*domain.ModuleMemory, error) {
-	if len(selectedNames) == 0 {
-		sort.Slice(allModules, func(i, j int) bool {
-			return allModules[i].Name < allModules[j].Name
-		})
-		return allModules, nil
-	}
-
 	selectedSet := make(map[string]struct{}, len(selectedNames))
 	for _, name := range selectedNames {
 		selectedSet[name] = struct{}{}
@@ -287,9 +280,9 @@ func (s *PushService) PushSelection(agentTypes []string, moduleNames []string, m
 	return results, nil
 }
 
-// ComputeAgentHash computes a SHA256 hash of the main memory content plus
+// ComputeContentHash computes a SHA256 hash of the main memory content plus
 // all enabled module contents, sorted by module name.
-func (s *PushService) ComputeAgentHash(agentType string) (string, error) {
+func (s *PushService) ComputeContentHash() (string, error) {
 	mainMemory, err := s.storage.GetMainMemory()
 	if err != nil {
 		return "", fmt.Errorf("get main memory: %w", err)
@@ -332,7 +325,7 @@ func (s *PushService) GetPushStatus(agentType string) (string, error) {
 	if state.LastPushedAt.IsZero() {
 		return "neverPushed", nil
 	}
-	currentHash, err := s.ComputeAgentHash(agentType)
+	currentHash, err := s.ComputeContentHash()
 	if err != nil {
 		return "", fmt.Errorf("compute hash for %q: %w", agentType, err)
 	}

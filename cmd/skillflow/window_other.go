@@ -14,8 +14,3 @@ func showMainWindowNative(ctx context.Context) error {
 	runtime.WindowUnminimise(ctx)
 	return nil
 }
-
-func hideMainWindowNative(ctx context.Context) error {
-	runtime.WindowHide(ctx)
-	return nil
-}

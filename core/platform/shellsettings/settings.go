@@ -1,8 +1,6 @@
 package shellsettings
 
 import (
-	"strings"
-
 	"github.com/shinerio/skillflow/core/platform/logging"
 	"github.com/shinerio/skillflow/core/platform/settingsstore"
 )
@@ -30,12 +28,6 @@ func DefaultLocalSettings() LocalSettings {
 	return LocalSettings{
 		Proxy: ProxyConfig{Mode: ProxyModeNone},
 	}
-}
-
-func NormalizeSharedSettings(settings SharedSettings) SharedSettings {
-	settings.LogLevel = logging.NormalizeLevelString(settings.LogLevel)
-	settings.SkippedUpdateVersion = strings.TrimSpace(settings.SkippedUpdateVersion)
-	return settings
 }
 
 func NormalizeLocalSettings(settings LocalSettings) LocalSettings {

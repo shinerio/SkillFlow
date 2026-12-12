@@ -54,14 +54,3 @@ export function buildAgentMemoryEntries(preview?: AgentMemoryPreviewLike | null)
     ...rules,
   ]
 }
-
-export function filterAgentMemoryEntries(entries: AgentMemoryEntry[], search: string): AgentMemoryEntry[] {
-  const query = search.trim().toLowerCase()
-  if (!query) return entries
-
-  return entries.filter(entry =>
-    entry.title.toLowerCase().includes(query) ||
-    entry.path.toLowerCase().includes(query) ||
-    entry.content.toLowerCase().includes(query),
-  )
-}

@@ -23,19 +23,17 @@ func TestMCPServerStripsSecretValuesFromPersistedModelAndGatesResolve(t *testing
 	assert.NotContains(t, srv.Env, "GITHUB_PERSONAL_ACCESS_TOKEN", "persisted MCPServer must never retain secret values")
 	assert.Equal(t, "https://api.github.com", srv.Env["GITHUB_API_URL"])
 
-	// Missing local secret -> must block Resolve and IsReadyToPush
-	assert.False(t, srv.IsReadyToPush(domain.ServerSecrets{}))
+	// Missing local secret -> must block Resolve
 	_, err := srv.Resolve(domain.ServerSecrets{})
 	var missingErr *domain.MissingSecretsError
 	require.ErrorAs(t, err, &missingErr)
 	require.Len(t, missingErr.Items, 1)
 	assert.Equal(t, "GITHUB_PERSONAL_ACCESS_TOKEN", missingErr.Items[0].Key)
 
-	// Configured local secret -> ready and merged in memory
+	// Configured local secret -> merged in memory
 	secrets := domain.ServerSecrets{
 		Env: map[string]string{"GITHUB_PERSONAL_ACCESS_TOKEN": "ghp_real_token"},
 	}
-	assert.True(t, srv.IsReadyToPush(secrets))
 	resolved, err := srv.Resolve(secrets)
 	require.NoError(t, err)
 	assert.Equal(t, "ghp_real_token", resolved.Env["GITHUB_PERSONAL_ACCESS_TOKEN"])
@@ -74,14 +72,12 @@ func TestParseJSONSnippetSupportsMultipleDialectsAndDetectsSecrets(t *testing.T)
 	assert.Equal(t, domain.TransportHTTP, docs.Server.Transport)
 	assert.Equal(t, []string{"Authorization"}, docs.Server.SecretHeaderKeys)
 	assert.Equal(t, "Bearer sk-live-12345", docs.Secrets.Headers["Authorization"])
-	assert.True(t, docs.Server.IsReadyToPush(docs.Secrets))
 
 	gh := candidates[1]
 	assert.Equal(t, "github", gh.Server.Name)
 	assert.Equal(t, domain.TransportStdio, gh.Server.Transport)
 	assert.Equal(t, []string{"GITHUB_PERSONAL_ACCESS_TOKEN"}, gh.Server.SecretEnvKeys)
 	assert.Empty(t, gh.Secrets.Env["GITHUB_PERSONAL_ACCESS_TOKEN"], "placeholder token must not count as configured secret")
-	assert.False(t, gh.Server.IsReadyToPush(gh.Secrets))
 
 	// 2. OpenCode format {"mcp": {"git": {"type": "local", "command": ["uvx", "mcp-server-git"], "environment": {...}}}}
 	openCodeSnippet := `{

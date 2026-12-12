@@ -13,7 +13,6 @@ import (
 	"github.com/shinerio/skillflow/core/agentintegration/infra/link"
 	"github.com/shinerio/skillflow/core/config"
 	"github.com/shinerio/skillflow/core/platform/configfile"
-	"github.com/shinerio/skillflow/core/platform/fscopy"
 	skilldomain "github.com/shinerio/skillflow/core/skillcatalog/domain"
 )
 
@@ -36,21 +35,7 @@ func (f *FilesystemAdapter) TestSetCodexConfigPath(path string) {
 	f.codexConfigPath = path
 }
 
-func (f *FilesystemAdapter) Name() string             { return f.name }
-func (f *FilesystemAdapter) DefaultSkillsDir() string { return f.defaultSkillsDir }
-
-func (f *FilesystemAdapter) Push(_ context.Context, skills []*skilldomain.InstalledSkill, targetDir string) error {
-	if err := os.MkdirAll(targetDir, 0755); err != nil {
-		return err
-	}
-	for _, skill := range skills {
-		dst := filepath.Join(targetDir, skill.Name)
-		if err := copyDir(skill.Path, dst); err != nil {
-			return err
-		}
-	}
-	return nil
-}
+func (f *FilesystemAdapter) Name() string { return f.name }
 
 func (f *FilesystemAdapter) Pull(ctx context.Context, sourceDir string) ([]*skilldomain.InstalledSkill, error) {
 	return f.PullWithMaxDepth(ctx, sourceDir, config.DefaultRepoScanMaxDepth)
@@ -518,10 +503,4 @@ func resolveCodexSkillMarkdownPath(dir string) string {
 
 func isSkillMd(name string) bool {
 	return strings.ToLower(name) == "skill.md"
-}
-
-// copyDir delegates to fscopy so a symlinked source root (e.g. a linked
-// skill directory pulled back from an agent) is resolved before walking.
-func copyDir(src, dst string) error {
-	return fscopy.Dir(src, dst)
 }

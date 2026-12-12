@@ -5,7 +5,6 @@ import {
   getMemoryAutoSyncMode,
   getMemoryPushConfigForAutoSyncMode,
   isMemoryBatchPushReady,
-  isMemoryBatchSelected,
   toggleMemoryBatchAgent,
   toggleMemoryBatchModule,
 } from '../.tmp-tests/src/lib/memoryPageState.js'
@@ -40,12 +39,9 @@ test('createMemoryBatchPushState starts with empty temporary selections', () => 
   })
 })
 
-test('main memory stays selected while module and agent selections toggle independently', () => {
+test('module and agent selections toggle independently', () => {
   const withModule = toggleMemoryBatchModule([], 'testing-rules')
   assert.deepEqual(withModule, ['testing-rules'])
-  assert.equal(isMemoryBatchSelected('main', '', withModule), true)
-  assert.equal(isMemoryBatchSelected('module', 'testing-rules', withModule), true)
-  assert.equal(isMemoryBatchSelected('module', 'style', withModule), false)
 
   const withoutModule = toggleMemoryBatchModule(withModule, 'testing-rules')
   assert.deepEqual(withoutModule, [])

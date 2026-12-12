@@ -365,16 +365,7 @@ func (s *FilesystemStorage) migrateLegacyLayout() error {
 		if err := os.Rename(legacyDir, targetDir); err != nil {
 			return err
 		}
-		if _, _, err := s.readPromptMeta(targetDir); errors.Is(err, os.ErrNotExist) {
-			contentBytes, readErr := os.ReadFile(filepath.Join(targetDir, domain.FileName))
-			if readErr != nil {
-				return readErr
-			}
-			now := time.Now()
-			if err := s.writePromptFiles(targetDir, promptMeta{Name: name, CreatedAt: now, UpdatedAt: now}, string(contentBytes)); err != nil {
-				return err
-			}
-		} else if err != nil && !errors.Is(err, domain.ErrPromptNotFound) {
+		if _, _, err := s.readPromptMeta(targetDir); err != nil && !errors.Is(err, domain.ErrPromptNotFound) {
 			return err
 		}
 	}

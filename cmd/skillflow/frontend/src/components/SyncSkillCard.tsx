@@ -15,11 +15,9 @@ interface Props {
   id?: string
   showSelection?: boolean
   imported?: boolean
-  updatable?: boolean
   pushedAgents?: string[]
   installedAgents?: string[]
   showImported?: boolean
-  showUpdatable?: boolean
   showPushedAgents?: boolean
   showInstalledAgents?: boolean
   selected: boolean
@@ -30,11 +28,9 @@ export default function SyncSkillCard({
   name, subtitle, source, path, id,
   showSelection = true,
   imported,
-  updatable,
   pushedAgents = [],
   installedAgents = [],
   showImported = false,
-  showUpdatable = false,
   showPushedAgents = false,
   showInstalledAgents = false,
   selected,
@@ -108,11 +104,6 @@ export default function SyncSkillCard({
       key: 'imported',
       label: t('common.imported'),
       tone: 'success' as const,
-    }] : []),
-    ...(showUpdatable && updatable ? [{
-      key: 'updatable',
-      label: t('common.updatable'),
-      tone: 'warning' as const,
     }] : []),
     ...(showInstalledAgents && installedAgents.length > 0 ? [{
       key: 'installedAgents',

@@ -11,7 +11,7 @@ import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { backendClient } from './backendClient'
 import { isWeb } from './platform'
 import { createWebEventRegister, type WailsEventRegister } from './wailsEvents'
-import { pickFiles, uploadFiles } from './upload'
+import { pickFiles } from './upload'
 
 export { isWeb }
 
@@ -70,7 +70,7 @@ function requestDirectory(defaultDir: string): Promise<string> {
   })
 }
 
-export const wailsShell = {
+const wailsShell = {
   OpenURL: (url: string) => wailsApp.OpenURL(url),
   OpenPath: (path: string) => wailsApp.OpenPath(path),
   OpenLogDir: () => wailsApp.OpenLogDir(),
@@ -86,7 +86,6 @@ export const wailsShell = {
   PrepareImportPrompts: () => wailsApp.PrepareImportPrompts(),
   ExportPromptsByNames: (names: string[]) => wailsApp.ExportPromptsByNames(names),
   ListServerDirectory: async (_dir: string): Promise<any[]> => [],
-  UploadDirectory: async (): Promise<{ uploadID: string; dir: string }> => ({ uploadID: '', dir: '' }),
   CleanupUploadDir: async (_uploadID: string): Promise<void> => {},
 }
 
@@ -136,12 +135,6 @@ const webShell = {
     return anchor.download
   },
   ListServerDirectory: (dir: string) => backendClient.invoke<any[]>('ListServerDirectory', [dir]),
-  UploadDirectory: async () => {
-    const files = await pickFiles({ directory: true })
-    const uploaded = await uploadFiles('directory', files)
-    toast(`已上传 ${files.length} 个文件，正在导入…`)
-    return uploaded
-  },
   CleanupUploadDir: async (uploadID: string) => {
     if (uploadID) await backendClient.invoke<void>('CleanupUploadDir', [uploadID])
   },

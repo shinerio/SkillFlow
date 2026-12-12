@@ -57,10 +57,6 @@ func (s *Service) ListPrompts() ([]*domain.Prompt, error) {
 	return s.repo.ListAll()
 }
 
-func (s *Service) GetPrompt(name string) (*domain.Prompt, error) {
-	return s.repo.Get(name)
-}
-
 func (s *Service) ListPromptCategories() ([]string, error) {
 	return s.repo.ListCategories()
 }

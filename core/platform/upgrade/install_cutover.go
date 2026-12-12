@@ -72,10 +72,8 @@ func adoptLegacyPushedCopies(dataDir string) error {
 }
 
 type cutoverSkillMeta struct {
-	ID       string
-	Name     string
-	Path     string
-	Category string
+	ID   string
+	Name string
 }
 
 func installedSkillMeta(dataDir string) []cutoverSkillMeta {

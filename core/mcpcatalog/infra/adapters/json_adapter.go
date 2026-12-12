@@ -67,7 +67,7 @@ func (a *JSONConfigAdapter) ReadServers(configPath string) ([]domain.ObservedAge
 		if !exists {
 			return nil
 		}
-		serversMap := a.locateServersMapForRead(root)
+		serversMap := a.locateServersMap(root)
 		if len(serversMap) == 0 {
 			return nil
 		}
@@ -148,7 +148,7 @@ func (a *JSONConfigAdapter) RemoveServer(configPath, backupDir, agentName, serve
 		if err != nil || !exists {
 			return err
 		}
-		serversMap := a.locateServersMapForWriteRemoval(root)
+		serversMap := a.locateServersMap(root)
 		if len(serversMap) == 0 {
 			return nil
 		}
@@ -199,29 +199,12 @@ func (a *JSONConfigAdapter) writeRoot(configPath, backupDir, agentName string, r
 	return configfile.WriteAtomicWithBackup(configPath, append(out, '\n'), backupDir, agentName, 0o600)
 }
 
-func (a *JSONConfigAdapter) locateServersMapForRead(root map[string]any) map[string]any {
+func (a *JSONConfigAdapter) locateServersMap(root map[string]any) map[string]any {
 	cur := root
 	for i, seg := range a.mapPath {
 		next, ok := cur[seg].(map[string]any)
 		if !ok {
 			// OpenClaw fallback: also read top-level mcpServers if mcp.servers is absent.
-			if a.dialect == dialectOpenClaw && i == 0 {
-				if alt, altOK := root["mcpServers"].(map[string]any); altOK {
-					return alt
-				}
-			}
-			return nil
-		}
-		cur = next
-	}
-	return cur
-}
-
-func (a *JSONConfigAdapter) locateServersMapForWriteRemoval(root map[string]any) map[string]any {
-	cur := root
-	for i, seg := range a.mapPath {
-		next, ok := cur[seg].(map[string]any)
-		if !ok {
 			if a.dialect == dialectOpenClaw && i == 0 {
 				if alt, altOK := root["mcpServers"].(map[string]any); altOK {
 					return alt

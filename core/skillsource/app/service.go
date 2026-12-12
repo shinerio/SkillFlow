@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	platformgit "github.com/shinerio/skillflow/core/platform/git"
 	sourcedomain "github.com/shinerio/skillflow/core/skillsource/domain"
 )
 
@@ -48,48 +47,6 @@ func NewService(store StarRepoStore, scanner RepoScanner, git GitClient) *Servic
 		git:     git,
 		now:     time.Now,
 	}
-}
-
-type platformGitClient struct{}
-
-func NewPlatformGitClient() GitClient {
-	return platformGitClient{}
-}
-
-func (platformGitClient) CheckGitInstalled() error {
-	return platformgit.CheckGitInstalled()
-}
-
-func (platformGitClient) ParseRepoName(repoURL string) (string, error) {
-	return platformgit.ParseRepoName(repoURL)
-}
-
-func (platformGitClient) RepoSource(repoURL string) (string, error) {
-	return platformgit.RepoSource(repoURL)
-}
-
-func (platformGitClient) CacheDir(dataDir, repoURL string) (string, error) {
-	return platformgit.CacheDir(dataDir, repoURL)
-}
-
-func (platformGitClient) SameRepo(repoA, repoB string) bool {
-	return platformgit.SameRepo(repoA, repoB)
-}
-
-func (platformGitClient) CloneOrUpdate(ctx context.Context, repoURL, dir, proxyURL string) error {
-	return platformgit.CloneOrUpdate(ctx, repoURL, dir, proxyURL)
-}
-
-func (platformGitClient) CloneOrUpdateWithCreds(ctx context.Context, repoURL, dir, proxyURL, username, password string) error {
-	return platformgit.CloneOrUpdateWithCreds(ctx, repoURL, dir, proxyURL, username, password)
-}
-
-func (platformGitClient) IsAuthError(err error) bool {
-	return platformgit.IsAuthError(err)
-}
-
-func (platformGitClient) IsSSHAuthError(err error) bool {
-	return platformgit.IsSSHAuthError(err)
 }
 
 func (s *Service) TrackStarRepo(ctx context.Context, dataDir, repoURL, proxyURL string) (*sourcedomain.StarRepo, error) {

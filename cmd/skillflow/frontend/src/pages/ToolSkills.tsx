@@ -129,7 +129,6 @@ type AgentSkillEntry = {
   path: string
   source?: string
   imported?: boolean
-  updatable?: boolean
   pushed?: boolean
   pushedAgents?: string[]
   seenInAgentScan?: boolean
@@ -1411,10 +1410,8 @@ export default function ToolSkills() {
                       source={sk.source}
                       path={sk.path}
                       imported={sk.imported}
-                      updatable={sk.updatable}
                       pushedAgents={(sk.pushedAgents ?? []).filter((agentName: string) => agentName !== selectedTarget)}
                       showImported={visibility.includes('imported')}
-                      showUpdatable={visibility.includes('updatable')}
                       showPushedAgents={visibility.includes('pushedAgents')}
                       selected={pullState.selectedPaths.includes(sk.path)}
                       onToggle={() => setPullState(prev => ({
@@ -1485,10 +1482,8 @@ export default function ToolSkills() {
                         path={skill.path}
                         source={skill.source}
                         imported={skill.imported}
-                        updatable={skill.updatable}
                         pushedAgents={(skill.pushedAgents ?? []).filter((agentName: string) => agentName !== selectedTarget)}
                         showImported={visibility.includes('imported')}
-                        showUpdatable={visibility.includes('updatable')}
                         showPushedAgents={visibility.includes('pushedAgents')}
                         canDelete
                         selectMode={selectMode}
@@ -1525,10 +1520,8 @@ export default function ToolSkills() {
                         path={skill.path}
                         source={skill.source}
                         imported={skill.imported}
-                        updatable={skill.updatable}
                         pushedAgents={(skill.pushedAgents ?? []).filter((agentName: string) => agentName !== selectedTarget)}
                         showImported={visibility.includes('imported')}
-                        showUpdatable={visibility.includes('updatable')}
                         showPushedAgents={visibility.includes('pushedAgents')}
                         canDelete={false}
                         selectMode={false}
@@ -1718,10 +1711,8 @@ interface ToolSkillCardProps {
   path: string
   source?: string
   imported?: boolean
-  updatable?: boolean
   pushedAgents?: string[]
   showImported: boolean
-  showUpdatable: boolean
   showPushedAgents: boolean
   canDelete: boolean
   selectMode: boolean
@@ -1735,10 +1726,8 @@ function ToolSkillCard({
   path,
   source,
   imported,
-  updatable,
   pushedAgents = [],
   showImported,
-  showUpdatable,
   showPushedAgents,
   canDelete,
   selectMode,
@@ -1872,11 +1861,6 @@ function ToolSkillCard({
               key: 'imported',
               label: t('common.imported'),
               tone: 'success' as const,
-            }] : []),
-            ...(showUpdatable && updatable ? [{
-              key: 'updatable',
-              label: t('common.updatable'),
-              tone: 'warning' as const,
             }] : []),
           ]}
           pushedAgents={showPushedAgents ? pushedAgents : []}

@@ -125,19 +125,3 @@ func TestStoreWriteLocalSectionRepairsMalformedDocument(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, settingsstore.WindowState{Width: 1440, Height: 920}, state)
 }
-
-func TestStoreReadsSharedSection(t *testing.T) {
-	root := t.TempDir()
-	store := settingsstore.New(root)
-	require.NoError(t, store.WriteShared(map[string]any{
-		"shell": map[string]any{"logLevel": "debug"},
-	}))
-
-	var shell struct {
-		LogLevel string `json:"logLevel"`
-	}
-	exists, err := store.ReadSharedSection("shell", &shell)
-	require.NoError(t, err)
-	require.True(t, exists)
-	assert.Equal(t, "debug", shell.LogLevel)
-}

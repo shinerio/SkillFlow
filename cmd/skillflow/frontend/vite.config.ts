@@ -23,9 +23,6 @@ export default defineConfig({
           if (id.includes('framer-motion') || id.includes('motion-dom') || id.includes('motion-utils')) {
             return 'motion-vendor'
           }
-          if (id.includes('@radix-ui') || id.includes('react-remove-scroll') || id.includes('aria-hidden')) {
-            return 'radix-vendor'
-          }
           if (id.includes('lucide-react')) {
             return 'icons-vendor'
           }

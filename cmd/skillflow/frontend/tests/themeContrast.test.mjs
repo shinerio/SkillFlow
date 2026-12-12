@@ -121,9 +121,7 @@ for (const themeName of ['dark', 'young', 'light', 'sport']) {
 test('dark theme removes glow-heavy emphasis tokens in favor of flat contrast', () => {
   const vars = getThemeVars('dark')
 
-  assert.equal(vars['glow-accent'], 'none')
   assert.equal(vars['glow-accent-sm'], 'none')
-  assert.equal(vars['glow-btn'], 'none')
   assert.equal(vars['active-shadow'], 'none')
   assert.equal(vars['brand-shadow'], 'none')
 })

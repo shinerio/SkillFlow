@@ -258,10 +258,9 @@ type RestoreState struct {
 }
 
 type RestoreCompensationCommand struct {
-	Before        RestoreState
-	Source        string
-	AgentProfiles []agentdomain.AgentProfile
-	ProxyURL      string
+	Before   RestoreState
+	Source   string
+	ProxyURL string
 }
 
 type RestoreCompensationResult struct {

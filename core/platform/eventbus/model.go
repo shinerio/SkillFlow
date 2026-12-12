@@ -19,10 +19,9 @@ const (
 	EventGitSyncFailed    EventType = "git.sync.failed"
 	EventGitConflict      EventType = "git.conflict"
 
-	EventAppUpdateAvailable         EventType = "app.update.available"
-	EventAppUpdateDownloadDone      EventType = "app.update.download.done"
-	EventAppUpdateDownloadFail      EventType = "app.update.download.fail"
-	EventAppWindowVisibilityChanged EventType = "app.window.visibility.changed"
+	EventAppUpdateAvailable    EventType = "app.update.available"
+	EventAppUpdateDownloadDone EventType = "app.update.download.done"
+	EventAppUpdateDownloadFail EventType = "app.update.download.fail"
 
 	EventMemoryContentChanged EventType = "memory:content:changed"
 	EventMemoryPushCompleted  EventType = "memory:push:completed"

@@ -6,7 +6,6 @@ import {
   normalizePromptImageURLs,
   normalizePromptPreviewImageURL,
   parsePromptWebLinkLine,
-  parsePromptWebLinks,
 } from '../.tmp-tests/src/lib/promptRichContent.js'
 
 test('normalizePromptImageURLs trims blanks, preserves order, and caps at three items', () => {
@@ -22,25 +21,6 @@ test('normalizePromptImageURLs trims blanks, preserves order, and caps at three 
       'https://cdn.example.com/1.png',
       'https://cdn.example.com/2.png',
       'https://cdn.example.com/3.png',
-    ],
-  )
-})
-
-test('parsePromptWebLinks returns markdown links with trimmed labels and urls', () => {
-  assert.deepEqual(
-    parsePromptWebLinks(`
-      [ 产品文档 ]( https://docs.example.com/product )
-      [预览环境](https://preview.example.com)
-    `),
-    [
-      {
-        label: '产品文档',
-        url: 'https://docs.example.com/product',
-      },
-      {
-        label: '预览环境',
-        url: 'https://preview.example.com',
-      },
     ],
   )
 })

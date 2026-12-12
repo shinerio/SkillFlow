@@ -29,11 +29,6 @@ func TestFilesystemRepositorySeparatesSyncedServersAndLocalSecrets(t *testing.T)
 	})
 	require.NoError(t, err)
 
-	local := &
-		struct {
-			Secrets map[string]domain.ServerSecrets
-		}{}
-	_ = local
 	ld, err := repo.LoadLocalData()
 	require.NoError(t, err)
 	ld.Secrets["github"] = domain.ServerSecrets{

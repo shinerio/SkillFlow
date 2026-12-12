@@ -1,17 +1,13 @@
 import { createPortal } from 'react-dom'
-import { Github, FolderOpen, Tag, Wrench, GitBranch, Calendar, Clock, Hash, ExternalLink } from 'lucide-react'
+import { Github, FolderOpen, Tag, Wrench, GitBranch, Calendar, Hash } from 'lucide-react'
 import { useLanguage } from '../contexts/LanguageContext'
 
 export interface SkillInfo {
   Name: string
   Category?: string
   Source?: string
-  SourceURL?: string
-  SourceSubPath?: string
   SourceSHA?: string
-  LatestSHA?: string
   InstalledAt?: string
-  UpdatedAt?: string
 }
 
 interface SkillMeta {
@@ -143,32 +139,16 @@ export default function SkillTooltip({ skill, meta, anchorRect }: Props) {
         </div>
       )}
 
-      {(isGitHub && skill.SourceURL || skill.SourceSHA || skill.InstalledAt) && (
+      {(skill.SourceSHA || skill.InstalledAt) && (
         <div className="px-4 py-3 space-y-2">
-          {isGitHub && skill.SourceURL && (
-            <Row icon={<ExternalLink size={12} />} label={t('skillTooltip.repo')}>
-              <span className="text-xs truncate max-w-[160px]" style={{ color: 'var(--accent-secondary)' }}>
-                {skill.SourceURL.replace('https://github.com/', '')}
-                {skill.SourceSubPath ? `/${skill.SourceSubPath}` : ''}
-              </span>
-            </Row>
-          )}
           {skill.SourceSHA && (
             <Row icon={<Hash size={12} />} label={t('skillTooltip.version')}>
               <code className="text-xs font-mono" style={{ color: 'var(--text-secondary)' }}>{shortSHA(skill.SourceSHA)}</code>
-              {skill.LatestSHA && skill.LatestSHA !== skill.SourceSHA && (
-                <span className="ml-2 text-xs" style={{ color: 'var(--color-warning)' }}>{t('skillTooltip.updatable')} → {shortSHA(skill.LatestSHA)}</span>
-              )}
             </Row>
           )}
           {skill.InstalledAt && (
             <Row icon={<Calendar size={12} />} label={t('skillTooltip.installedAt')}>
               <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{fmt(skill.InstalledAt, locale)}</span>
-            </Row>
-          )}
-          {skill.UpdatedAt && skill.UpdatedAt !== skill.InstalledAt && (
-            <Row icon={<Clock size={12} />} label={t('skillTooltip.updatedAt')}>
-              <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{fmt(skill.UpdatedAt, locale)}</span>
             </Row>
           )}
         </div>

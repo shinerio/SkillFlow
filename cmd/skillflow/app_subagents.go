@@ -81,14 +81,6 @@ func (a *App) ListSubagentCategories() ([]string, error) {
 	return categories, nil
 }
 
-func (a *App) GetSubagent(name string) (*subagentdomain.Subagent, error) {
-	service, _, err := a.subagentService()
-	if err != nil {
-		return nil, err
-	}
-	return service.GetSubagent(name)
-}
-
 func (a *App) ReadSubagentFile(name string) (string, error) {
 	service, _, err := a.subagentService()
 	if err != nil {
@@ -208,14 +200,6 @@ func (a *App) GetSubagentInstallStatus() (map[string][]string, error) {
 	return service.InstallStatus(targets)
 }
 
-func (a *App) SubagentRootDir() (string, error) {
-	_, root, err := a.subagentService()
-	if err != nil {
-		return "", err
-	}
-	return root, nil
-}
-
 // resolveSubagentSourceLang returns the effective built-in source language for
 // the given UI language: an explicit config value wins, otherwise the UI
 // language is used. Falls back to English on config errors.
@@ -249,17 +233,6 @@ func (a *App) SyncBuiltinSubagentRepo(uiLang string) (*subagentcatalogapp.SyncRe
 	a.logInfof("subagent builtin sync completed: lang=%s added=%d updated=%d unchanged=%d total=%d", lang, result.Added, result.Updated, result.Unchanged, result.Total)
 	a.scheduleAutoBackup()
 	return result, nil
-}
-
-// GetBuiltinSubagentRepoStatus reports the current cache and library state
-// for the effective built-in agent repo without triggering a fetch.
-func (a *App) GetBuiltinSubagentRepoStatus(uiLang string) (*subagentcatalogapp.BuiltinRepoStatus, error) {
-	service, _, err := a.subagentService()
-	if err != nil {
-		return nil, err
-	}
-	lang := a.resolveSubagentSourceLang(uiLang)
-	return service.GetBuiltinRepoStatus(a.repoCacheDir(), lang)
 }
 
 // SubagentSourceInfo describes the current built-in source language selection.

@@ -12,10 +12,9 @@ import (
 // single implementation shared by the macOS helper process and the headless
 // server build, so neither needs to keep its own copy of the wiring.
 type daemonHost struct {
-	app       *App
-	runtime   *daemonruntime.Runtime
-	service   *daemonruntime.Service
-	statePath string
+	app     *App
+	runtime *daemonruntime.Runtime
+	service *daemonruntime.Service
 }
 
 var startDaemonServiceWithOptionsFn = daemonruntime.StartServiceWithOptions
@@ -64,10 +63,9 @@ func startDaemonHost(dataDir, statePath string, serviceOptions *daemonruntime.Se
 	startAppSkillUpdateTimerFn(app)
 	startAppBackgroundTasksFn(app)
 	return &daemonHost{
-		app:       app,
-		runtime:   rt,
-		service:   service,
-		statePath: statePath,
+		app:     app,
+		runtime: rt,
+		service: service,
 	}, nil
 }
 
@@ -77,18 +75,6 @@ func (h *daemonHost) logf(level logging.Level, format string, args ...any) {
 		return
 	}
 	h.runtime.Logger.Logf(level, format, args...)
-}
-
-// closeService stops the gateway immediately. It mirrors the helper's
-// closeDaemonService behaviour and is safe to call more than once.
-func (h *daemonHost) closeService() {
-	if h == nil || h.service == nil {
-		return
-	}
-	if err := h.service.Close(); err != nil {
-		h.logf(logging.LevelError, "daemon service stop failed: %v", err)
-	}
-	h.service = nil
 }
 
 // shutdown gracefully stops the gateway and the runtime timers.

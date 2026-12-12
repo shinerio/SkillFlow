@@ -17,16 +17,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestMeasureOperationReturnsOperationResult(t *testing.T) {
-	app := NewApp()
-
-	value, err := measureOperation(app, "test.operation", func() (int, error) {
-		return 42, nil
-	})
-	require.NoError(t, err)
-	assert.Equal(t, 42, value)
-}
-
 func TestListSkillsUsesDaemonServiceForUIProcessRole(t *testing.T) {
 	prevActiveProcessRole := activeProcessRole
 	prevDaemonInvokeServiceFn := daemonInvokeServiceFn

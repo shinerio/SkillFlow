@@ -32,7 +32,7 @@ func (DirScanner) ScanAgentFiles(srcDir string, maxDepth int) ([]domain.AgentFil
 		}
 		return nil, err
 	}
-	if err := scanAgentDir(srcDir, srcDir, "", 1, maxDepth, &candidates); err != nil {
+	if err := scanAgentDir(srcDir, "", 1, maxDepth, &candidates); err != nil {
 		return nil, err
 	}
 	sort.Slice(candidates, func(i, j int) bool {
@@ -41,7 +41,7 @@ func (DirScanner) ScanAgentFiles(srcDir string, maxDepth int) ([]domain.AgentFil
 	return candidates, nil
 }
 
-func scanAgentDir(root, dir, category string, depth, maxDepth int, out *[]domain.AgentFileCandidate) error {
+func scanAgentDir(dir, category string, depth, maxDepth int, out *[]domain.AgentFileCandidate) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil
@@ -59,7 +59,7 @@ func scanAgentDir(root, dir, category string, depth, maxDepth int, out *[]domain
 			if nextCategory == "" {
 				nextCategory = entry.Name()
 			}
-			if err := scanAgentDir(root, entryPath, nextCategory, depth+1, maxDepth, out); err != nil {
+			if err := scanAgentDir(entryPath, nextCategory, depth+1, maxDepth, out); err != nil {
 				return err
 			}
 			continue
@@ -67,7 +67,7 @@ func scanAgentDir(root, dir, category string, depth, maxDepth int, out *[]domain
 		if !strings.EqualFold(filepath.Ext(entry.Name()), ".md") || strings.EqualFold(entry.Name(), "skill.md") {
 			continue
 		}
-		candidate, ok, err := buildCandidate(root, entryPath, category)
+		candidate, ok, err := buildCandidate(entryPath, category)
 		if err != nil {
 			return err
 		}
@@ -78,7 +78,7 @@ func scanAgentDir(root, dir, category string, depth, maxDepth int, out *[]domain
 	return nil
 }
 
-func buildCandidate(root, filePath, category string) (domain.AgentFileCandidate, bool, error) {
+func buildCandidate(filePath, category string) (domain.AgentFileCandidate, bool, error) {
 	name := domain.SlugFromFileBase(filepath.Base(filePath))
 	if name == "" {
 		return domain.AgentFileCandidate{}, false, nil

@@ -104,10 +104,6 @@ func (s *MemoryService) DeleteModule(name string) error {
 	if err := s.storage.DeleteModule(name); err != nil {
 		return err
 	}
-	// Remove push targets entry for this module.
-	if err := s.storage.DeleteModulePushTargets(name); err != nil {
-		return err
-	}
 	if err := s.storage.DeleteModuleEnabled(name); err != nil {
 		return err
 	}
@@ -139,30 +135,4 @@ func (s *MemoryService) SavePushConfig(cfg domain.MemoryPushConfig) error {
 // GetAllPushConfigs returns push configurations for all agents.
 func (s *MemoryService) GetAllPushConfigs() ([]domain.MemoryPushConfig, error) {
 	return s.storage.GetAllPushConfigs()
-}
-
-// GetModulePushTargets returns push targets for a module.
-func (s *MemoryService) GetModulePushTargets(moduleName string) (domain.ModulePushTargets, error) {
-	targets, err := s.storage.GetModulePushTargets(moduleName)
-	if err != nil {
-		return domain.ModulePushTargets{}, err
-	}
-	// Return empty targets when none stored.
-	if targets.ModuleName == "" {
-		return domain.ModulePushTargets{
-			ModuleName:  moduleName,
-			PushTargets: []string{},
-		}, nil
-	}
-	return targets, nil
-}
-
-// SaveModulePushTargets saves push targets for a module.
-func (s *MemoryService) SaveModulePushTargets(targets domain.ModulePushTargets) error {
-	return s.storage.SaveModulePushTargets(targets)
-}
-
-// GetAllModulePushTargets returns push targets for all modules.
-func (s *MemoryService) GetAllModulePushTargets() ([]domain.ModulePushTargets, error) {
-	return s.storage.GetAllModulePushTargets()
 }

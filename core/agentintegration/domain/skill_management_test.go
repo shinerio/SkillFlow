@@ -54,27 +54,3 @@ func TestUngroupedSkillIgnoresGroupDisable(t *testing.T) {
 	assert.False(t, state.Disabled)
 	assert.Equal(t, domain.UngroupedSkillGroup, state.GroupName)
 }
-
-func TestCollapseSameNameInstancesForManagement(t *testing.T) {
-	collapsed := domain.CollapseManagedSkillInstances("codex", []domain.ManagedSkillInstance{
-		{SkillName: "react-expert", Path: "/a/one"},
-		{SkillName: "react-expert", Path: "/a/two"},
-		{SkillName: "go-reviewer", Path: "/b/one"},
-	}, domain.SkillManagementConfig{
-		Assignments: []domain.SkillGroupAssignment{
-			{SkillName: "react-expert", GroupName: "frontend"},
-		},
-		AgentStates: []domain.AgentSkillState{
-			{AgentName: "codex", DisabledGroupNames: []string{"frontend"}},
-		},
-	})
-
-	assert.Len(t, collapsed, 2)
-	for _, entry := range collapsed {
-		if entry.SkillName == "react-expert" {
-			assert.ElementsMatch(t, []string{"/a/one", "/a/two"}, entry.Paths)
-			assert.True(t, entry.Disabled)
-			assert.Equal(t, "frontend", entry.GroupName)
-		}
-	}
-}

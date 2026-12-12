@@ -9,13 +9,7 @@ import {agentskills} from '../models';
 import {skills} from '../models';
 import {shellsettings} from '../models';
 
-export function AddCustomAgent(arg1:string,arg2:string):Promise<void>;
-
-export function AddStarredRepo(arg1:string):Promise<domain.StarRepo>;
-
 export function AddStarredRepoByKind(arg1:string,arg2:string):Promise<domain.StarRepo>;
-
-export function AddStarredRepoWithCredentials(arg1:string,arg2:string,arg3:string):Promise<domain.StarRepo>;
 
 export function AddStarredRepoWithCredentialsByKind(arg1:string,arg2:string,arg3:string,arg4:string):Promise<domain.StarRepo>;
 
@@ -28,8 +22,6 @@ export function BackupNow():Promise<void>;
 export function BatchSaveMCPServers(arg1:Array<app.SaveServerCommand>):Promise<app.ImportResult>;
 
 export function CancelImportPrompts(arg1:string):Promise<void>;
-
-export function CheckAppUpdate():Promise<main.AppUpdateInfo>;
 
 export function CheckAppUpdateAndNotify():Promise<main.AppUpdateInfo>;
 
@@ -61,15 +53,11 @@ export function DeletePrompt(arg1:string):Promise<void>;
 
 export function DeletePromptCategory(arg1:string):Promise<void>;
 
-export function DeleteSkill(arg1:string):Promise<void>;
-
 export function DeleteSkills(arg1:Array<string>):Promise<void>;
 
 export function DeleteSubagent(arg1:string):Promise<void>;
 
 export function DownloadAppUpdate(arg1:string):Promise<void>;
-
-export function ExportPrompts():Promise<string>;
 
 export function ExportPromptsByNames(arg1:Array<string>):Promise<string>;
 
@@ -81,15 +69,11 @@ export function GetAllMemoryPushConfigs():Promise<Array<main.MemoryPushConfigDTO
 
 export function GetAllMemoryPushStatuses():Promise<Array<main.PushStatusDTO>>;
 
-export function GetAllModulePushTargets():Promise<Array<main.ModulePushTargetsDTO>>;
-
 export function GetAppDataDir():Promise<string>;
 
 export function GetAppVersion():Promise<string>;
 
 export function GetBackendClientConfig():Promise<main.BackendClientConfig>;
-
-export function GetBuiltinSubagentRepoStatus(arg1:string):Promise<app.BuiltinRepoStatus>;
 
 export function GetConfig():Promise<config.AppConfig>;
 
@@ -107,35 +91,19 @@ export function GetMCPServerDetail(arg1:string):Promise<app.ServerDetail>;
 
 export function GetMainMemory():Promise<main.MainMemoryDTO>;
 
-export function GetMemoryPushConfig(arg1:string):Promise<main.MemoryPushConfigDTO>;
-
-export function GetMemoryPushStatus(arg1:string):Promise<main.PushStatusDTO>;
-
-export function GetModuleMemory(arg1:string):Promise<main.ModuleMemoryDTO>;
-
-export function GetModulePushTargets(arg1:string):Promise<main.ModulePushTargetsDTO>;
-
 export function GetSkillInstallStatus(arg1:string):Promise<Array<orchestration.SkillInstallStatusEntry>>;
 
 export function GetSkillMeta(arg1:string):Promise<domain.SkillMeta>;
 
 export function GetSkillMetaByPath(arg1:string):Promise<domain.SkillMeta>;
 
-export function GetSkippedUpdateVersion():Promise<string>;
-
-export function GetSubagent(arg1:string):Promise<domain.Subagent>;
-
 export function GetSubagentInstallStatus():Promise<Record<string, Array<string>>>;
 
 export function GetSubagentSourceInfo(arg1:string):Promise<main.SubagentSourceInfo>;
 
-export function Greet(arg1:string):Promise<string>;
-
 export function ImportLocal(arg1:string,arg2:string):Promise<domain.InstalledSkill>;
 
 export function ImportMCPFromAgents(arg1:app.ImportFromAgentCommand):Promise<app.ImportResult>;
-
-export function ImportPrompts():Promise<number>;
 
 export function ImportStarMCPServers(arg1:Array<main.ImportStarMCPItem>,arg2:boolean):Promise<app.ImportResult>;
 
@@ -161,8 +129,6 @@ export function ListAllStarSubagents():Promise<Array<main.StarSubagentEntry>>;
 
 export function ListCategories():Promise<Array<string>>;
 
-export function ListCloudFiles():Promise<Array<domain.RemoteFile>>;
-
 export function ListCloudProviders():Promise<Array<Record<string, any>>>;
 
 export function ListMCPPushTargets():Promise<Array<app.TargetStatusView>>;
@@ -186,8 +152,6 @@ export function ListRepoStarSubagents(arg1:string):Promise<Array<main.StarSubage
 export function ListSkillInstallTargets():Promise<Array<main.SkillInstallTarget>>;
 
 export function ListSkills():Promise<Array<skills.InstalledSkillEntry>>;
-
-export function ListStarredRepos():Promise<Array<domain.StarRepo>>;
 
 export function ListStarredReposByKind(arg1:string):Promise<Array<domain.StarRepo>>;
 
@@ -221,17 +185,11 @@ export function PrepareImportPrompts():Promise<main.PromptImportPrepareResult>;
 
 export function PreviewPushMCPServers(arg1:app.PushCommand):Promise<app.PushPreview>;
 
-export function PromptRootDir():Promise<string>;
-
 export function PullFromAgent(arg1:string,arg2:Array<string>,arg3:string):Promise<Array<string>>;
 
 export function PullFromAgentForce(arg1:string,arg2:Array<string>,arg3:string):Promise<void>;
 
-export function PushAllMemory():Promise<Array<main.PushResultDTO>>;
-
 export function PushMCPServers(arg1:app.PushCommand):Promise<Array<app.PushAgentResult>>;
-
-export function PushMemoryToAgent(arg1:string):Promise<main.PushResultDTO>;
 
 export function PushSelectedMemory(arg1:Array<string>,arg2:Array<string>,arg3:string):Promise<Array<main.PushResultDTO>>;
 
@@ -242,10 +200,6 @@ export function ReadStarSubagentFile(arg1:string):Promise<string>;
 export function ReadSubagentFile(arg1:string):Promise<string>;
 
 export function RemoveAgentMCPServer(arg1:string,arg2:string):Promise<void>;
-
-export function RemoveCustomAgent(arg1:string):Promise<void>;
-
-export function RemoveStarredRepo(arg1:string):Promise<void>;
 
 export function RemoveStarredRepoByKind(arg1:string,arg2:string):Promise<void>;
 
@@ -271,8 +225,6 @@ export function SaveMemoryPushConfig(arg1:string,arg2:string,arg3:boolean):Promi
 
 export function SaveModuleMemory(arg1:string,arg2:string):Promise<main.ModuleMemoryDTO>;
 
-export function SaveModulePushTargets(arg1:string,arg2:Array<string>):Promise<void>;
-
 export function ScanAgentSkills(arg1:string):Promise<Array<domain.AgentSkillCandidate>>;
 
 export function ScanAllAgentMCPServers():Promise<Array<app.ScannedAgentServer>>;
@@ -286,8 +238,6 @@ export function SetMCPServerEnabled(arg1:string,arg2:boolean):Promise<app.Server
 export function SetModuleMemoryEnabled(arg1:string,arg2:boolean):Promise<main.ModuleMemoryDTO>;
 
 export function SetSkippedUpdateVersion(arg1:string):Promise<void>;
-
-export function SubagentRootDir():Promise<string>;
 
 export function SwitchBuiltinSubagentSource(arg1:string,arg2:string):Promise<app.SyncResult>;
 

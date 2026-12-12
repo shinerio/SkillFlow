@@ -32,7 +32,6 @@ export const RestoreFromCloud = () => backendClient.invoke<void>('RestoreFromClo
 export const ListSkills = () => backendClient.invoke<any[]>('ListSkills')
 export const ListCategories = () => backendClient.invoke<string[]>('ListCategories')
 export const MoveSkillCategory = (skillID: string, category: string) => backendClient.invoke<void>('MoveSkillCategory', skillID, category)
-export const DeleteSkill = (skillID: string) => backendClient.invoke<void>('DeleteSkill', skillID)
 export const DeleteSkills = (skillIDs: string[]) => backendClient.invoke<void>('DeleteSkills', skillIDs)
 export const ImportLocal = (dir: string, category: string) => backendClient.invoke<any>('ImportLocal', dir, category)
 export const GetSkillMeta = (skillID: string) => backendClient.invoke<any>('GetSkillMeta', skillID)
@@ -92,13 +91,9 @@ export const ListCloudProviders = () => backendClient.invoke<any[]>('ListCloudPr
 export const TestProxyConnection = (targetURL: string, proxy: any) => backendClient.invoke<any>('TestProxyConnection', targetURL, proxy)
 export const CheckAppUpdateAndNotify = () => backendClient.invoke<any>('CheckAppUpdateAndNotify')
 
-export const ListStarredRepos = () => backendClient.invoke<any[]>('ListStarredRepos')
 export const ListStarredReposByKind = (kind: string) => backendClient.invoke<any[]>('ListStarredReposByKind', kind)
-export const AddStarredRepo = (repoURL: string) => backendClient.invoke<any>('AddStarredRepo', repoURL)
 export const AddStarredRepoByKind = (kind: string, repoURL: string) => backendClient.invoke<any>('AddStarredRepoByKind', kind, repoURL)
-export const AddStarredRepoWithCredentials = (repoURL: string, username: string, password: string) => backendClient.invoke<any>('AddStarredRepoWithCredentials', repoURL, username, password)
 export const AddStarredRepoWithCredentialsByKind = (kind: string, repoURL: string, username: string, password: string) => backendClient.invoke<any>('AddStarredRepoWithCredentialsByKind', kind, repoURL, username, password)
-export const RemoveStarredRepo = (repoURL: string) => backendClient.invoke<void>('RemoveStarredRepo', repoURL)
 export const RemoveStarredRepoByKind = (kind: string, repoURL: string) => backendClient.invoke<void>('RemoveStarredRepoByKind', kind, repoURL)
 export const UpdateStarredRepo = (repoURL: string) => backendClient.invoke<void>('UpdateStarredRepo', repoURL)
 export const UpdateAllStarredRepos = () => backendClient.invoke<void>('UpdateAllStarredRepos')
@@ -125,7 +120,6 @@ export const ImportStarMCPServers = (items: { repoUrl: string; candidateId: stri
 
 export const ListSubagents = () => backendClient.invoke<any[]>('ListSubagents')
 export const ListSubagentCategories = () => backendClient.invoke<string[]>('ListSubagentCategories')
-export const GetSubagent = (name: string) => backendClient.invoke<any>('GetSubagent', name)
 export const ReadSubagentFile = (name: string) => backendClient.invoke<string>('ReadSubagentFile', name)
 export const ImportSubagentsFromDir = (dir: string, source: string) => backendClient.invoke<number>('ImportSubagentsFromDir', dir, source)
 export const DeleteSubagent = (name: string) => backendClient.invoke<void>('DeleteSubagent', name)
@@ -133,7 +127,6 @@ export const ListSubagentInstallTargets = () => backendClient.invoke<any[]>('Lis
 export const InstallSubagentsToAgents = (names: string[], agentNames: string[]) => backendClient.invoke<number>('InstallSubagentsToAgents', names, agentNames)
 export const UninstallSubagentsFromAgents = (names: string[], agentNames: string[]) => backendClient.invoke<void>('UninstallSubagentsFromAgents', names, agentNames)
 export const GetSubagentInstallStatus = () => backendClient.invoke<Record<string, string[]>>('GetSubagentInstallStatus')
-export const SubagentRootDir = () => backendClient.invoke<string>('SubagentRootDir')
 export const SyncBuiltinSubagentRepo = (uiLang: string) => backendClient.invoke<{
   repoUrl: string
   repoName: string
@@ -146,16 +139,6 @@ export const SyncBuiltinSubagentRepo = (uiLang: string) => backendClient.invoke<
   syncError?: string
   lastSyncAt?: string
 }>('SyncBuiltinSubagentRepo', uiLang)
-export const GetBuiltinSubagentRepoStatus = (uiLang: string) => backendClient.invoke<{
-  repoUrl: string
-  repoName: string
-  lang: string
-  localDir: string
-  cloned: boolean
-  gitInstalled: boolean
-  libraryCount: number
-  lastSyncAt?: string
-}>('GetBuiltinSubagentRepoStatus', uiLang)
 export const GetSubagentSourceInfo = (uiLang: string) => backendClient.invoke<{
   configLang: string
   effectiveLang: string

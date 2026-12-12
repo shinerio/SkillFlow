@@ -16,13 +16,6 @@ func TestInstalledSkillSourceTypes(t *testing.T) {
 	}
 	assert.Equal(t, domain.SourceType("github"), s.Source)
 	assert.True(t, s.IsGitHub())
-	assert.False(t, s.IsManual())
-}
-
-func TestInstalledSkillIsManual(t *testing.T) {
-	s := domain.InstalledSkill{Source: domain.SourceManual}
-	assert.True(t, s.IsManual())
-	assert.False(t, s.IsGitHub())
 }
 
 func TestInstalledSkillHasUpdate(t *testing.T) {

@@ -28,7 +28,6 @@ const (
 	wmApp     = 0x8000
 
 	trayCallbackMessage = wmApp + 1
-	trayShowWindowMsg   = wmApp + 2 // sent by a second instance to request window focus
 
 	nifMessage = 0x00000001
 	nifIcon    = 0x00000002
@@ -73,7 +72,6 @@ var (
 	procShellNotifyIconW    = shell32.NewProc("Shell_NotifyIconW")
 	procExtractIconExW      = shell32.NewProc("ExtractIconExW")
 	procCreateMutexW        = kernel32.NewProc("CreateMutexW")
-	procFindWindowW         = user32.NewProc("FindWindowW")
 	trayWndProcCallback     = syscall.NewCallback(trayWndProc)
 	windowsTrayStartOnce    sync.Once
 	windowsTrayStartErr     error
@@ -406,11 +404,6 @@ func trayWndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 				go controller.quitApp()
 			})
 		}
-		return 0
-	case trayShowWindowMsg:
-		withWindowsTrayController(func(controller trayController) {
-			go controller.showMainWindow()
-		})
 		return 0
 	case wmClose:
 		procDestroyWindow.Call(hwnd)

@@ -29,17 +29,6 @@ export function appendPromptImageURL(imageURLs: string[], rawURL: string): strin
   return [...normalizedExisting, normalizedURL]
 }
 
-export function parsePromptWebLinks(raw: string): PromptWebLink[] {
-  if (!raw.trim()) {
-    return []
-  }
-  return raw
-    .replace(/\r\n/g, '\n')
-    .split('\n')
-    .map(parsePromptWebLinkLine)
-    .filter((link): link is PromptWebLink => link !== null)
-}
-
 export function buildPromptLinksMarkdown(links: PromptWebLink[]) {
   return links
     .map(link => {

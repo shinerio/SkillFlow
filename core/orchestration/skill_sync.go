@@ -14,7 +14,6 @@ import (
 type ImportLocalCommand struct {
 	SourceDir         string
 	Category          string
-	AgentProfiles     []agentdomain.AgentProfile
 	TriggerAutoBackup bool
 }
 
@@ -46,7 +45,6 @@ type ImportRepoSourceSkillsCommand struct {
 	RepoRootDir       string
 	CanonicalRepoURL  string
 	Category          string
-	AgentProfiles     []agentdomain.AgentProfile
 	TriggerAutoBackup bool
 }
 
@@ -182,7 +180,7 @@ func (s *Service) PullFromAgent(ctx context.Context, cmd PullFromAgentCommand) (
 			continue
 		}
 		if cmd.Force {
-			if err := s.deleteConflictingInstalledSkills(ctx, candidate, cmd.AgentProfiles); err != nil {
+			if err := s.deleteConflictingInstalledSkills(candidate, cmd.AgentProfiles); err != nil {
 				s.logger.Errorf("orchestration pull from agent failed: source=%s agent=%s delete existing failed: skill=%s err=%v", source, cmd.AgentName, candidate.Name, err)
 				return PullFromAgentResult{}, err
 			}
@@ -209,7 +207,7 @@ func (s *Service) PullFromAgent(ctx context.Context, cmd PullFromAgentCommand) (
 	return result, nil
 }
 
-func (s *Service) deleteConflictingInstalledSkills(ctx context.Context, candidate agentdomain.AgentSkillCandidate, profiles []agentdomain.AgentProfile) error {
+func (s *Service) deleteConflictingInstalledSkills(candidate agentdomain.AgentSkillCandidate, profiles []agentdomain.AgentProfile) error {
 	existing, err := s.skillCatalog.ListAll()
 	if err != nil {
 		return err

@@ -35,9 +35,8 @@ func (s *Service) handleUpload() http.HandlerFunc {
 			s.writeResponse(w, r, http.StatusUnauthorized, ServiceResponse{OK: false, Error: "unauthorized"})
 			return
 		}
-		body := io.Reader(r.Body)
 		if s.uploadLimit > 0 {
-			body = http.MaxBytesReader(w, r.Body, s.uploadLimit)
+			r.Body = http.MaxBytesReader(w, r.Body, s.uploadLimit)
 		}
 		if err := r.ParseMultipartForm(s.uploadLimit); err != nil {
 			status := http.StatusBadRequest
@@ -48,7 +47,6 @@ func (s *Service) handleUpload() http.HandlerFunc {
 			s.writeResponse(w, r, status, ServiceResponse{OK: false, Error: err.Error()})
 			return
 		}
-		_ = body // ParseMultipartForm already enforces the limit.
 
 		kind := strings.TrimSpace(r.FormValue("kind"))
 		if kind != "directory" && kind != "zip" {

@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	agentdomain "github.com/shinerio/skillflow/core/agentintegration/domain"
 	"github.com/shinerio/skillflow/core/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -24,16 +23,6 @@ func TestGetEnabledAgentsReturnsEnabledAgents(t *testing.T) {
 		enabledNames = append(enabledNames, agent.Name)
 	}
 	assert.Contains(t, enabledNames, "codex")
-}
-
-func TestPushConflictUsesAgentNameField(t *testing.T) {
-	conflict := agentdomain.PushConflict{
-		SkillName:  "demo-skill",
-		AgentName:  "codex",
-		TargetPath: "/tmp/codex/demo-skill",
-	}
-
-	assert.Equal(t, "codex", conflict.AgentName)
 }
 
 func TestGetAgentMemoryPreviewReturnsAgentPreview(t *testing.T) {

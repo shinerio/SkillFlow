@@ -69,15 +69,6 @@ function statusColor(status: PushStatus): string {
   return 'var(--text-muted)'
 }
 
-function getPreviewLines(content: string, maxLines: number): string {
-  if (!content) return ''
-  return content
-    .split('\n')
-    .filter(line => line.trim())
-    .slice(0, maxLines)
-    .join('\n')
-}
-
 export default function Memory() {
   const { t } = useLanguage()
   const [mainMemory, setMainMemory] = useState<MainMemoryItem | null>(null)
@@ -616,7 +607,7 @@ export default function Memory() {
                     overflow: 'hidden',
                   } as React.CSSProperties}
                 >
-                  {getPreviewLines(mainMemory.content, 3)}
+                  {buildModuleDeletePreview(mainMemory.content, 3)}
                 </pre>
               )}
             </div>
@@ -667,7 +658,7 @@ export default function Memory() {
                   style={{
                     background: selected ? 'var(--active-surface)' : 'var(--bg-surface)',
                     border: selected ? '1px solid var(--active-border)' : '1px solid var(--border-base)',
-                    cursor: batchPushMode ? 'pointer' : 'pointer',
+                    cursor: 'pointer',
                   }}
                   onMouseEnter={event => { event.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.1)' }}
                   onMouseLeave={event => { event.currentTarget.style.boxShadow = '' }}
@@ -717,7 +708,7 @@ export default function Memory() {
                         overflow: 'hidden',
                       } as React.CSSProperties}
                     >
-                      {getPreviewLines(module.content, 2)}
+                      {buildModuleDeletePreview(module.content, 2)}
                     </pre>
                   )}
                   <div className="mb-2 flex items-center justify-between gap-3">
