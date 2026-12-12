@@ -126,32 +126,6 @@ export namespace app {
 		}
 	}
 	
-	export class BuiltinRepoStatus {
-	    repoUrl: string;
-	    repoName: string;
-	    lang: string;
-	    localDir: string;
-	    cloned: boolean;
-	    gitInstalled: boolean;
-	    libraryCount: number;
-	    lastSyncAt?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new BuiltinRepoStatus(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.repoUrl = source["repoUrl"];
-	        this.repoName = source["repoName"];
-	        this.lang = source["lang"];
-	        this.localDir = source["localDir"];
-	        this.cloned = source["cloned"];
-	        this.gitInstalled = source["gitInstalled"];
-	        this.libraryCount = source["libraryCount"];
-	        this.lastSyncAt = source["lastSyncAt"];
-	    }
-	}
 	export class CloudConfig {
 	    provider: string;
 	    enabled: boolean;
@@ -1471,20 +1445,6 @@ export namespace main {
 	        this.content = source["content"];
 	        this.enabled = source["enabled"];
 	        this.updatedAt = source["updatedAt"];
-	    }
-	}
-	export class ModulePushTargetsDTO {
-	    moduleName: string;
-	    pushTargets: string[];
-	
-	    static createFrom(source: any = {}) {
-	        return new ModulePushTargetsDTO(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.moduleName = source["moduleName"];
-	        this.pushTargets = source["pushTargets"];
 	    }
 	}
 	export class PromptImportPrepareResult {

@@ -5,8 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	skilldomain "github.com/shinerio/skillflow/core/skillcatalog/domain"
 )
 
 // TestPullWithMaxDepthFindsSymlinkedSkillDirs guards the issue-104 scan fix:
@@ -48,32 +46,5 @@ func TestPullWithMaxDepthFindsSymlinkedSkillDirs(t *testing.T) {
 	}
 	if !found["demo"] || !found["nested"] {
 		t.Fatalf("linked skill dirs must be discovered, got %v", found)
-	}
-}
-
-// TestPushCopiesFromSymlinkedSourceRoot guards the copy fix: filepath.Walk
-// does not follow the root symlink, so the source root must be resolved first.
-func TestPushCopiesFromSymlinkedSourceRoot(t *testing.T) {
-	base := t.TempDir()
-	realSkill := filepath.Join(base, "real")
-	if err := os.MkdirAll(realSkill, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(realSkill, "SKILL.md"), []byte("linked-source"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	linkPath := filepath.Join(base, "link")
-	if err := os.Symlink(realSkill, linkPath); err != nil {
-		t.Fatal(err)
-	}
-	targetDir := filepath.Join(base, "push")
-	adapter := NewFilesystemAdapter("claude-code", targetDir)
-	skill := &skilldomain.InstalledSkill{Name: "demo", Path: linkPath}
-	if err := adapter.Push(context.Background(), []*skilldomain.InstalledSkill{skill}, targetDir); err != nil {
-		t.Fatalf("push from symlinked source failed: %v", err)
-	}
-	data, err := os.ReadFile(filepath.Join(targetDir, "demo", "SKILL.md"))
-	if err != nil || string(data) != "linked-source" {
-		t.Fatalf("content = %q, %v", data, err)
 	}
 }

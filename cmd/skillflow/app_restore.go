@@ -19,17 +19,10 @@ func (a *App) captureCloudRestoreState() cloudRestoreState {
 func (a *App) handleRestoredCloudState(before cloudRestoreState, source string) error {
 	a.reloadStateFromDisk()
 
-	cfg, err := a.config.Load()
-	if err != nil {
-		a.logErrorf("restore compensation failed: source=%s load config failed: %v", source, err)
-		return err
-	}
-
-	_, err = a.newOrchestrationService().CompensateRestore(a.ctx, orchestration.RestoreCompensationCommand{
-		Before:        before,
-		Source:        source,
-		AgentProfiles: cfg.Agents,
-		ProxyURL:      a.gitProxyURL(),
+	_, err := a.newOrchestrationService().CompensateRestore(a.ctx, orchestration.RestoreCompensationCommand{
+		Before:   before,
+		Source:   source,
+		ProxyURL: a.gitProxyURL(),
 	})
 	a.syncMCPAutoPushAgents()
 	return err

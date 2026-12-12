@@ -112,9 +112,6 @@ func NewService(dataDir string) *Service {
 // DataDir returns the app data root used by this config service.
 func (s *Service) DataDir() string { return s.store.DataDir() }
 
-// LocalConfigPath returns the path to the local (non-synced) config file.
-func (s *Service) LocalConfigPath() string { return s.store.LocalPath() }
-
 // LoadLocalRuntimeConfig returns the local-only settings that remain readable
 // even when synced files like config.json are temporarily conflicted.
 func (s *Service) LoadLocalRuntimeConfig() LocalRuntimeConfig {
@@ -819,7 +816,7 @@ func normalizeTencentBucketNameValue(raw string) string {
 	if isValidTencentBucketNameForConfig(bucket) {
 		return bucket
 	}
-	if bucketName, _ := splitTencentBucketURLParts(bucket); bucketName != "" {
+	if bucketName := splitTencentBucketName(bucket); bucketName != "" {
 		return bucketName
 	}
 	return bucket
@@ -829,16 +826,16 @@ func normalizeTencentEndpointValue(raw string) string {
 	return normalizeConfigHostLikeValue(raw)
 }
 
-func splitTencentBucketURLParts(raw string) (string, string) {
+func splitTencentBucketName(raw string) string {
 	host := normalizeConfigHostLikeValue(raw)
 	if host == "" {
-		return "", ""
+		return ""
 	}
 	parts := strings.Split(host, ".")
 	if len(parts) >= 5 && parts[1] == "cos" && isValidTencentBucketNameForConfig(parts[0]) {
-		return parts[0], strings.Join(parts[1:], ".")
+		return parts[0]
 	}
-	return "", ""
+	return ""
 }
 
 func normalizeConfigHostLikeValue(raw string) string {

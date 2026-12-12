@@ -296,13 +296,6 @@ static void skillflow_apply_regular_policy(void) {
 	});
 }
 
-static void skillflow_ensure_status_item(void) {
-	skillflow_run_on_main_thread_sync(^{
-		skillflow_create_status_item();
-		skillflow_log_debug(@"tray status item ensured");
-	});
-}
-
 static void skillflow_teardown_tray(void) {
 	skillflow_run_on_main_thread_sync(^{
 		if (skillflowTrayObserversRegistered && skillflowTrayDelegate != nil) {
@@ -339,10 +332,7 @@ func setupTray(controller trayController) error {
 	darwinTrayState.mu.Unlock()
 
 	controller.logInfof("tray setup started, platform=darwin")
-	if C.skillflow_setup_tray() == 0 {
-		controller.logErrorf("tray setup failed: create menu bar status item failed")
-		return errDarwinTraySetup
-	}
+	C.skillflow_setup_tray()
 	controller.logDebugf("tray setup queued, platform=darwin")
 	return nil
 }
@@ -376,8 +366,4 @@ func applyDarwinAccessoryPolicy() {
 
 func applyDarwinRegularPolicy() {
 	C.skillflow_apply_regular_policy()
-}
-
-func ensureDarwinStatusItem() {
-	C.skillflow_ensure_status_item()
 }

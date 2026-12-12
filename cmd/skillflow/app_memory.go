@@ -33,12 +33,6 @@ type MemoryPushConfigDTO struct {
 	AutoPush  bool   `json:"autoPush"`
 }
 
-// ModulePushTargetsDTO is returned to the frontend for per-module push targets.
-type ModulePushTargetsDTO struct {
-	ModuleName  string   `json:"moduleName"`
-	PushTargets []string `json:"pushTargets"`
-}
-
 // PushStatusDTO is returned to the frontend for per-agent push status.
 type PushStatusDTO struct {
 	AgentType string `json:"agentType"`
@@ -102,20 +96,6 @@ func (a *App) ListModuleMemories() ([]*ModuleMemoryDTO, error) {
 		})
 	}
 	return dtos, nil
-}
-
-// GetModuleMemory returns a single module memory by name.
-func (a *App) GetModuleMemory(name string) (*ModuleMemoryDTO, error) {
-	m, err := a.memoryService.GetModule(name)
-	if err != nil {
-		return nil, err
-	}
-	return &ModuleMemoryDTO{
-		Name:      m.Name,
-		Content:   m.Content,
-		Enabled:   m.Enabled,
-		UpdatedAt: m.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
-	}, nil
 }
 
 // CreateModuleMemory creates a new module memory.
@@ -199,19 +179,6 @@ func (a *App) SetModuleMemoryEnabled(name string, enabled bool) (*ModuleMemoryDT
 
 // ── Push configuration ────────────────────────────────────────────────────────
 
-// GetMemoryPushConfig returns push configuration for an agent (defaults if not set).
-func (a *App) GetMemoryPushConfig(agentType string) (*MemoryPushConfigDTO, error) {
-	cfg, err := a.memoryService.GetPushConfig(agentType)
-	if err != nil {
-		return nil, err
-	}
-	return &MemoryPushConfigDTO{
-		AgentType: cfg.AgentType,
-		Mode:      string(cfg.Mode),
-		AutoPush:  cfg.AutoPush,
-	}, nil
-}
-
 // SaveMemoryPushConfig saves push configuration for an agent.
 func (a *App) SaveMemoryPushConfig(agentType, mode string, autoPush bool) error {
 	cfg := memorydomain.MemoryPushConfig{
@@ -225,7 +192,7 @@ func (a *App) SaveMemoryPushConfig(agentType, mode string, autoPush bool) error 
 	if !autoPush {
 		return nil
 	}
-	if _, err := a.PushMemoryToAgent(agentType); err != nil {
+	if _, err := a.pushMemoryToAgent(agentType); err != nil {
 		return err
 	}
 	return nil
@@ -248,48 +215,10 @@ func (a *App) GetAllMemoryPushConfigs() ([]*MemoryPushConfigDTO, error) {
 	return dtos, nil
 }
 
-// ── Module push targets ───────────────────────────────────────────────────────
-
-// GetModulePushTargets returns push targets for a module.
-func (a *App) GetModulePushTargets(moduleName string) (*ModulePushTargetsDTO, error) {
-	t, err := a.memoryService.GetModulePushTargets(moduleName)
-	if err != nil {
-		return nil, err
-	}
-	return &ModulePushTargetsDTO{
-		ModuleName:  t.ModuleName,
-		PushTargets: t.PushTargets,
-	}, nil
-}
-
-// SaveModulePushTargets saves push targets for a module.
-func (a *App) SaveModulePushTargets(moduleName string, pushTargets []string) error {
-	return a.memoryService.SaveModulePushTargets(memorydomain.ModulePushTargets{
-		ModuleName:  moduleName,
-		PushTargets: pushTargets,
-	})
-}
-
-// GetAllModulePushTargets returns push targets for all modules.
-func (a *App) GetAllModulePushTargets() ([]*ModulePushTargetsDTO, error) {
-	all, err := a.memoryService.GetAllModulePushTargets()
-	if err != nil {
-		return nil, err
-	}
-	dtos := make([]*ModulePushTargetsDTO, 0, len(all))
-	for _, t := range all {
-		dtos = append(dtos, &ModulePushTargetsDTO{
-			ModuleName:  t.ModuleName,
-			PushTargets: t.PushTargets,
-		})
-	}
-	return dtos, nil
-}
-
 // ── Push operations ───────────────────────────────────────────────────────────
 
-// PushMemoryToAgent pushes memory content to a single agent.
-func (a *App) PushMemoryToAgent(agentType string) (*PushResultDTO, error) {
+// pushMemoryToAgent pushes memory content to a single agent.
+func (a *App) pushMemoryToAgent(agentType string) (*PushResultDTO, error) {
 	err := a.memoryPushService.PushToAgent(agentType)
 	success := err == nil
 	errStr := ""
@@ -310,36 +239,6 @@ func (a *App) PushMemoryToAgent(agentType string) (*PushResultDTO, error) {
 		Success:   success,
 		Error:     errStr,
 	}, nil
-}
-
-// PushAllMemory pushes memory content to all enabled agents.
-func (a *App) PushAllMemory() ([]*PushResultDTO, error) {
-	results, err := a.memoryPushService.PushAll()
-	if err != nil {
-		return nil, err
-	}
-	dtos := make([]*PushResultDTO, 0, len(results))
-	for _, r := range results {
-		errStr := ""
-		if r.Error != nil {
-			errStr = r.Error.Error()
-		}
-		a.emitMemoryEvent(EventMemoryPushCompleted, map[string]interface{}{
-			"agent":   r.AgentType,
-			"success": r.Success,
-		})
-		status := a.memoryStatusForAgent(r.AgentType)
-		a.emitMemoryEvent(EventMemoryStatusChanged, map[string]interface{}{
-			"agent":  r.AgentType,
-			"status": status,
-		})
-		dtos = append(dtos, &PushResultDTO{
-			AgentType: r.AgentType,
-			Success:   r.Success,
-			Error:     errStr,
-		})
-	}
-	return dtos, nil
 }
 
 // PushSelectedMemory pushes main memory plus the selected modules to target agents.
@@ -373,18 +272,6 @@ func (a *App) PushSelectedMemory(agentTypes []string, moduleNames []string, mode
 }
 
 // ── Push status ───────────────────────────────────────────────────────────────
-
-// GetMemoryPushStatus returns push status for a single agent.
-func (a *App) GetMemoryPushStatus(agentType string) (*PushStatusDTO, error) {
-	status, err := a.memoryPushService.GetPushStatus(agentType)
-	if err != nil {
-		return nil, err
-	}
-	return &PushStatusDTO{
-		AgentType: agentType,
-		Status:    status,
-	}, nil
-}
 
 // GetAllMemoryPushStatuses returns push status for all enabled agents.
 func (a *App) GetAllMemoryPushStatuses() ([]*PushStatusDTO, error) {

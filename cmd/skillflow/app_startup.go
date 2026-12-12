@@ -10,12 +10,6 @@ import (
 
 type startupBackgroundTask = daemonruntime.StartupTask
 
-func scheduleStartupBackgroundTasks(tasks []startupBackgroundTask, schedule func(startupBackgroundTask)) {
-	for _, task := range tasks {
-		schedule(task)
-	}
-}
-
 func (a *App) startupBackgroundTaskPlan() []startupBackgroundTask {
 	return []startupBackgroundTask{
 		{Name: "git.pull", Delay: 750 * time.Millisecond, Run: a.gitPullOnStartup},

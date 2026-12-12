@@ -114,9 +114,6 @@ func (s *Service) InstallSkillToAgents(ctx context.Context, profiles []domain.Ag
 func (s *Service) installOne(_ context.Context, registry domain.InstallRegistry, profile domain.AgentProfile, skill *skilldomain.InstalledSkill, mode domain.InstallMode) (domain.InstallResult, error) {
 	result := domain.InstallResult{AgentName: profile.Name, Mode: mode}
 	effective := mode
-	if domain.AgentLinkSupport(profile.Name) == domain.LinkSupportNever {
-		effective = domain.InstallModeCopy
-	}
 	target := filepath.Join(profile.PushDir, skill.Name)
 
 	if _, err := os.Lstat(target); err == nil {

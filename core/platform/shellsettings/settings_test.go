@@ -3,7 +3,6 @@ package shellsettings_test
 import (
 	"testing"
 
-	"github.com/shinerio/skillflow/core/platform/logging"
 	"github.com/shinerio/skillflow/core/platform/shellsettings"
 	"github.com/stretchr/testify/assert"
 )
@@ -23,15 +22,6 @@ func TestNormalizeProxyConfig(t *testing.T) {
 	assert.Equal(t, shellsettings.ProxyModeNone, normalized.Mode)
 	assert.Equal(t, "", normalized.URL)
 	assert.True(t, shellsettings.IsZeroProxyConfig(normalized))
-}
-
-func TestNormalizeSharedSettings(t *testing.T) {
-	normalized := shellsettings.NormalizeSharedSettings(shellsettings.SharedSettings{
-		LogLevel:             "bad-level",
-		SkippedUpdateVersion: " v1.2.3 ",
-	})
-	assert.Equal(t, logging.DefaultLevelString, normalized.LogLevel)
-	assert.Equal(t, "v1.2.3", normalized.SkippedUpdateVersion)
 }
 
 func TestNormalizeLocalSettingsDropsInvalidWindow(t *testing.T) {

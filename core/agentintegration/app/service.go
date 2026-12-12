@@ -38,10 +38,6 @@ type Service struct {
 	installMu      sync.Mutex
 }
 
-func NewService(resolveGateway GatewayResolver) *Service {
-	return &Service{resolveGateway: resolveGateway}
-}
-
 // NewServiceWithInstallRepository wires the device-local install registry and
 // platform link capability needed by install/uninstall/status operations.
 func NewServiceWithInstallRepository(resolveGateway GatewayResolver, installs installrepoport.Repository, links linkport.Links) *Service {
@@ -65,75 +61,6 @@ func FindProfile(profiles []domain.AgentProfile, agentName string) (domain.Agent
 		}
 	}
 	return domain.AgentProfile{}, false
-}
-
-func (s *Service) CheckMissingPushDirs(profiles []domain.AgentProfile, agentNames []string) ([]domain.MissingPushDir, error) {
-	missing := make([]domain.MissingPushDir, 0, len(agentNames))
-	for _, agentName := range agentNames {
-		profile, ok := FindProfile(profiles, agentName)
-		if !ok || strings.TrimSpace(profile.PushDir) == "" {
-			continue
-		}
-		if _, err := os.Stat(profile.PushDir); os.IsNotExist(err) {
-			missing = append(missing, domain.MissingPushDir{Name: profile.Name, Dir: profile.PushDir})
-		} else if err != nil {
-			return nil, err
-		}
-	}
-	return missing, nil
-}
-
-func (s *Service) PushSkills(ctx context.Context, profiles []domain.AgentProfile, agentNames []string, skills []*skilldomain.InstalledSkill, force bool) ([]domain.PushConflict, error) {
-	conflicts := make([]domain.PushConflict, 0)
-	for _, agentName := range agentNames {
-		profile, ok := FindProfile(profiles, agentName)
-		if !ok {
-			continue
-		}
-		if strings.TrimSpace(profile.PushDir) == "" {
-			return nil, fmt.Errorf("智能体 %s 未配置推送路径", agentName)
-		}
-		gateway, err := s.gateway(profile)
-		if err != nil {
-			return nil, err
-		}
-
-		toPush := make([]*skilldomain.InstalledSkill, 0, len(skills))
-		for _, skill := range skills {
-			if skill == nil {
-				continue
-			}
-			targetPath := filepath.Join(profile.PushDir, skill.Name)
-			if _, err := os.Stat(targetPath); err == nil {
-				if force {
-					if err := os.RemoveAll(targetPath); err != nil {
-						return nil, err
-					}
-					toPush = append(toPush, skill)
-					continue
-				}
-				conflicts = append(conflicts, domain.PushConflict{
-					SkillID:    skill.ID,
-					SkillName:  skill.Name,
-					SkillPath:  skill.Path,
-					AgentName:  profile.Name,
-					TargetPath: targetPath,
-				})
-				continue
-			} else if !os.IsNotExist(err) {
-				return nil, err
-			}
-			toPush = append(toPush, skill)
-		}
-
-		if len(toPush) == 0 {
-			continue
-		}
-		if err := gateway.Push(ctx, toPush, profile.PushDir); err != nil {
-			return nil, err
-		}
-	}
-	return conflicts, nil
 }
 
 func (s *Service) DeletePushedSkill(profile domain.AgentProfile, skillPath string) error {

@@ -30,7 +30,6 @@ import (
 	skillcatalogapp "github.com/shinerio/skillflow/core/skillcatalog/app"
 	skilldomain "github.com/shinerio/skillflow/core/skillcatalog/domain"
 	skillrepo "github.com/shinerio/skillflow/core/skillcatalog/infra/repository"
-	sourcedomain "github.com/shinerio/skillflow/core/skillsource/domain"
 	sourcerepo "github.com/shinerio/skillflow/core/skillsource/infra/repository"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -58,9 +57,6 @@ type App struct {
 	backupResultMu       sync.RWMutex
 	lastBackupResult     []backupdomain.RemoteFile
 	lastBackupAt         time.Time
-	windowVisibilityMu   sync.Mutex
-	windowVisibilityInit bool
-	windowVisible        bool
 	uiQuitMu             sync.Mutex
 	uiQuitRequested      bool
 	uiControlMu          sync.Mutex
@@ -228,9 +224,7 @@ func (a *App) proxyHTTPClient() *http.Client {
 
 func (a *App) domReady(ctx context.Context) {
 	a.fitInitialWindowToScreen(ctx)
-	a.setupTrayForUI(ctx)
 	a.startUIControlServer()
-	a.startBackgroundStartupTasks()
 }
 
 func (a *App) startBackgroundStartupTasks() {
@@ -252,7 +246,6 @@ func (a *App) beforeClose(ctx context.Context) bool {
 		return false
 	}
 	a.persistCurrentWindowSize(ctx)
-	a.publishWindowVisibilityChanged(false)
 	a.logInfof("application quit started")
 	if a.shouldQuitUIProcessOnClose() && a.beginUIQuit() {
 		a.requestRuntimeQuit(ctx)
@@ -263,7 +256,6 @@ func (a *App) beforeClose(ctx context.Context) bool {
 
 func (a *App) shutdown(_ context.Context) {
 	a.stopUIControlServer()
-	a.teardownTrayForUI()
 	a.logInfof("application shutdown completed")
 }
 
@@ -273,22 +265,7 @@ func (a *App) showMainWindow() {
 		a.logErrorf("main window show failed: %v", err)
 		return
 	}
-	a.publishWindowVisibilityChanged(true)
 	a.logInfof("main window show completed")
-}
-
-func (a *App) hideMainWindow() {
-	if goruntime.GOOS != "darwin" {
-		a.logInfof("main window hide started")
-	}
-	if err := hideMainWindowNative(a.ctx); err != nil {
-		a.logErrorf("main window hide failed: %v", err)
-		return
-	}
-	a.publishWindowVisibilityChanged(false)
-	if goruntime.GOOS != "darwin" {
-		a.logInfof("main window hide completed")
-	}
 }
 
 func (a *App) quitApp() {
@@ -709,18 +686,6 @@ func (a *App) MoveSkillCategory(skillID, category string) error {
 	return a.newOrchestrationService().MoveSkillCategory(a.ctx, skillID, category, cfg.Agents)
 }
 
-func (a *App) DeleteSkill(skillID string) error {
-	cfg, err := a.config.Load()
-	if err != nil {
-		return err
-	}
-	if err := a.newOrchestrationService().DeleteSkillWithInstalls(a.ctx, skillID, cfg.Agents); err != nil {
-		return err
-	}
-	a.scheduleAutoBackup()
-	return nil
-}
-
 func (a *App) DeleteSkills(skillIDs []string) error {
 	cfg, err := a.config.Load()
 	if err != nil {
@@ -802,14 +767,9 @@ func (a *App) OpenURL(rawURL string) error {
 }
 
 func (a *App) ImportLocal(dir, category string) (*skilldomain.InstalledSkill, error) {
-	cfg, err := a.config.Load()
-	if err != nil {
-		return nil, err
-	}
 	result, err := a.newOrchestrationService().ImportLocalSkill(a.ctx, orchestration.ImportLocalCommand{
 		SourceDir:         dir,
 		Category:          category,
-		AgentProfiles:     cfg.Agents,
 		TriggerAutoBackup: true,
 	})
 	if err != nil {
@@ -936,71 +896,11 @@ func (a *App) repoScanMaxDepth() int {
 	return config.NormalizeRepoScanMaxDepth(cfg.RepoScanMaxDepth)
 }
 
-func (a *App) AddCustomAgent(name, pushDir string) error {
-	a.logInfof("add custom agent requested: name=%s", name)
-	cfg, err := a.config.Load()
-	if err != nil {
-		a.logErrorf("add custom agent failed: %v", err)
-		return err
-	}
-	cfg.Agents = append(cfg.Agents, config.AgentConfig{
-		Name:     name,
-		ScanDirs: []string{pushDir},
-		PushDir:  pushDir,
-		Enabled:  true,
-		Custom:   true,
-	})
-	if err := a.config.Save(cfg); err != nil {
-		a.logErrorf("add custom agent failed: %v", err)
-		return err
-	}
-	a.logInfof("add custom agent done: name=%s", name)
-	return nil
-}
-
-func (a *App) RemoveCustomAgent(name string) error {
-	a.logInfof("remove custom agent requested: name=%s", name)
-	cfg, err := a.config.Load()
-	if err != nil {
-		a.logErrorf("remove custom agent failed: %v", err)
-		return err
-	}
-	var filtered []config.AgentConfig
-	for _, t := range cfg.Agents {
-		if !(t.Custom && t.Name == name) {
-			filtered = append(filtered, t)
-		}
-	}
-	cfg.Agents = filtered
-	if err := a.config.Save(cfg); err != nil {
-		a.logErrorf("remove custom agent failed: %v", err)
-		return err
-	}
-	a.logInfof("remove custom agent done: name=%s", name)
-	return nil
-}
-
 // --- Backup ---
 
 func (a *App) BackupNow() error {
 	a.logInfof("manual backup requested")
 	return a.runBackup()
-}
-
-func (a *App) ListCloudFiles() ([]backupdomain.RemoteFile, error) {
-	cfg, err := a.config.Load()
-	if err != nil {
-		a.logErrorf("list cloud files failed: load config failed: %v", err)
-		return nil, err
-	}
-	a.logInfof("list cloud files started (provider=%s, remotePath=%s)", cfg.Cloud.Provider, cfg.Cloud.RemotePath)
-	files, err := a.newBackupService().ListRemoteBackupFiles(a.ctx, a.backupProfile(cfg))
-	if err != nil {
-		a.logErrorf("list cloud files failed: provider=%s, remotePath=%s, err=%v", cfg.Cloud.Provider, cfg.Cloud.RemotePath, err)
-		return nil, err
-	}
-	a.logInfof("list cloud files completed (provider=%s, remotePath=%s, count=%d)", cfg.Cloud.Provider, cfg.Cloud.RemotePath, len(files))
-	return files, nil
 }
 
 func (a *App) RestoreFromCloud() error {
@@ -1227,58 +1127,7 @@ func (a *App) OpenLogDir() error {
 	return a.OpenPath(a.logDir())
 }
 
-// Greet is kept for Wails template compatibility.
-func (a *App) Greet(name string) string {
-	return fmt.Sprintf("Hello %s, It's show time!", name)
-}
-
 // --- Starred Repos ---
-
-func (a *App) AddStarredRepo(repoURL string) (*sourcedomain.StarRepo, error) {
-	a.logInfof("add starred repo requested: %s", repoURL)
-	repo, err := a.newSkillsourceService().TrackStarRepo(a.cloneContext(), a.repoCacheDir(), repoURL, a.gitProxyURL())
-	if err != nil {
-		if platformgit.IsSSHAuthError(err) {
-			a.logErrorf("add starred repo failed: %v", err)
-			return nil, fmt.Errorf("AUTH_SSH:%s", err.Error())
-		}
-		if platformgit.IsAuthError(err) {
-			a.logErrorf("add starred repo failed: %v", err)
-			return nil, fmt.Errorf("AUTH_HTTP:%s", err.Error())
-		}
-		a.logErrorf("add starred repo failed: %v", err)
-		return nil, err
-	}
-	a.logInfof("add starred repo completed: %s", repoURL)
-	return repo, nil
-}
-
-// AddStarredRepoWithCredentials clones a repo using the provided HTTP username/password,
-// removing any previously failed entry for the same URL first.
-func (a *App) AddStarredRepoWithCredentials(repoURL, username, password string) (*sourcedomain.StarRepo, error) {
-	a.logInfof("add starred repo with credentials requested: %s", repoURL)
-	repo, err := a.newSkillsourceService().TrackStarRepoWithCredentials(a.cloneContext(), a.repoCacheDir(), repoURL, a.gitProxyURL(), username, password)
-	if err != nil {
-		a.logErrorf("add starred repo with credentials failed: %v", err)
-		return nil, err
-	}
-	a.logInfof("add starred repo with credentials completed: %s", repoURL)
-	return repo, nil
-}
-
-func (a *App) RemoveStarredRepo(repoURL string) error {
-	a.logInfof("remove starred repo requested: %s", repoURL)
-	if err := a.newSkillsourceService().UntrackStarRepo(repoURL); err != nil {
-		a.logErrorf("remove starred repo failed: %v", err)
-		return err
-	}
-	a.logInfof("remove starred repo completed: %s", repoURL)
-	return nil
-}
-
-func (a *App) ListStarredRepos() ([]sourcedomain.StarRepo, error) {
-	return a.newSkillsourceService().ListStarRepos()
-}
 
 func (a *App) ListAllStarSkills() ([]StarSkillEntry, error) {
 	return measureOperation(a, "list_all_star_skills", func() ([]StarSkillEntry, error) {
@@ -1387,10 +1236,6 @@ func (a *App) UpdateAllStarredRepos() error {
 }
 
 func (a *App) ImportStarSkills(skillPaths []string, repoURL, category string) error {
-	cfg, err := a.config.Load()
-	if err != nil {
-		return err
-	}
 	repos, _ := a.newSkillsourceService().ListStarRepos()
 	var repoLocalDir string
 	canonicalRepoURL := repoURL
@@ -1409,12 +1254,11 @@ func (a *App) ImportStarSkills(skillPaths []string, repoURL, category string) er
 	if repoLocalDir == "" {
 		return fmt.Errorf("starred repo not found: %s", repoURL)
 	}
-	_, err = a.newOrchestrationService().ImportRepoSourceSkills(a.ctx, orchestration.ImportRepoSourceSkillsCommand{
+	_, err := a.newOrchestrationService().ImportRepoSourceSkills(a.ctx, orchestration.ImportRepoSourceSkillsCommand{
 		SkillPaths:        skillPaths,
 		RepoRootDir:       repoLocalDir,
 		CanonicalRepoURL:  canonicalRepoURL,
 		Category:          category,
-		AgentProfiles:     cfg.Agents,
 		TriggerAutoBackup: true,
 	})
 	return err

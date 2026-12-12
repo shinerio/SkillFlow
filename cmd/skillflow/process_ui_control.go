@@ -44,9 +44,6 @@ func (a *App) handleUIControlCommand(command string) error {
 	case controlCommandShow:
 		a.showMainWindow()
 		return nil
-	case controlCommandHide:
-		a.hideMainWindow()
-		return nil
 	case controlCommandQuit:
 		a.quitApp()
 		return nil

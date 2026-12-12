@@ -1,4 +1,4 @@
-export type SkillStatusKey = 'imported' | 'updatable' | 'pushedAgents' | 'installedAgents'
+export type SkillStatusKey = 'imported' | 'pushedAgents' | 'installedAgents'
 export type SkillStatusPageKey =
   | 'mySkills'
   | 'myAgents'
@@ -13,12 +13,4 @@ export const DEFAULT_SKILL_STATUS_VISIBILITY: SkillStatusVisibilityConfig = {
   mySkills: ['installedAgents'],
   myAgents: ['imported', 'pushedAgents'],
   starredRepos: ['imported', 'installedAgents'],
-}
-
-export function hasSkillStatus(
-  visibility: SkillStatusVisibilityConfig,
-  page: SkillStatusPageKey,
-  status: SkillStatusKey,
-) {
-  return visibility[page].includes(status)
 }

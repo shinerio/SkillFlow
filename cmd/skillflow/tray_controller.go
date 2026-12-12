@@ -8,7 +8,3 @@ type trayController interface {
 	logInfof(format string, args ...any)
 	logErrorf(format string, args ...any)
 }
-
-type trayVisibilityPublisher interface {
-	publishWindowVisibilityChanged(visible bool)
-}

@@ -7,16 +7,8 @@ import (
 	"strings"
 )
 
-func (s *Store) ReadSharedSection(section string, out any) (bool, error) {
-	return s.readSection(s.sharedPath, section, out)
-}
-
 func (s *Store) ReadLocalSection(section string, out any) (bool, error) {
 	return s.readSection(s.localPath, section, out)
-}
-
-func (s *Store) WriteSharedSection(section string, value any) error {
-	return s.writeSection(s.sharedPath, section, value)
 }
 
 func (s *Store) WriteLocalSection(section string, value any) error {

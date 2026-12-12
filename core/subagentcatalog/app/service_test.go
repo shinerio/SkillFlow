@@ -59,9 +59,12 @@ func TestInstallAndUninstallRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// codex is not a default markdown install target, so FindInstallTargets
-	// drops it and only claude-code remains.
-	targets := domain.FindInstallTargets([]string{"claude-code", "codex"})
+	// codex is not a default markdown install target, so ResolveInstallTargets
+	// drops it when no AgentsDir is configured and only claude-code remains.
+	targets := domain.ResolveInstallTargets([]domain.InstallTargetConfig{
+		{AgentName: "claude-code", Enabled: true},
+		{AgentName: "codex", Enabled: true},
+	}, []string{"claude-code", "codex"})
 	if _, err := service.InstallSubagents([]string{"backend-architect"}, targets); err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +84,8 @@ func TestInstallAndUninstallRoundTrip(t *testing.T) {
 		t.Fatalf("unexpected install status: %+v", status)
 	}
 
-	if err := service.UninstallSubagents([]string{"backend-architect"}, domain.FindInstallTargets([]string{"claude-code"})); err != nil {
+	claudeTarget := domain.ResolveInstallTargets([]domain.InstallTargetConfig{{AgentName: "claude-code", Enabled: true}}, []string{"claude-code"})
+	if err := service.UninstallSubagents([]string{"backend-architect"}, claudeTarget); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(claudeFile); !os.IsNotExist(err) {
@@ -89,7 +93,7 @@ func TestInstallAndUninstallRoundTrip(t *testing.T) {
 	}
 
 	// Uninstall is idempotent for missing files.
-	if err := service.UninstallSubagents([]string{"backend-architect"}, domain.FindInstallTargets([]string{"claude-code"})); err != nil {
+	if err := service.UninstallSubagents([]string{"backend-architect"}, claudeTarget); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -101,11 +105,13 @@ func TestInstallRejectsMissingSelection(t *testing.T) {
 	if _, err := service.ImportFromDir(source, "", "", DefaultImportScanDepth); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.InstallSubagents(nil, domain.FindInstallTargets([]string{"claude-code"})); err == nil {
+	claudeTarget := domain.ResolveInstallTargets([]domain.InstallTargetConfig{{AgentName: "claude-code", Enabled: true}}, []string{"claude-code"})
+	if _, err := service.InstallSubagents(nil, claudeTarget); err == nil {
 		t.Fatal("expected error for empty names")
 	}
-	// codex is not a default target, so FindInstallTargets returns empty.
-	if _, err := service.InstallSubagents([]string{"backend-architect"}, domain.FindInstallTargets([]string{"codex"})); err == nil {
+	// codex is not a default target, so ResolveInstallTargets returns empty.
+	codexTarget := domain.ResolveInstallTargets([]domain.InstallTargetConfig{{AgentName: "codex", Enabled: true}}, []string{"codex"})
+	if _, err := service.InstallSubagents([]string{"backend-architect"}, codexTarget); err == nil {
 		t.Fatal("expected error for unsupported target")
 	}
 }

@@ -53,13 +53,6 @@ export function toggleMemoryBatchAgent(selectedAgents: string[], agentType: stri
   return [...selectedAgents, agentType]
 }
 
-export function isMemoryBatchSelected(kind: 'main' | 'module', name: string, selectedModules: string[]): boolean {
-  if (kind === 'main') {
-    return true
-  }
-  return selectedModules.includes(name)
-}
-
 export function isMemoryBatchPushReady(state: MemoryBatchPushState): boolean {
   return state.selectedAgents.length > 0 && state.selectedModules.length > 0
 }

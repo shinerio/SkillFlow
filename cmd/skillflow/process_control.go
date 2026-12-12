@@ -10,13 +10,10 @@ import (
 const (
 	controlCommandShowUI = "show-ui"
 	controlCommandShow   = "show"
-	controlCommandHide   = "hide"
 	controlCommandQuit   = "quit"
 )
 
 type controlEndpoint = daemonipc.Endpoint
-type controlRequest = daemonipc.Request
-type controlResponse = daemonipc.Response
 type loopbackControlServer = daemonipc.Server
 
 func runtimeStateDir() string {

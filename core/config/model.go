@@ -27,8 +27,6 @@ const (
 	ProxyModeSystem         = shellsettings.ProxyModeSystem
 	ProxyModeManual         = shellsettings.ProxyModeManual
 	LogLevelDebug           = "debug"
-	LogLevelInfo            = "info"
-	LogLevelError           = "error"
 	DefaultLogLevel         = logging.DefaultLevelString
 	DefaultRepoScanMaxDepth = agentapp.DefaultRepoScanMaxDepth
 	MinRepoScanMaxDepth     = agentapp.MinRepoScanMaxDepth

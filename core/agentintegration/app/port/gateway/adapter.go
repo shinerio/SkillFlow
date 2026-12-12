@@ -9,8 +9,6 @@ import (
 
 type AgentGateway interface {
 	Name() string
-	DefaultSkillsDir() string
-	Push(ctx context.Context, skills []*skilldomain.InstalledSkill, targetDir string) error
 	Pull(ctx context.Context, sourceDir string) ([]*skilldomain.InstalledSkill, error)
 }
 

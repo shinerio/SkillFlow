@@ -10,14 +10,6 @@ func RegisterProviderFactory(factory Factory) {
 	factories = append(factories, factory)
 }
 
-func RegisteredProviders() []backupdomain.CloudProvider {
-	providers := make([]backupdomain.CloudProvider, 0, len(factories))
-	for _, factory := range factories {
-		providers = append(providers, factory())
-	}
-	return providers
-}
-
 func RegisteredProviderFactories() []Factory {
 	return append([]Factory(nil), factories...)
 }

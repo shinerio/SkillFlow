@@ -18,7 +18,6 @@ import (
 
 type AWSProvider struct {
 	client *s3.Client
-	region string
 }
 
 func NewAWSProvider() *AWSProvider { return &AWSProvider{} }
@@ -51,7 +50,6 @@ func (a *AWSProvider) Init(creds map[string]string) error {
 		)),
 	}
 	a.client = s3.NewFromConfig(cfg)
-	a.region = region
 	return nil
 }
 

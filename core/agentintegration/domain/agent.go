@@ -17,19 +17,6 @@ type AgentProfile struct {
 	Custom        bool     `json:"custom"`
 }
 
-type MissingPushDir struct {
-	Name string `json:"name"`
-	Dir  string `json:"dir"`
-}
-
-type PushConflict struct {
-	SkillID    string `json:"skillId,omitempty"`
-	SkillName  string `json:"skillName"`
-	SkillPath  string `json:"skillPath,omitempty"`
-	AgentName  string `json:"agentName"`
-	TargetPath string `json:"targetPath"`
-}
-
 type AgentSkillCandidate struct {
 	Name         string   `json:"name"`
 	Path         string   `json:"path"`

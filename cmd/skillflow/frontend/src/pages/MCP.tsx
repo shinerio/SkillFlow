@@ -520,13 +520,11 @@ export default function MCP() {
             key: e.key,
             value: e.value ?? '',
             secret: Boolean(e.secret),
-            revealed: false,
           })),
           headerRows: (item.detail.headerEntries ?? []).map((e: any) => ({
             key: e.key,
             value: e.value ?? '',
             secret: Boolean(e.secret),
-            revealed: false,
           })),
         })),
       )
@@ -1493,7 +1491,7 @@ export default function MCP() {
                               {row.key}
                             </span>
                             <input
-                              type={row.secret && !row.revealed ? 'password' : 'text'}
+                              type={row.secret ? 'password' : 'text'}
                               value={row.value}
                               placeholder={row.secret ? t('mcp.secretValuePlaceholder') : t('mcp.valuePlaceholder')}
                               onChange={e =>

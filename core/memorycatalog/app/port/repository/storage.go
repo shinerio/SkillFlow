@@ -22,11 +22,6 @@ type MemoryStorage interface {
 	SavePushConfig(cfg domain.MemoryPushConfig) error
 	GetAllPushConfigs() ([]domain.MemoryPushConfig, error)
 
-	GetModulePushTargets(moduleName string) (domain.ModulePushTargets, error)
-	SaveModulePushTargets(targets domain.ModulePushTargets) error
-	GetAllModulePushTargets() ([]domain.ModulePushTargets, error)
-	DeleteModulePushTargets(moduleName string) error
-
 	GetModuleEnabled(moduleName string) (*bool, error)
 	SaveModuleEnabled(moduleName string, enabled bool) error
 	GetAllModuleEnabled() (map[string]bool, error)
@@ -34,5 +29,4 @@ type MemoryStorage interface {
 
 	GetPushState(agentType string) (domain.MemoryPushState, error)
 	SavePushState(agentType string, state domain.MemoryPushState) error
-	GetAllPushStates() (map[string]domain.MemoryPushState, error)
 }

@@ -41,13 +41,6 @@ type ServerSecrets struct {
 	Headers map[string]string `json:"headers,omitempty"`
 }
 
-func (s ServerSecrets) Clone() ServerSecrets {
-	return ServerSecrets{
-		Env:     cloneStringMap(s.Env),
-		Headers: cloneStringMap(s.Headers),
-	}
-}
-
 func (s ServerSecrets) IsEmpty() bool {
 	return len(s.Env) == 0 && len(s.Headers) == 0
 }
@@ -178,10 +171,6 @@ func (s *MCPServer) MissingSecrets(local ServerSecrets) []MissingSecretItem {
 		}
 	}
 	return missing
-}
-
-func (s *MCPServer) IsReadyToPush(local ServerSecrets) bool {
-	return len(s.MissingSecrets(local)) == 0
 }
 
 func (s *MCPServer) Resolve(local ServerSecrets) (ResolvedMCPServer, error) {

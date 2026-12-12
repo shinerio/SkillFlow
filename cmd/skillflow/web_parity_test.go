@@ -24,8 +24,6 @@ var webMethodDenylist = map[string]string{
 	"DownloadAppUpdate":      "desktop-only binary download",
 	"ExportPromptsByNames":   "dialog-coupled; use ExportPromptsToBytes",
 	"GetBackendClientConfig": "desktop helper discovery only",
-	"Greet":                  "test template leftover",
-	"ImportPrompts":          "dialog-coupled; use PrepareImportPromptsFromUpload",
 	"OpenAppDataDir":         "shell method implemented in the browser",
 	"OpenFolderDialog":       "shell method implemented in the browser",
 	"OpenGitBackupDir":       "shell method implemented in the browser",

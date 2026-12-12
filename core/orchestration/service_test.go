@@ -287,7 +287,6 @@ func TestImportLocalSkill_ImportsWithoutAutoInstall(t *testing.T) {
 	result, err := svc.ImportLocalSkill(context.Background(), ImportLocalCommand{
 		SourceDir:         "/tmp/demo-skill",
 		Category:          "",
-		AgentProfiles:     []agentdomain.AgentProfile{{Name: "codex", Enabled: true}},
 		TriggerAutoBackup: true,
 	})
 	require.NoError(t, err)
@@ -334,7 +333,6 @@ func TestImportRepoSourceSkills_SetsSourceMetadataWithoutAutoInstall(t *testing.
 		RepoRootDir:       "/tmp/cache/demo",
 		CanonicalRepoURL:  "https://github.com/acme/demo",
 		Category:          "",
-		AgentProfiles:     []agentdomain.AgentProfile{{Name: "codex", Enabled: true}},
 		TriggerAutoBackup: true,
 	})
 	require.NoError(t, err)
@@ -790,10 +788,9 @@ func TestCompensateRestore_ClonesNewReposWithoutAutoInstall(t *testing.T) {
 		},
 	})
 	result, err := svc.CompensateRestore(context.Background(), RestoreCompensationCommand{
-		Before:        before,
-		Source:        "backup.restore",
-		AgentProfiles: []agentdomain.AgentProfile{{Name: "codex", Enabled: true}},
-		ProxyURL:      "http://proxy.local",
+		Before:   before,
+		Source:   "backup.restore",
+		ProxyURL: "http://proxy.local",
 	})
 	require.NoError(t, err)
 	require.Len(t, result.RestoredSkills, 1)

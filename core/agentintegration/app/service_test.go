@@ -17,9 +17,9 @@ import (
 )
 
 func newService() *agentapp.Service {
-	return agentapp.NewService(func(profile domain.AgentProfile) gatewayport.AgentGateway {
+	return agentapp.NewServiceWithInstallRepository(func(profile domain.AgentProfile) gatewayport.AgentGateway {
 		return gatewayinfra.NewFilesystemAdapter(profile.Name, profile.PushDir)
-	})
+	}, nil, nil)
 }
 
 func writeSkillDir(t *testing.T, root, name, content string) string {
@@ -48,7 +48,7 @@ func findEntryByName(entries []domain.AgentSkillEntry, name string) (domain.Agen
 	return domain.AgentSkillEntry{}, false
 }
 
-func TestServiceEnabledProfilesAndMissingPushDirs(t *testing.T) {
+func TestServiceEnabledProfiles(t *testing.T) {
 	service := newService()
 	existingDir := t.TempDir()
 	profiles := []domain.AgentProfile{
@@ -59,46 +59,6 @@ func TestServiceEnabledProfilesAndMissingPushDirs(t *testing.T) {
 	enabled := service.EnabledProfiles(profiles)
 	require.Len(t, enabled, 1)
 	assert.Equal(t, "codex", enabled[0].Name)
-
-	missing, err := service.CheckMissingPushDirs(profiles, []string{"codex", "claude-code"})
-	require.NoError(t, err)
-	require.Len(t, missing, 1)
-	assert.Equal(t, "claude-code", missing[0].Name)
-}
-
-func TestServicePushSkillsHandlesConflictsAndForce(t *testing.T) {
-	service := newService()
-	ctx := context.Background()
-	srcRoot := t.TempDir()
-	pushDir := t.TempDir()
-
-	alphaDir := writeSkillDir(t, srcRoot, "alpha", "# alpha\nNew\n")
-	betaDir := writeSkillDir(t, srcRoot, "beta", "# beta\nNew\n")
-	existingAlpha := writeSkillDir(t, pushDir, "alpha", "# alpha\nOld\n")
-	require.DirExists(t, existingAlpha)
-
-	profiles := []domain.AgentProfile{{
-		Name:    "codex",
-		PushDir: pushDir,
-		Enabled: true,
-	}}
-	skills := []*skilldomain.InstalledSkill{
-		{ID: "alpha-id", Name: "alpha", Path: alphaDir},
-		{ID: "beta-id", Name: "beta", Path: betaDir},
-	}
-
-	conflicts, err := service.PushSkills(ctx, profiles, []string{"codex"}, skills, false)
-	require.NoError(t, err)
-	require.Len(t, conflicts, 1)
-	assert.Equal(t, "alpha", conflicts[0].SkillName)
-	assert.FileExists(t, filepath.Join(pushDir, "beta", "skill.md"))
-
-	_, err = service.PushSkills(ctx, profiles, []string{"codex"}, skills, true)
-	require.NoError(t, err)
-
-	alphaData, err := os.ReadFile(filepath.Join(pushDir, "alpha", "skill.md"))
-	require.NoError(t, err)
-	assert.Equal(t, "# alpha\nNew\n", string(alphaData))
 }
 
 func TestServiceScansAndListsAgentSkillsWithPresence(t *testing.T) {

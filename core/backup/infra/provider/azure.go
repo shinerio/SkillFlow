@@ -202,8 +202,5 @@ func accountNameFromAzureServiceURL(raw string) string {
 		return ""
 	}
 	parts := strings.Split(host, ".")
-	if len(parts) == 0 {
-		return ""
-	}
 	return strings.TrimSpace(parts[0])
 }

@@ -38,9 +38,6 @@ func skillflowTrayOnApplicationWillHide() {
 func skillflowTrayOnApplicationDidHide() {
 	go withDarwinTrayController(func(controller trayController) {
 		applyDarwinAccessoryPolicy()
-		if publisher, ok := controller.(trayVisibilityPublisher); ok {
-			publisher.publishWindowVisibilityChanged(false)
-		}
 		controller.logInfof("main window hide completed, mode=menu_bar")
 	})
 }

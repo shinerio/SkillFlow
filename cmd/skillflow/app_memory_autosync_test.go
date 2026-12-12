@@ -5,8 +5,14 @@ import (
 	"path/filepath"
 	"testing"
 
+	agentdomain "github.com/shinerio/skillflow/core/agentintegration/domain"
 	"github.com/shinerio/skillflow/core/config"
+	memorycatalogapp "github.com/shinerio/skillflow/core/memorycatalog/app"
+	memorypushgw "github.com/shinerio/skillflow/core/memorycatalog/app/port/gateway"
 	memorydomain "github.com/shinerio/skillflow/core/memorycatalog/domain"
+	memoryadapters "github.com/shinerio/skillflow/core/memorycatalog/infra/adapters"
+	memorygw "github.com/shinerio/skillflow/core/memorycatalog/infra/gateway"
+	memoryrepo "github.com/shinerio/skillflow/core/memorycatalog/infra/repository"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -27,7 +33,7 @@ func TestSyncMemoryToAutoPushAgentsPushesAllModulesToEnabledAgents(t *testing.T)
 
 	app := NewApp()
 	app.config = svc
-	app.memoryService, app.memoryPushService = newMemoryServices(app)
+	app.memoryService, app.memoryPushService = newTestMemoryServices(app)
 
 	_, err := app.memoryService.SaveMainMemory("Main memory")
 	require.NoError(t, err)
@@ -64,7 +70,7 @@ func TestSaveMemoryPushConfigAutoPushesExistingMemoryImmediately(t *testing.T) {
 
 	app := NewApp()
 	app.config = svc
-	app.memoryService, app.memoryPushService = newMemoryServices(app)
+	app.memoryService, app.memoryPushService = newTestMemoryServices(app)
 
 	_, err := app.memoryService.SaveMainMemory("Main memory")
 	require.NoError(t, err)
@@ -93,7 +99,7 @@ func TestSetModuleMemoryEnabledFalseRemovesModuleFromAutoPushAgents(t *testing.T
 
 	app := NewApp()
 	app.config = svc
-	app.memoryService, app.memoryPushService = newMemoryServices(app)
+	app.memoryService, app.memoryPushService = newTestMemoryServices(app)
 
 	_, err := app.memoryService.SaveMainMemory("Main memory")
 	require.NoError(t, err)
@@ -134,7 +140,7 @@ func TestSetModuleMemoryEnabledTrueRestoresModuleToAutoPushAgents(t *testing.T) 
 
 	app := NewApp()
 	app.config = svc
-	app.memoryService, app.memoryPushService = newMemoryServices(app)
+	app.memoryService, app.memoryPushService = newTestMemoryServices(app)
 
 	_, err := app.memoryService.SaveMainMemory("Main memory")
 	require.NoError(t, err)
@@ -178,7 +184,7 @@ func TestDeleteModuleMemoryRemovesModuleFromAutoPushAgents(t *testing.T) {
 
 	app := NewApp()
 	app.config = svc
-	app.memoryService, app.memoryPushService = newMemoryServices(app)
+	app.memoryService, app.memoryPushService = newTestMemoryServices(app)
 
 	_, err := app.memoryService.SaveMainMemory("Main memory")
 	require.NoError(t, err)
@@ -200,4 +206,35 @@ func TestDeleteModuleMemoryRemovesModuleFromAutoPushAgents(t *testing.T) {
 
 	assert.FileExists(t, filepath.Join(dataDir, "codex", "rules", "sf-style.md"))
 	assert.NoFileExists(t, filepath.Join(dataDir, "codex", "rules", "sf-testing.md"))
+}
+
+func newTestMemoryServices(a *App) (*memorycatalogapp.MemoryService, *memorycatalogapp.PushService) {
+	storage := memoryrepo.NewFsStorage(a.dataDir())
+
+	profilesProvider := func() []agentdomain.AgentProfile {
+		cfg, _ := a.config.Load()
+		return cfg.Agents
+	}
+	agentGw := memorygw.NewAgentConfigGateway(profilesProvider)
+
+	pusherResolver := func(agentType string) (memorypushgw.AgentMemoryPusher, bool) {
+		switch agentType {
+		case "claude-code":
+			return memoryadapters.NewClaudeCodeAdapter(), true
+		case "codex":
+			return memoryadapters.NewCodexAdapter(), true
+		case "antigravity":
+			return memoryadapters.NewAntigravityAdapter(), true
+		case "opencode":
+			return memoryadapters.NewOpenCodeAdapter(), true
+		case "openclaw":
+			return memoryadapters.NewOpenClawAdapter(), true
+		default:
+			return memoryadapters.NewCustomAdapter(), true
+		}
+	}
+
+	svc := memorycatalogapp.NewMemoryService(storage)
+	pushSvc := memorycatalogapp.NewPushService(storage, agentGw, pusherResolver)
+	return svc, pushSvc
 }

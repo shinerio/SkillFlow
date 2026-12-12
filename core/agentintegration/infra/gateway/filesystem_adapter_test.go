@@ -9,7 +9,6 @@ import (
 
 	agentdomain "github.com/shinerio/skillflow/core/agentintegration/domain"
 	agentgateway "github.com/shinerio/skillflow/core/agentintegration/infra/gateway"
-	skilldomain "github.com/shinerio/skillflow/core/skillcatalog/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,20 +17,6 @@ func writeSkill(t *testing.T, dir, mdName string) {
 	t.Helper()
 	require.NoError(t, os.MkdirAll(dir, 0755))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, mdName), []byte("# skill"), 0644))
-}
-
-func TestFilesystemAdapterPushFlattens(t *testing.T) {
-	src := t.TempDir()
-	dst := t.TempDir()
-	skillDir := filepath.Join(src, "coding", "my-skill")
-	writeSkill(t, skillDir, "skill.md")
-	sk := &skilldomain.InstalledSkill{Name: "my-skill", Path: skillDir}
-
-	adapter := agentgateway.NewFilesystemAdapter("test-agent", "")
-	require.NoError(t, adapter.Push(context.Background(), []*skilldomain.InstalledSkill{sk}, dst))
-
-	_, err := os.Stat(filepath.Join(dst, "my-skill", "skill.md"))
-	assert.NoError(t, err)
 }
 
 func TestFilesystemAdapterPullFlat(t *testing.T) {
@@ -133,10 +118,8 @@ func TestCodexApplySkillEnablementDisablesEveryMatchingPath(t *testing.T) {
 		},
 	}
 
-	configured := adapter
-	configuredValue := *configured
-	configuredValueName := &configuredValue
-	configuredValueNameTestHackSetCodexConfigPath(configuredValueName, configPath)
+	configuredValueName := adapter
+	configuredValueName.TestSetCodexConfigPath(configPath)
 
 	require.NoError(t, configuredValueName.ApplySkillEnablement(agentdomain.AgentProfile{Name: "codex"}, skills))
 
@@ -170,11 +153,9 @@ func TestCodexApplySkillEnablementRemovesManagedEntriesWhenEnabled(t *testing.T)
 	}, "\n")), 0o644))
 
 	adapter := agentgateway.NewFilesystemAdapter("codex", "")
-	configured := *adapter
-	configuredValueName := &configured
-	configuredValueNameTestHackSetCodexConfigPath(configuredValueName, configPath)
+	adapter.TestSetCodexConfigPath(configPath)
 
-	require.NoError(t, configuredValueName.ApplySkillEnablement(agentdomain.AgentProfile{Name: "codex"}, []agentdomain.ManagedAgentSkill{
+	require.NoError(t, adapter.ApplySkillEnablement(agentdomain.AgentProfile{Name: "codex"}, []agentdomain.ManagedAgentSkill{
 		{
 			Name:    "react-expert",
 			Enabled: true,
@@ -190,13 +171,4 @@ func TestCodexApplySkillEnablementRemovesManagedEntriesWhenEnabled(t *testing.T)
 	assert.NotContains(t, content, `path = "/tmp/a/react-expert/SKILL.md"`)
 	assert.NotContains(t, content, "enabled = true")
 	assert.Contains(t, content, `path = "/tmp/other/unmanaged/SKILL.md"`)
-}
-
-func configuredValueNameTestHackSetCodexConfigPath(adapter interface{}, configPath string) {
-	switch typed := adapter.(type) {
-	case interface{ TestSetCodexConfigPath(string) }:
-		typed.TestSetCodexConfigPath(configPath)
-	case *agentgateway.FilesystemAdapter:
-		typed.TestSetCodexConfigPath(configPath)
-	}
 }

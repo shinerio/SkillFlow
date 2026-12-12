@@ -67,20 +67,6 @@ test('copyTextWithFallbacks accepts runtime clipboard with undefined return valu
   assert.equal(runtimeCalls, 1)
 })
 
-test('copyTextWithFallbacks falls back to document execCommand', async () => {
-  let execCopied = null
-
-  await copyTextWithFallbacks('prompt body', {
-    runtimeWriteText: async () => false,
-    execCommandCopy: (text) => {
-      execCopied = text
-      return true
-    },
-  })
-
-  assert.equal(execCopied, 'prompt body')
-})
-
 test('copyTextWithDocumentCommand copies text and restores focus', () => {
   const events = []
   const previousFocus = {

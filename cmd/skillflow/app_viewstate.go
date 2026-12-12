@@ -16,7 +16,6 @@ import (
 
 const (
 	installedSkillsSnapshotName = readmodelskills.InstalledSkillsSnapshotName
-	agentPresenceSnapshotName   = readmodelskills.AgentPresenceSnapshotName
 	allStarSkillsSnapshotName   = readmodelskills.AllStarSkillsSnapshotName
 )
 

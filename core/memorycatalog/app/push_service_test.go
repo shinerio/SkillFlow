@@ -64,7 +64,7 @@ func TestComputeAgentHashIgnoresDisabledModules(t *testing.T) {
 		return &recordingPusher{}, true
 	})
 
-	hashWithDisabledIgnored, err := service.ComputeAgentHash("codex")
+	hashWithDisabledIgnored, err := service.ComputeContentHash()
 	require.NoError(t, err)
 
 	expectedHash, err := computeMemoryHash("Main memory", []*domain.ModuleMemory{{Name: "style", Content: "Style rules", Enabled: true}})
@@ -151,22 +151,6 @@ func (s *testMemoryStorage) GetAllPushConfigs() ([]domain.MemoryPushConfig, erro
 	return nil, nil
 }
 
-func (s *testMemoryStorage) GetModulePushTargets(moduleName string) (domain.ModulePushTargets, error) {
-	return domain.ModulePushTargets{}, nil
-}
-
-func (s *testMemoryStorage) SaveModulePushTargets(targets domain.ModulePushTargets) error {
-	panic("unexpected call")
-}
-
-func (s *testMemoryStorage) GetAllModulePushTargets() ([]domain.ModulePushTargets, error) {
-	return nil, nil
-}
-
-func (s *testMemoryStorage) DeleteModulePushTargets(moduleName string) error {
-	panic("unexpected call")
-}
-
 func (s *testMemoryStorage) GetModuleEnabled(moduleName string) (*bool, error) {
 	if module, ok := s.modules[moduleName]; ok {
 		enabled := module.Enabled
@@ -201,10 +185,6 @@ func (s *testMemoryStorage) GetPushState(agentType string) (domain.MemoryPushSta
 func (s *testMemoryStorage) SavePushState(agentType string, state domain.MemoryPushState) error {
 	s.pushState[agentType] = state
 	return nil
-}
-
-func (s *testMemoryStorage) GetAllPushStates() (map[string]domain.MemoryPushState, error) {
-	return s.pushState, nil
 }
 
 type testAgentConfigGateway struct {

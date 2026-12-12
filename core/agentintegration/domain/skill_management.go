@@ -21,13 +21,6 @@ type SkillManagementConfig struct {
 	AgentStates []AgentSkillState
 }
 
-type AgentSkillManagement = SkillManagementConfig
-
-type ManagedSkillInstance struct {
-	SkillName string
-	Path      string
-}
-
 type ManagedSkillName struct {
 	SkillName   string
 	GroupName   string
@@ -64,18 +57,6 @@ func FindAgentSkillState(agentName string, states []AgentSkillState) (AgentSkill
 	return AgentSkillState{}, false
 }
 
-func FindAssignedGroup(assignments []SkillGroupAssignment, skillName string) string {
-	return normalizedGroupName(ResolveSkillGroup(skillName, assignments))
-}
-
-func IsSkillDisabled(state AgentSkillState, groupName, skillName string) bool {
-	if containsNormalized(state.DisabledSkillNames, skillName) {
-		return true
-	}
-	groupName = strings.TrimSpace(groupName)
-	return groupName != "" && groupName != UngroupedSkillGroup && containsNormalized(state.DisabledGroupNames, groupName)
-}
-
 func ResolveManagedSkillState(agentName, skillName string, cfg SkillManagementConfig) ManagedSkillName {
 	groupName := ResolveSkillGroup(skillName, cfg.Assignments)
 	state, _ := FindAgentSkillState(agentName, cfg.AgentStates)
@@ -99,28 +80,6 @@ func ResolveManagedSkillState(agentName, skillName string, cfg SkillManagementCo
 		SkillName: strings.TrimSpace(skillName),
 		GroupName: normalizedGroupName(groupName),
 	}
-}
-
-func CollapseManagedSkillInstances(agentName string, instances []ManagedSkillInstance, cfg SkillManagementConfig) []ManagedSkillName {
-	byName := map[string]ManagedSkillName{}
-	for _, instance := range instances {
-		skillName := strings.TrimSpace(instance.SkillName)
-		path := strings.TrimSpace(instance.Path)
-		if skillName == "" || path == "" {
-			continue
-		}
-		entry, ok := byName[skillName]
-		if !ok {
-			entry = ResolveManagedSkillState(agentName, skillName, cfg)
-		}
-		entry.Paths = appendIfMissing(entry.Paths, path)
-		byName[skillName] = entry
-	}
-	result := make([]ManagedSkillName, 0, len(byName))
-	for _, entry := range byName {
-		result = append(result, entry)
-	}
-	return result
 }
 
 func normalizedGroupName(groupName string) string {

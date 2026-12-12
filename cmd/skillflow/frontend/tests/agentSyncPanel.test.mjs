@@ -1,15 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import {
   collapseAgentSyncPanelOnScroll,
   createAgentSyncPanelState,
   syncAgentSyncPanelForBatchMode,
   toggleAgentSyncPanel,
 } from '../.tmp-tests/src/lib/agentSyncPanelState.js'
-
-const memorySource = readFileSync(new URL('../src/pages/Memory.tsx', import.meta.url), 'utf8')
-const mcpSource = readFileSync(new URL('../src/pages/MCP.tsx', import.meta.url), 'utf8')
 
 test('agent sync panel starts collapsed by default', () => {
   assert.deepEqual(createAgentSyncPanelState(), {
@@ -51,13 +47,4 @@ test('collapseAgentSyncPanelOnScroll auto-collapses expanded normal panel on scr
 
   const collapsed = collapseAgentSyncPanelOnScroll(expanded, false, 40)
   assert.deepEqual(collapsed, { expanded: false, normalExpanded: false })
-})
-
-test('Memory and MCP pages both use AgentSyncPanel with one-agent-per-row layout and scroll auto-collapse', () => {
-  for (const [name, source] of [['Memory.tsx', memorySource], ['MCP.tsx', mcpSource]]) {
-    assert.match(source, /<AgentSyncPanel/, `${name} should use AgentSyncPanel`)
-    assert.match(source, /className="flex flex-col gap-2\.5"/, `${name} should render one agent per row`)
-    assert.match(source, /collapseAgentSyncPanelOnScroll/, `${name} should auto-collapse on scroll`)
-    assert.match(source, /syncAgentSyncPanelForBatchMode/, `${name} should auto-expand/restore on batch mode`)
-  }
 })

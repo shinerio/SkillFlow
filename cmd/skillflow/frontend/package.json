@@ -10,15 +10,13 @@
     "test:unit": "tsc -p tsconfig.unit.json --pretty false && node --test tests/*.test.mjs"
   },
   "dependencies": {
-    "@radix-ui/react-dialog": "^1.1.15",
     "@ui-sdk/core": "0.1.0-beta.13",
     "@ui-sdk/react": "0.1.0-beta.13",
     "framer-motion": "^12.35.0",
     "lucide-react": "^0.577.0",
     "react": "^19.2.9",
     "react-dom": "^19.2.9",
-    "react-router-dom": "^7.13.1",
-    "zustand": "^5.0.11"
+    "react-router-dom": "^7.13.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",

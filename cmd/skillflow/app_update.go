@@ -45,7 +45,7 @@ func (a *App) GetAppVersion() string {
 }
 
 // CheckAppUpdate queries GitHub Releases API and returns update information.
-func (a *App) CheckAppUpdate() (*AppUpdateInfo, error) {
+func (a *App) checkAppUpdate() (*AppUpdateInfo, error) {
 	a.logDebugf("check app update started")
 	client := a.proxyHTTPClient()
 	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/%s/releases/latest", githubOwner, githubRepo)
@@ -380,7 +380,7 @@ del "%%~f0"
 }
 
 // GetSkippedUpdateVersion returns the version tag that the user chose to skip on startup prompts.
-func (a *App) GetSkippedUpdateVersion() string {
+func (a *App) getSkippedUpdateVersion() string {
 	cfg, err := a.config.Load()
 	if err != nil {
 		return ""
@@ -409,7 +409,7 @@ func (a *App) SetSkippedUpdateVersion(version string) error {
 // EventAppUpdateAvailable so the update dialog opens. Always notifies regardless of the
 // skipped version (used by the manual check in Settings).
 func (a *App) CheckAppUpdateAndNotify() (*AppUpdateInfo, error) {
-	info, err := a.CheckAppUpdate()
+	info, err := a.checkAppUpdate()
 	if err != nil {
 		return nil, err
 	}
@@ -429,12 +429,12 @@ func (a *App) checkAppUpdateOnStartup() {
 	if Version == "dev" {
 		return
 	}
-	info, err := a.CheckAppUpdate()
+	info, err := a.checkAppUpdate()
 	if err != nil || !info.HasUpdate {
 		return
 	}
 	// Suppress the startup prompt when the user explicitly skipped this version.
-	skipped := a.GetSkippedUpdateVersion()
+	skipped := a.getSkippedUpdateVersion()
 	if skipped != "" && skipped == info.LatestVersion {
 		a.logDebugf("check app update: version %s is skipped by user, suppressing startup prompt", info.LatestVersion)
 		return

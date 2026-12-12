@@ -24,14 +24,6 @@ type InstallTargetConfig struct {
 	Enabled    bool   `json:"enabled"`
 }
 
-// SupportedInstallAgentNames lists the built-in agents that accept markdown
-// agent definition files. Codex and OpenClaw are excluded by default because
-// their agent formats require conversion from markdown, but users can still
-// configure an AgentsDir for them manually.
-func SupportedInstallAgentNames() []string {
-	return []string{"claude-code", "antigravity", "opencode", "copilot"}
-}
-
 // DefaultInstallTargets returns the default agents-directory install targets
 // for every supported markdown-agent tool. Used as a fallback when the
 // application config has no AgentsDir configured for a built-in agent.
@@ -86,27 +78,6 @@ func ResolveInstallTargets(configs []InstallTargetConfig, agentNames []string) [
 			}
 		}
 		targets = append(targets, InstallTarget{AgentName: name, Dir: dir})
-	}
-	return targets
-}
-
-// FindInstallTargets filters the default install targets down to the given
-// agent names. Unknown names are ignored; an empty result means none of the
-// requested agents support markdown agent files. Retained for fallback and
-// compatibility.
-func FindInstallTargets(agentNames []string) []InstallTarget {
-	if len(agentNames) == 0 {
-		return nil
-	}
-	wanted := make(map[string]struct{}, len(agentNames))
-	for _, name := range agentNames {
-		wanted[name] = struct{}{}
-	}
-	targets := make([]InstallTarget, 0, len(agentNames))
-	for _, target := range DefaultInstallTargets() {
-		if _, ok := wanted[target.AgentName]; ok {
-			targets = append(targets, target)
-		}
 	}
 	return targets
 }

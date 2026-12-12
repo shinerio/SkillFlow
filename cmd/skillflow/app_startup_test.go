@@ -30,22 +30,6 @@ func TestStartupBackgroundTaskPlanUsesStaggeredDelays(t *testing.T) {
 	assert.Equal(t, 8*time.Second, tasks[3].Delay)
 }
 
-func TestScheduleStartupBackgroundTasksRegistersAllTasks(t *testing.T) {
-	scheduled := make([]time.Duration, 0, 2)
-	executed := make([]string, 0, 2)
-
-	scheduleStartupBackgroundTasks([]startupBackgroundTask{
-		{Name: "first", Delay: 250 * time.Millisecond, Run: func() { executed = append(executed, "first") }},
-		{Name: "second", Delay: time.Second, Run: func() { executed = append(executed, "second") }},
-	}, func(task startupBackgroundTask) {
-		scheduled = append(scheduled, task.Delay)
-		task.Run()
-	})
-
-	assert.Equal(t, []time.Duration{250 * time.Millisecond, time.Second}, scheduled)
-	assert.Equal(t, []string{"first", "second"}, executed)
-}
-
 func TestStartupRunsUpgradeBeforeConfigLoad(t *testing.T) {
 	dir := t.TempDir()
 

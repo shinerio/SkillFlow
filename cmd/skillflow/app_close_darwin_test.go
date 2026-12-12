@@ -41,8 +41,6 @@ func TestBeforeCloseRequestsRuntimeQuitForHelperManagedMacUI(t *testing.T) {
 	assert.True(t, preventClose)
 	assert.Equal(t, 1, quitCalls)
 	assert.True(t, app.uiQuitInProgress())
-	assert.True(t, app.windowVisibilityInit)
-	assert.False(t, app.windowVisible)
 
 	state, ok := app.config.LoadWindowState()
 	require.True(t, ok)

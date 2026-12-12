@@ -138,10 +138,9 @@ func NormalizePromptLinks(links []PromptLink) ([]PromptLink, error) {
 }
 
 func NextAvailableName(base string, existing map[string]struct{}) string {
-	candidate := base
 	index := 2
 	for {
-		candidate = fmt.Sprintf("%s-%d", base, index)
+		candidate := fmt.Sprintf("%s-%d", base, index)
 		if _, exists := existing[candidate]; !exists {
 			return candidate
 		}

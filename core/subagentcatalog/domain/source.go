@@ -3,9 +3,8 @@ package domain
 // Builtin agent source language identifiers. The empty string means "auto",
 // i.e. follow the active UI language.
 const (
-	BuiltinAgentSourceLangAuto = ""
-	BuiltinAgentSourceLangEN   = "en"
-	BuiltinAgentSourceLangZH   = "zh"
+	BuiltinAgentSourceLangEN = "en"
+	BuiltinAgentSourceLangZH = "zh"
 )
 
 // BuiltinAgentRepo describes one built-in agent collection repository that
@@ -45,11 +44,6 @@ func BuiltinRepoByLang(lang string) BuiltinAgentRepo {
 		}
 	}
 	return builtinRepos[0]
-}
-
-// BuiltinRepos returns all built-in agent repositories.
-func BuiltinRepos() []BuiltinAgentRepo {
-	return append([]BuiltinAgentRepo(nil), builtinRepos...)
 }
 
 // ResolveBuiltinSourceLang resolves the effective built-in source language.

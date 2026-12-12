@@ -39,8 +39,6 @@ type InstalledSkill struct {
 
 func (s *InstalledSkill) IsGitHub() bool { return s.Source == SourceGitHub }
 
-func (s *InstalledSkill) IsManual() bool { return s.Source == SourceManual }
-
 func (s *InstalledSkill) HasUpdate() bool {
 	return s.IsGitHub() && s.LatestSHA != "" && s.LatestSHA != s.SourceSHA
 }

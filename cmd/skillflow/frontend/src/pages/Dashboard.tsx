@@ -279,25 +279,21 @@ export default function Dashboard() {
   const allSelected = filtered.length > 0 && filtered.every(sk => selectedIDs.has(sk.id))
 
   const toolbarButtons = listDashboardToolbarActionKeys().map((key) => {
-    switch (key) {
-      case 'batchDelete':
-        return {
-          key,
-          icon: <CheckSquare />,
-          label: t('dashboard.batchDelete'),
-          onClick: toggleSelectMode,
-        }
-      case 'import':
-        return {
-          key,
-          icon: <FolderOpen />,
-          label: t('dashboard.import'),
-          onClick: handleImportButton,
-        }
-      default:
-        return null
+    if (key === 'batchDelete') {
+      return {
+        key,
+        icon: <CheckSquare />,
+        label: t('dashboard.batchDelete'),
+        onClick: toggleSelectMode,
+      }
     }
-  }).filter((btn): btn is NonNullable<typeof btn> => btn !== null)
+    return {
+      key,
+      icon: <FolderOpen />,
+      label: t('dashboard.import'),
+      onClick: handleImportButton,
+    }
+  })
 
   const handleHoverStart = (sk: any, rect: DOMRect) => {
     if (hoverTimer.current) clearTimeout(hoverTimer.current)

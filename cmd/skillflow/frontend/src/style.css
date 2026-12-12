@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@config "../tailwind.config.js";
 
 /* The liquid-glass kit styles its text with Tailwind's dark: variant; drive it from
    the app's attribute-based theme system instead of the OS preference. */
@@ -35,7 +34,6 @@
   --accent-primary: #9ab7f0;
   --accent-secondary: #6f90cb;
   --accent-glow: rgba(111, 144, 203, 0.22);
-  --accent-glow-strong: rgba(111, 144, 203, 0.32);
 
   --btn-primary-bg: #4d6ca8;
   --btn-primary-hover: #446092;
@@ -43,23 +41,18 @@
   --border-base: rgba(255, 255, 255, 0.12);
   --border-surface: rgba(255, 255, 255, 0.16);
   --border-accent: rgba(154, 183, 240, 0.42);
-  --border-accent-glow: rgba(154, 183, 240, 0.42);
 
   --color-success: #40b58a;
   --color-warning: #e8b35a;
   --color-error: #e07b7b;
-  --color-info: #8db2ff;
 
   --shadow-card: 0 14px 30px rgba(0, 0, 0, 0.24);
   --shadow-dialog: 0 28px 60px rgba(0, 0, 0, 0.36);
 
-  --glow-accent: none;
   --glow-accent-sm: none;
-  --glow-btn: none;
 
   --sidebar-border: rgba(255, 255, 255, 0.06);
   --app-shell: radial-gradient(circle at 82% -10%, rgba(111, 144, 203, 0.16), transparent 34%), radial-gradient(circle at 8% 108%, rgba(64, 181, 138, 0.08), transparent 36%), linear-gradient(180deg, #0d1218 0%, #090d12 100%);
-  --glass-bg: rgba(24, 29, 37, 0.72);
   --brand-color: #f2f5fa;
   --brand-shadow: none;
   --shell-divider: rgba(186, 197, 214, 0.18);
@@ -85,7 +78,6 @@
   --accent-primary: #4c7fc6;
   --accent-secondary: #3f70b6;
   --accent-glow: rgba(76, 127, 198, 0.16);
-  --accent-glow-strong: rgba(76, 127, 198, 0.28);
 
   --btn-primary-bg: #3f71bb;
   --btn-primary-hover: #355fa0;
@@ -93,23 +85,18 @@
   --border-base: rgba(67, 94, 131, 0.18);
   --border-surface: rgba(67, 94, 131, 0.24);
   --border-accent: rgba(76, 127, 198, 0.34);
-  --border-accent-glow: rgba(76, 127, 198, 0.58);
 
   --color-success: #11926f;
   --color-warning: #d48b24;
   --color-error: #d95d5d;
-  --color-info: #3b6fd8;
 
   --shadow-card: 0 14px 34px rgba(76, 101, 140, 0.14);
   --shadow-dialog: 0 24px 52px rgba(78, 101, 137, 0.2);
 
-  --glow-accent: 0 12px 28px rgba(76, 127, 198, 0.18);
   --glow-accent-sm: 0 8px 18px rgba(76, 127, 198, 0.15);
-  --glow-btn: 0 12px 24px rgba(63, 113, 187, 0.28);
 
   --sidebar-border: rgba(86, 111, 138, 0.24);
   --app-shell: radial-gradient(circle at top right, rgba(147, 197, 253, 0.22), transparent 30%), radial-gradient(circle at bottom left, rgba(251, 191, 36, 0.1), transparent 32%), linear-gradient(180deg, #f6faff 0%, #edf4fc 52%, #fffdf8 100%);
-  --glass-bg: rgba(255, 255, 255, 0.84);
   --brand-color: #24415f;
   --brand-shadow: 0 8px 18px rgba(118, 144, 182, 0.12);
   --shell-divider: rgba(76, 127, 198, 0.26);
@@ -135,7 +122,6 @@
   --accent-primary: #1f5ce0;
   --accent-secondary: #1848b3;
   --accent-glow: rgba(20, 85, 217, 0.16);
-  --accent-glow-strong: rgba(20, 85, 217, 0.28);
 
   --btn-primary-bg: #1455d9;
   --btn-primary-hover: #0f48bd;
@@ -143,23 +129,18 @@
   --border-base: rgba(15, 23, 42, 0.12);
   --border-surface: rgba(15, 23, 42, 0.18);
   --border-accent: rgba(20, 85, 217, 0.4);
-  --border-accent-glow: rgba(20, 85, 217, 0.68);
 
   --color-success: #0f9f75;
   --color-warning: #d97706;
   --color-error: #dc2626;
-  --color-info: #2563eb;
 
   --shadow-card: 0 12px 30px rgba(116, 129, 152, 0.18);
   --shadow-dialog: 0 26px 60px rgba(102, 116, 141, 0.24);
 
-  --glow-accent: 0 0 16px rgba(20, 85, 217, 0.22);
   --glow-accent-sm: 0 0 10px rgba(20, 85, 217, 0.18);
-  --glow-btn: 0 10px 24px rgba(20, 85, 217, 0.28);
 
   --sidebar-border: rgba(23, 36, 52, 0.12);
   --app-shell: radial-gradient(circle at 82% -10%, rgba(20, 85, 217, 0.1), transparent 34%), radial-gradient(circle at 8% 108%, rgba(15, 159, 117, 0.07), transparent 36%), linear-gradient(180deg, #f7f9fc 0%, #edf1f7 100%);
-  --glass-bg: rgba(255, 255, 255, 0.9);
   --brand-color: #1d2a3c;
   --brand-shadow: 0 10px 22px rgba(20, 85, 217, 0.12);
   --shell-divider: rgba(20, 85, 217, 0.22);
@@ -185,7 +166,6 @@
   --accent-primary: #006947;
   --accent-secondary: #00856a;
   --accent-glow: rgba(0, 105, 71, 0.16);
-  --accent-glow-strong: rgba(0, 105, 71, 0.28);
 
   --btn-primary-bg: #006947;
   --btn-primary-hover: #005c3d;
@@ -193,23 +173,18 @@
   --border-base: rgba(16, 57, 45, 0.14);
   --border-surface: rgba(16, 57, 45, 0.18);
   --border-accent: rgba(0, 105, 71, 0.34);
-  --border-accent-glow: rgba(0, 105, 71, 0.52);
 
   --color-success: #0f8f68;
   --color-warning: #c47b17;
   --color-error: #c85d5d;
-  --color-info: #0f7f92;
 
   --shadow-card: 0 14px 34px rgba(0, 78, 54, 0.12);
   --shadow-dialog: 0 24px 52px rgba(0, 72, 50, 0.18);
 
-  --glow-accent: 0 12px 28px rgba(0, 105, 71, 0.14);
   --glow-accent-sm: 0 8px 18px rgba(0, 105, 71, 0.12);
-  --glow-btn: 0 10px 24px rgba(0, 105, 71, 0.24);
 
   --sidebar-border: rgba(16, 57, 45, 0.12);
   --app-shell: radial-gradient(circle at top right, rgba(105, 246, 184, 0.24), transparent 30%), radial-gradient(circle at bottom left, rgba(0, 220, 253, 0.1), transparent 34%), linear-gradient(180deg, #f4fff8 0%, #e8fff3 54%, #f9fffb 100%);
-  --glass-bg: rgba(255, 255, 255, 0.86);
   --brand-color: #0f4d38;
   --brand-shadow: 0 8px 18px rgba(0, 105, 71, 0.08);
   --shell-divider: rgba(0, 105, 71, 0.18);
@@ -267,40 +242,6 @@ body {
     color: var(--text-muted);
   }
 
-  .select-base {
-    @apply rounded-lg px-3 py-2 text-sm outline-none w-full transition-all duration-200 appearance-none;
-    background-color: var(--bg-elevated);
-    color: var(--text-primary);
-    border: 1px solid var(--border-base);
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: right 10px center;
-    padding-right: 32px;
-  }
-
-  .select-base:focus {
-    border-color: var(--border-accent);
-    box-shadow: var(--glow-accent-sm);
-  }
-
-  .btn-primary {
-    @apply rounded-lg px-4 py-2 text-sm font-medium text-white transition-all duration-200 active:scale-[0.97];
-    background-color: var(--btn-primary-bg);
-    border: 1px solid color-mix(in srgb, var(--btn-primary-bg) 78%, white 22%);
-    box-shadow: 0 10px 22px color-mix(in srgb, var(--btn-primary-bg) 28%, transparent);
-    text-shadow: 0 1px 0 rgba(10, 14, 24, 0.18);
-  }
-
-  .btn-primary:hover:not(:disabled) {
-    background-color: var(--btn-primary-hover);
-    box-shadow: var(--glow-btn);
-    transform: translateY(-1px);
-  }
-
-  .btn-primary:disabled {
-    @apply opacity-50 cursor-not-allowed;
-  }
-
   .btn-secondary {
     @apply rounded-lg px-4 py-2 text-sm transition-all duration-200 active:scale-[0.97];
     background-color: var(--bg-overlay);
@@ -315,7 +256,6 @@ body {
     transform: translateY(-1px);
   }
 
-  .btn-primary:focus-visible,
   .btn-secondary:focus-visible {
     outline: none;
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--bg-base) 45%, transparent),
