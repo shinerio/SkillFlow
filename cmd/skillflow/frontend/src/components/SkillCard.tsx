@@ -124,6 +124,7 @@ export default function SkillCard({
     <>
       <div
         ref={cardRef}
+        data-skill-card-id={skill.id}
         draggable={!selectMode}
         onDragStart={e => {
           if (selectMode) return
