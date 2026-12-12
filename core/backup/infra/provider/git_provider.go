@@ -492,31 +492,6 @@ func (p *GitProvider) PendingChanges(localDir string) ([]backupdomain.RemoteFile
 	return parseGitStatusChanges(localDir, out), nil
 }
 
-func (p *GitProvider) List(_ context.Context, _, _ string) ([]backupdomain.RemoteFile, error) {
-	if p.localDir == "" {
-		return nil, nil
-	}
-	out, err := p.run(p.localDir, "ls-files")
-	if err != nil {
-		return nil, nil
-	}
-	var files []backupdomain.RemoteFile
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		full := filepath.Join(p.localDir, line)
-		info, statErr := os.Stat(full)
-		var size int64
-		if statErr == nil {
-			size = info.Size()
-		}
-		files = append(files, backupdomain.RemoteFile{Path: line, Size: size})
-	}
-	return files, nil
-}
-
 func (p *GitProvider) ResolveConflictUseLocal(localDir string) error {
 	if err := p.ensureExistingRepo(localDir); err != nil {
 		return err

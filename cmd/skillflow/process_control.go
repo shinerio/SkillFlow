@@ -47,7 +47,3 @@ func readControlEndpoint(statePath string) (controlEndpoint, error) {
 func pruneStaleLoopbackControlState(statePath string) error {
 	return daemonipc.PruneStaleState(statePath)
 }
-
-func writeControlEndpoint(statePath string, endpoint controlEndpoint) error {
-	return daemonipc.WriteEndpointForTesting(statePath, endpoint)
-}

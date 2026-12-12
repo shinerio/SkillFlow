@@ -11,11 +11,9 @@ import (
 
 type fakeProvider struct {
 	name          string
-	listFiles     []backupdomain.RemoteFile
 	pendingFiles  []backupdomain.RemoteFile
 	restoreErr    error
 	syncErr       error
-	listErr       error
 	resolveLocal  error
 	resolveRemote error
 	inited        map[string]string
@@ -31,9 +29,6 @@ func (f *fakeProvider) Sync(ctx context.Context, localDir, bucket, remotePath st
 }
 func (f *fakeProvider) Restore(ctx context.Context, bucket, remotePath, localDir string) error {
 	return f.restoreErr
-}
-func (f *fakeProvider) List(ctx context.Context, bucket, remotePath string) ([]backupdomain.RemoteFile, error) {
-	return f.listFiles, f.listErr
 }
 func (f *fakeProvider) RequiredCredentials() []backupdomain.CredentialField { return nil }
 func (f *fakeProvider) PendingChanges(localDir string) ([]backupdomain.RemoteFile, error) {
@@ -71,31 +66,6 @@ func TestRunBackupUsesGitPendingChangesWithoutSnapshotPersistence(t *testing.T) 
 	}
 	if result.RootDir != dataDir {
 		t.Fatalf("unexpected backup root: %s", result.RootDir)
-	}
-}
-
-func TestListRemoteBackupFilesDelegatesToProvider(t *testing.T) {
-	provider := &fakeProvider{
-		name: "mock",
-		listFiles: []backupdomain.RemoteFile{
-			{Path: "skills/demo/skill.md", Size: 10},
-		},
-	}
-	svc := NewService(func(name string) (backupdomain.CloudProvider, bool) {
-		return provider, true
-	})
-
-	files, err := svc.ListRemoteBackupFiles(context.Background(), backupdomain.BackupProfile{
-		Provider:    "mock",
-		BucketName:  "bucket",
-		RemotePath:  "root",
-		Credentials: map[string]string{"key": "value"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(files) != 1 || files[0].Path != "skills/demo/skill.md" {
-		t.Fatalf("unexpected files: %+v", files)
 	}
 }
 

@@ -388,7 +388,7 @@ UpdateStarredRepo(url) / UpdateStarredReposByKind(kind)
 - 技能自动更新（强制覆盖成功）
 - 从收藏仓库导入
 
-通过 Wails 事件系统向前端推送进度事件：`backup.started`、`backup.progress`、`backup.completed`、`backup.failed`。
+通过 Wails 事件系统向前端推送进度事件：`backup.progress`、`backup.completed`、`backup.failed`。
 
 ### Git 同步（仅 git 服务商）
 
@@ -619,7 +619,6 @@ Go 后端通过 Wails runtime 向前端推送的事件：
 
 | 事件 | 触发时机 | 载荷 |
 |------|---------|------|
-| `backup.started` | 自动备份开始 | — |
 | `backup.progress` | 每上传一个文件 | `{ currentFile: string }` |
 | `backup.completed` | 备份完成 | `{ files: Array<{ path, size, action }> }` |
 | `backup.failed` | 备份出错 | — |
@@ -627,7 +626,6 @@ Go 后端通过 Wails runtime 向前端推送的事件：
 | `skills.update_failed` | 单个技能自动强制更新失败 | `{ skillId, skillName, reason, trigger }` |
 | `star.sync.progress` | 单个仓库同步完成 | `{ repoURL, repoName, syncError }` |
 | `star.sync.done` | 所有仓库同步完成 | — |
-| `git.sync.started` | Git 拉取/推送开始 | — |
 | `git.sync.completed` | Git 同步成功 | 由备份 / 恢复 / 冲突解决触发时为 `{ files: Array<{ path, size, action }> }` |
 | `git.sync.failed` | Git 同步出错 | — |
 | `git.conflict` | 检测到 Git 合并冲突 | `{ message: string, files?: string[] }` |

@@ -32,8 +32,8 @@ const MARGIN = { x: 40, top: 40, bottom: 120 }
 const CAP = 1.2
 const REST_BEND = 0.55
 
-/** Shared by Checkbox and RadioGroup: a glass cap over a recessed box whose mark draws beneath it. */
-export function useGlassCap({
+/** A glass cap over a recessed box whose mark draws beneath it. */
+function useGlassCap({
   box,
   radius,
   on,

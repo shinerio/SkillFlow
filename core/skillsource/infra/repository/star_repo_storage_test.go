@@ -9,12 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/shinerio/skillflow/core/platform/appdata"
 	sourcedomain "github.com/shinerio/skillflow/core/skillsource/domain"
 )
 
 func TestStarRepoStorageLoadEmpty(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "star_repos.json")
-	s := NewStarRepoStorage(path)
+	s := NewStarRepoStorageWithBuiltinsAndCacheDir(path, nil, appdata.RepoCacheDir(filepath.Dir(path)))
 	repos, err := s.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -27,7 +28,7 @@ func TestStarRepoStorageLoadEmpty(t *testing.T) {
 func TestStarRepoStorageSaveLoad(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "star_repos.json")
-	s := NewStarRepoStorage(path)
+	s := NewStarRepoStorageWithBuiltinsAndCacheDir(path, nil, appdata.RepoCacheDir(filepath.Dir(path)))
 	localDir := filepath.Join(dir, "cache", "repos", "github.com", "a", "b")
 	want := []sourcedomain.StarRepo{
 		{Kind: sourcedomain.StarRepoKindSkill, URL: "https://github.com/a/b", Name: "a/b", LocalDir: localDir, LastSync: time.Time{}},
@@ -57,7 +58,7 @@ func TestStarRepoStorageSaveLoad(t *testing.T) {
 func TestStarRepoStorageSaveLoadPersistsLocalStateInLocalFileOnly(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "star_repos.json")
-	s := NewStarRepoStorage(path)
+	s := NewStarRepoStorageWithBuiltinsAndCacheDir(path, nil, appdata.RepoCacheDir(filepath.Dir(path)))
 	localDir := filepath.Join(dir, "cache", "repos", "github.com", "a", "b")
 	lastSync := time.Now().UTC().Truncate(time.Second)
 	want := []sourcedomain.StarRepo{
@@ -124,7 +125,7 @@ func TestStarRepoStorageLoadMigratesLegacyLocalFieldsToLocalFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := NewStarRepoStorage(path)
+	s := NewStarRepoStorageWithBuiltinsAndCacheDir(path, nil, appdata.RepoCacheDir(filepath.Dir(path)))
 	got, err := s.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -153,7 +154,7 @@ func TestStarRepoStorageLoadCorrupt(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{not valid json"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	s := NewStarRepoStorage(path)
+	s := NewStarRepoStorageWithBuiltinsAndCacheDir(path, nil, appdata.RepoCacheDir(filepath.Dir(path)))
 	_, err := s.Load()
 	if err == nil {
 		t.Fatal("expected error for corrupt JSON, got nil")
@@ -173,7 +174,7 @@ func TestStarRepoStorageLoadMigratesAbsoluteLocalDir(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := NewStarRepoStorage(path)
+	s := NewStarRepoStorageWithBuiltinsAndCacheDir(path, nil, appdata.RepoCacheDir(filepath.Dir(path)))
 	got, err := s.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -194,7 +195,7 @@ func TestStarRepoStorageResolvesLocalDirFromCustomRepoCacheRoot(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "star_repos.json")
 	cacheRoot := filepath.Join(dir, "volumes", "repo-cache")
-	s := NewStarRepoStorageWithCacheDir(path, cacheRoot)
+	s := NewStarRepoStorageWithBuiltinsAndCacheDir(path, nil, cacheRoot)
 	repos := []sourcedomain.StarRepo{{
 		URL:    "https://github.com/a/b",
 		Name:   "a/b",
@@ -233,7 +234,7 @@ func TestStarRepoStorageLoadSeedsBuiltinsOnlyOnFirstInit(t *testing.T) {
 		"https://github.com/ComposioHQ/awesome-claude-skills.git",
 		"https://github.com/affaan-m/everything-claude-code.git",
 	}
-	s := NewStarRepoStorageWithBuiltins(path, builtins)
+	s := NewStarRepoStorageWithBuiltinsAndCacheDir(path, builtins, appdata.RepoCacheDir(dir))
 
 	first, err := s.Load()
 	if err != nil {
@@ -270,7 +271,7 @@ func TestStarRepoStorageLoadSeedsBuiltinsOnlyOnFirstInit(t *testing.T) {
 
 func TestStarRepoStorageLoadDoesNotSeedWhenBuiltinsEmpty(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "star_repos.json")
-	s := NewStarRepoStorageWithBuiltins(path, nil)
+	s := NewStarRepoStorageWithBuiltinsAndCacheDir(path, nil, appdata.RepoCacheDir(filepath.Dir(path)))
 	repos, err := s.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -283,7 +284,7 @@ func TestStarRepoStorageLoadDoesNotSeedWhenBuiltinsEmpty(t *testing.T) {
 func TestStarRepoStoragePersistsAndRestoresKinds(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "star_repos.json")
-	s := NewStarRepoStorage(path)
+	s := NewStarRepoStorageWithBuiltinsAndCacheDir(path, nil, appdata.RepoCacheDir(filepath.Dir(path)))
 	want := []sourcedomain.StarRepo{
 		{Kind: sourcedomain.StarRepoKindSkill, URL: "https://github.com/a/shared", Name: "a/shared", Source: "github.com/a/shared"},
 		{Kind: sourcedomain.StarRepoKindSubagent, URL: "https://github.com/a/shared", Name: "a/shared", Source: "github.com/a/shared"},

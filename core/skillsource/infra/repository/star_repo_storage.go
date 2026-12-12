@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/shinerio/skillflow/core/platform/appdata"
 	platformgit "github.com/shinerio/skillflow/core/platform/git"
 	sourcedomain "github.com/shinerio/skillflow/core/skillsource/domain"
 )
@@ -20,19 +19,6 @@ type StarRepoStorage struct {
 	cacheRoot       string
 	builtinRepoURLs []string
 	mu              sync.Mutex
-}
-
-func NewStarRepoStorage(path string) *StarRepoStorage {
-	return NewStarRepoStorageWithBuiltins(path, nil)
-}
-
-func NewStarRepoStorageWithCacheDir(path string, cacheRoot string) *StarRepoStorage {
-	return NewStarRepoStorageWithBuiltinsAndCacheDir(path, nil, cacheRoot)
-}
-
-func NewStarRepoStorageWithBuiltins(path string, builtinRepoURLs []string) *StarRepoStorage {
-	cleanPath := filepath.Clean(path)
-	return NewStarRepoStorageWithBuiltinsAndCacheDir(path, builtinRepoURLs, appdata.RepoCacheDir(filepath.Dir(cleanPath)))
 }
 
 func NewStarRepoStorageWithBuiltinsAndCacheDir(path string, builtinRepoURLs []string, cacheRoot string) *StarRepoStorage {

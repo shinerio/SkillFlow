@@ -44,7 +44,7 @@ export type ToolSkillsContentScrollMode = 'page' | 'pane'
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 export const ungroupedLabel = 'Ungrouped'
 export const toolSkillsSidebarAllKey = 'all'
-export const toolSkillsSidebarUngroupedKey = 'ungrouped'
+const toolSkillsSidebarUngroupedKey = 'ungrouped'
 
 export function buildToolSkillsNavItems(agents: Array<{ name: string }>): ToolSkillsNavItem[] {
   return [

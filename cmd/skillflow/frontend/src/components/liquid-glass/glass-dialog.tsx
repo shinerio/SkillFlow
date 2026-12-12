@@ -11,7 +11,6 @@
 // grown by the space around them, so the two curves run together.
 //
 //   <GlassDialog>
-//     <GlassDialogTrigger>Rename</GlassDialogTrigger>
 //     <GlassDialogContent>
 //       <GlassDialogTitle>Rename Board</GlassDialogTitle>
 //       <GlassDialogDescription>Everyone on the team will see the new name.</GlassDialogDescription>
@@ -22,7 +21,7 @@
 //     </GlassDialogContent>
 //   </GlassDialog>
 //
-// The trigger is a GlassButton (`asChild` puts it on your own element); without one, open it
+// Open it
 // yourself with `open` / `onOpenChange` or a controller (`createDialogController`).
 // `inline` on the content keeps the dialog and its dim inside the positioned box around it
 // (an app preview) instead of over the page; pair it with `modal="trap-focus"`.
@@ -35,16 +34,13 @@
 // press, ARIA); the kit's engine owns the material. Command-Period cancels, as Escape does. Needs @ui-sdk/core and @ui-sdk/react.
 // Without WebGL2 it is a plain frosted panel. COPY VERBATIM. MIT — https://github.com/bilalgursen/liquid-glass
 
-import { AlertDialog, AlertDialogBackdrop, AlertDialogClose, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, type AlertDialogProps } from '@ui-sdk/react/alert-dialog'
-import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger, type DialogProps } from '@ui-sdk/react/dialog'
-import { Children, createContext, useContext, useMemo, type ButtonHTMLAttributes, type ComponentProps, type CSSProperties, type HTMLAttributes, type ReactElement, type ReactNode } from 'react'
+import { AlertDialog, AlertDialogBackdrop, AlertDialogClose, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, type AlertDialogProps } from '@ui-sdk/react/alert-dialog'
+import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle, type DialogProps } from '@ui-sdk/react/dialog'
+import { Children, createContext, useContext, useMemo, type ButtonHTMLAttributes, type ComponentProps, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
 
-import { GlassButton, type GlassButtonProps } from './glass-button'
 import { GlassCard, type GlassCardProps } from './glass-card'
 import type { GlassOptics } from './glass-layer'
 
-export { createAlertDialogController, createConfirm } from '@ui-sdk/react/alert-dialog'
-export { createDialogController } from '@ui-sdk/react/dialog'
 
 /**
  * The dialog is always a pane in the middle: a sheet is another component's motion.
@@ -52,14 +48,6 @@ export { createDialogController } from '@ui-sdk/react/dialog'
  * controller is `createAlertDialogController()` or the `controller` of a `createConfirm()`.
  */
 export type GlassDialogProps = (Omit<DialogProps, 'presentation'> & { alert?: false }) | (AlertDialogProps & { alert: true })
-
-export type GlassDialogTriggerProps = {
-  children?: ReactNode
-  /** Render the trigger on the single child element (your own button, a GlassButtonGroupItem) instead of a GlassButton. */
-  asChild?: boolean
-  className?: string
-} & Pick<GlassButtonProps, 'material' | 'size' | 'icon' | 'iconPosition' | 'tint' | 'pull'> &
-  Omit<ComponentProps<typeof DialogTrigger>, 'children' | 'className' | 'render'>
 
 export type GlassDialogContentProps = {
   children?: ReactNode
@@ -128,9 +116,9 @@ const LOOK = {
 }
 
 /** The parts the dialog is made of: a dialog's, or an alert dialog's. The glass is the same. */
-const DIALOG = { Trigger: DialogTrigger, Backdrop: DialogBackdrop, Content: DialogContent, Title: DialogTitle, Description: DialogDescription, Close: DialogClose }
+const DIALOG = { Backdrop: DialogBackdrop, Content: DialogContent, Title: DialogTitle, Description: DialogDescription, Close: DialogClose }
 // (Only the type of the controller a trigger outside takes differs.)
-const ALERT: typeof DIALOG = { Trigger: AlertDialogTrigger as typeof DialogTrigger, Backdrop: AlertDialogBackdrop, Content: AlertDialogContent, Title: AlertDialogTitle, Description: AlertDialogDescription, Close: AlertDialogClose }
+const ALERT: typeof DIALOG = { Backdrop: AlertDialogBackdrop, Content: AlertDialogContent, Title: AlertDialogTitle, Description: AlertDialogDescription, Close: AlertDialogClose }
 const Parts = createContext(DIALOG)
 
 /** How the dialog shares the page: beside it (`modal={false}`), nothing is dimmed. */
@@ -150,17 +138,6 @@ export function GlassDialog(props: GlassDialogProps) {
     <Dialog modal={modal} {...options}>
       <Modal.Provider value={modal}>{children}</Modal.Provider>
     </Dialog>
-  )
-}
-
-/** The button that opens the dialog: a GlassButton, with its props. Outside the dialog, connect it with `controller`. */
-export function GlassDialogTrigger({ children, asChild = false, className, material, size, icon, iconPosition, tint, pull, ...rest }: GlassDialogTriggerProps) {
-  const { Trigger: DialogTrigger } = useContext(Parts)
-  if (asChild) return <DialogTrigger render={Children.only(children) as ReactElement} {...rest} />
-  return (
-    <DialogTrigger render={<GlassButton material={material} size={size} icon={icon} iconPosition={iconPosition} tint={tint} pull={pull} className={className} />} {...rest}>
-      {children}
-    </DialogTrigger>
   )
 }
 

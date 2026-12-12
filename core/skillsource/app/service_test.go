@@ -75,7 +75,7 @@ func TestTrackStarRepoAddsNewTrackedRepo(t *testing.T) {
 	}
 	service := NewService(storage, &fakeScanner{}, git)
 
-	repo, err := service.TrackStarRepo(context.Background(), "/data", "https://github.com/octo/demo", "")
+	repo, err := service.TrackStarRepoByKind(context.Background(), "/data", sourcedomain.StarRepoKindSkill, "https://github.com/octo/demo", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestTrackStarRepoReturnsExistingTrackedRepoWithoutCloning(t *testing.T) {
 	}
 	service := NewService(storage, &fakeScanner{}, git)
 
-	repo, err := service.TrackStarRepo(context.Background(), "/data", "https://github.com/octo/demo", "")
+	repo, err := service.TrackStarRepoByKind(context.Background(), "/data", sourcedomain.StarRepoKindSkill, "https://github.com/octo/demo", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestTrackStarRepoRecordsSyncErrorWhenCloneFails(t *testing.T) {
 	}
 	service := NewService(storage, &fakeScanner{}, git)
 
-	repo, err := service.TrackStarRepo(context.Background(), "/data", "https://github.com/octo/demo", "")
+	repo, err := service.TrackStarRepoByKind(context.Background(), "/data", sourcedomain.StarRepoKindSkill, "https://github.com/octo/demo", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestTrackStarRepoReturnsAuthErrorWithoutPersistingFailedRepo(t *testing.T) 
 	}
 	service := NewService(storage, &fakeScanner{}, git)
 
-	repo, err := service.TrackStarRepo(context.Background(), "/data", "https://github.com/octo/demo", "")
+	repo, err := service.TrackStarRepoByKind(context.Background(), "/data", sourcedomain.StarRepoKindSkill, "https://github.com/octo/demo", "")
 	if err == nil {
 		t.Fatal("expected auth error, got nil")
 	}
@@ -188,7 +188,7 @@ func TestTrackStarRepoWithCredentialsReplacesFailedEntry(t *testing.T) {
 	}
 	service := NewService(storage, &fakeScanner{}, git)
 
-	repo, err := service.TrackStarRepoWithCredentials(context.Background(), "/data", "https://github.com/octo/demo", "", "user", "pass")
+	repo, err := service.TrackStarRepoWithCredentialsByKind(context.Background(), "/data", sourcedomain.StarRepoKindSkill, "https://github.com/octo/demo", "", "user", "pass")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestUntrackStarRepoRemovesMatchingRepo(t *testing.T) {
 	}
 	service := NewService(storage, &fakeScanner{}, git)
 
-	if err := service.UntrackStarRepo("https://github.com/octo/demo"); err != nil {
+	if err := service.UntrackStarRepoByKind(sourcedomain.StarRepoKindSkill, "https://github.com/octo/demo"); err != nil {
 		t.Fatal(err)
 	}
 	if len(storage.repos) != 1 || storage.repos[0].URL != "https://github.com/octo/other" {

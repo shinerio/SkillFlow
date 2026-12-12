@@ -25,24 +25,13 @@
 // A value that fails its check shakes the field from side to side (`shake`; inside a Field, the
 // whole Field: its label and its message with it): when a form is
 // submitted with it (the input's `invalid` event) and when your code marks it invalid (a Field's
-// `invalid`). GlassInputError, below it in the Field, is the message: a pill that rises in under
-// the field, goes up and out of a blur two seconds later (`hideAfter`), and comes in anew on every
-// failed submit. Both are Lué Studio's contact form (lue.studio/contact), taken from its code and
+// `invalid`). It is Lué Studio's contact form (lue.studio/contact), taken from its code and
 // checked frame by frame against a recording of it: the shake is motion's
 // `animate(card, { x: [0, -2, 2, -2, 2, 0] }, { duration: 0.2, ease: 'easeIn' })` (easeIn on each
-// of the five steps), and the pill's motion is its `initial`, `animate`, `exit` and spring, written
-// here as Web Animations (INPUT_SHAKE, INPUT_ERROR).
-//
-//   <Field name="email">
-//     <FieldLabel>Email</FieldLabel>
-//     <GlassInput type="email" required />
-//     <GlassInputError match="valueMissing">Enter your email.</GlassInputError>
-//     <GlassInputError match="typeMismatch">That is not an email address.</GlassInputError>
-//   </Field>
+// of the five steps), written here as Web Animations (INPUT_SHAKE).
 
-import { FieldError } from '@ui-sdk/react/field'
 import { Input, InputGroup, createInputController } from '@ui-sdk/react/input'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
 
 import { GlassLayer, type GlassMaterial, type GlassOptics } from './glass-layer'
 
@@ -119,37 +108,7 @@ const ease = 'ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none'
  * The shake of a value that fails its check: these steps of `translateX` (px) in this long (ms),
  * each step on this curve (motion's easeIn). Lué Studio's numbers: do not tune them casually.
  */
-export const INPUT_SHAKE = { x: [0, -2, 2, -2, 2, 0], ms: 200, ease: 'cubic-bezier(.42,0,1,1)' }
-
-/**
- * GlassInputError's pill. It comes in from `from` on a spring (motion's `bounce` and
- * `visualDuration`), stays `hideAfter` ms, and goes to `leave` in `leave.ms` on `leave.ease`
- * (motion's easeOut). Lué Studio's numbers: do not tune them casually.
- */
-export const INPUT_ERROR = {
-  from: { y: 20, scale: 0.9, blur: 4 },
-  spring: { bounce: 0.2, visualDuration: 0.2 },
-  hideAfter: 2000,
-  leave: { y: -20, scale: 1.4, blur: 12, ms: 300, ease: 'cubic-bezier(0,0,.58,1)' },
-}
-
-/**
- * motion's spring for `bounce` and `visualDuration`, as Web Animations take it: a `linear()` curve
- * and the time it takes to settle. Stiffness (2π / (1.2 × visualDuration))², damping
- * 2 × (1 − bounce) × √stiffness, mass 1: motion's own conversion. It overshoots (scale past 1, the
- * pill a little above its place), as motion's does.
- */
-function springCurve({ bounce, visualDuration }: { bounce: number; visualDuration: number }) {
-  const omega = (2 * Math.PI) / (visualDuration * 1.2)
-  const zeta = Math.min(1, Math.max(0.05, 1 - bounce))
-  const damped = omega * Math.sqrt(Math.max(1e-6, 1 - zeta * zeta))
-  const left = (t: number) => Math.exp(-zeta * omega * t) * (Math.cos(damped * t) + ((zeta * omega) / damped) * Math.sin(damped * t))
-  // Settled once what is left of the way is under a thousandth, for good.
-  const seconds = Math.log(1000 * Math.hypot(1, (zeta * omega) / damped)) / (zeta * omega)
-  const steps = 48
-  const points = Array.from({ length: steps + 1 }, (_, i) => (i === steps ? 1 : 1 - left((seconds * i) / steps)).toFixed(4))
-  return { ms: Math.round(seconds * 1000), easing: `linear(${points.join(', ')})` }
-}
+const INPUT_SHAKE = { x: [0, -2, 2, -2, 2, 0], ms: 200, ease: 'cubic-bezier(.42,0,1,1)' }
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -301,151 +260,3 @@ export function GlassInput({
     </InputGroup>
   )
 }
-
-export type GlassInputErrorProps = {
-  /** The message. Write it in the page's language. */
-  children: ReactNode
-  /** When it shows, as UI SDK's FieldError takes it: a validity flag (`'valueMissing'`, `'typeMismatch'`…), `true` for an error of your own (with the Field's `invalid`), or left out for any problem. */
-  match?: ComponentProps<typeof FieldError>['match']
-  /** How long the pill stays before it goes up and out, in ms; `0` keeps it while the value is wrong. The message stays for screen readers either way. Default 2000. */
-  hideAfter?: number
-  /** Called with `true` as a pill comes in and `false` as the last one starts to go, on the same frame: the pill takes no room, so this is how what is below it makes room (a button under the field moves down). */
-  onShownChange?: (shown: boolean) => void
-  /** On the pill: its colours, say. */
-  className?: string
-}
-
-type Pill = { key: number; content: ReactNode; leaving: boolean }
-
-/**
- * The message of a GlassInput that failed its check, as a pill under the field. Put it right
- * after the GlassInput inside UI SDK's Field: it takes no room of its own (the pill floats over
- * what is below, as a tooltip does), and the Field decides when it shows.
- */
-export function GlassInputError({ children, match, hideAfter = INPUT_ERROR.hideAfter, onShownChange, className = '' }: GlassInputErrorProps) {
-  // The Field's own error, out of sight: it is what describes the input to a screen reader. The
-  // pill is a picture of it that comes and goes on its own time (it can go before the error does).
-  const [carrier, setCarrier] = useState<HTMLElement | null>(null)
-  const anchor = useRef<HTMLDivElement>(null)
-  const [pills, setPills] = useState<Pill[]>([])
-  const count = useRef(0)
-
-  // Every pill showing goes, and, with `content`, a new one comes in its place.
-  const born = useRef(-Infinity)
-  const content = useRef(children)
-  content.current = children
-  const replace = (next?: ReactNode) => {
-    if (next !== undefined) born.current = performance.now()
-    setPills((before) => [...before.map((p) => (p.leaving ? p : { ...p, leaving: true })), ...(next !== undefined ? [{ key: ++count.current, content: next, leaving: false }] : [])])
-  }
-  const replaceRef = useRef(replace)
-  replaceRef.current = replace
-
-  // A failed submit (the field's `invalid`) brings the pill in at once, on the same frame as the
-  // field's shake, when this message is the one for what is wrong (`match`, read off the input's
-  // own validity); also when the pill showed already, or had gone.
-  const matchRef = useRef(match)
-  matchRef.current = match
-  useEffect(() => {
-    const control = anchor.current?.closest('[data-slot="field"]')?.querySelector<HTMLInputElement>('input, textarea, select')
-    if (!control) return
-    const failed = () => {
-      const m = matchRef.current
-      const mine = m === undefined ? !control.validity.valid : typeof m === 'string' ? control.validity[m] : false
-      // (One submit can send `invalid` twice: the browser's check and the Field's own.)
-      if (mine && performance.now() - born.current > 100) replaceRef.current(content.current)
-    }
-    control.addEventListener('invalid', failed)
-    return () => control.removeEventListener('invalid', failed)
-  }, [])
-
-  // The Field showing the error brings the pill in too (an error of your own, `invalid` on the
-  // Field), unless a submit just did; the Field letting it go (the value is right) takes it away.
-  useLayoutEffect(() => {
-    if (!carrier) return replaceRef.current()
-    if (performance.now() - born.current > 150) replaceRef.current(content.current)
-  }, [carrier])
-
-  // The newest pill goes `hideAfter` ms after it came.
-  const newest = [...pills].reverse().find((p) => !p.leaving)
-  useEffect(() => {
-    if (!newest || !hideAfter) return
-    const id = setTimeout(() => setPills((before) => before.map((p) => (p.key === newest.key ? { ...p, leaving: true } : p))), hideAfter)
-    return () => clearTimeout(id)
-  }, [newest, hideAfter])
-
-  // Whether a pill is showing (one that is not on its way out), told as it changes, before paint.
-  const shown = pills.some((p) => !p.leaving)
-  const tell = useRef(onShownChange)
-  tell.current = onShownChange
-  const told = useRef(false)
-  useLayoutEffect(() => {
-    if (shown === told.current) return
-    told.current = shown
-    tell.current?.(shown)
-  }, [shown])
-
-  return (
-    <div ref={anchor} className="relative h-0">
-      <FieldError match={match} render={<div ref={setCarrier} className="sr-only" />}>
-        {children}
-      </FieldError>
-      {/* One cell: a pill that leaves and the one that takes its place lie one over the other. */}
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-1 z-10 grid justify-items-center">
-        {pills.map((p) => (
-          <ErrorPill key={p.key} content={p.content} leaving={p.leaving} className={className} onGone={() => setPills((before) => before.filter((q) => q.key !== p.key))} />
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function ErrorPill({ content, leaving, className, onGone }: { content: ReactNode; leaving: boolean; className: string; onGone: () => void }) {
-  const el = useRef<HTMLSpanElement>(null)
-  const arrival = useRef<Animation | null>(null)
-  const gone = useRef(onGone)
-  gone.current = onGone
-
-  // In: from below, a little small and blurred, on the spring (INPUT_ERROR).
-  useLayoutEffect(() => {
-    const node = el.current
-    if (!node) return
-    const { from, spring } = INPUT_ERROR
-    const curve = springCurve(spring)
-    arrival.current = reduced()
-      ? node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' })
-      : now(node.animate(
-          [
-            { opacity: 0, transform: `translateY(${from.y}px) scale(${from.scale})`, filter: `blur(${from.blur}px)` },
-            { opacity: 1, transform: 'translateY(0px) scale(1)', filter: 'blur(0px)' },
-          ],
-          { duration: curve.ms, easing: curve.easing },
-        ))
-  }, [])
-
-  // Out: up, larger and into a blur, from wherever it is (also halfway in).
-  useLayoutEffect(() => {
-    const node = el.current
-    if (!leaving || !node) return
-    const { leave } = INPUT_ERROR
-    const coming = arrival.current
-    if (coming && coming.playState !== 'finished') coming.commitStyles()
-    coming?.cancel()
-    const out = reduced()
-      ? node.animate([{ opacity: 0 }], { duration: 150, easing: 'ease-out', fill: 'forwards' })
-      : now(node.animate([{ opacity: 0, transform: `translateY(${leave.y}px) scale(${leave.scale})`, filter: `blur(${leave.blur}px)` }], { duration: leave.ms, easing: leave.ease, fill: 'forwards' }))
-    out.onfinish = () => gone.current()
-    return () => out.cancel()
-  }, [leaving])
-
-  return (
-    <span
-      ref={el}
-      className={`[grid-area:1/1] rounded-full bg-[#CE2C3C1F] px-3.5 py-1.5 text-sm leading-5 tracking-[0.02em] whitespace-nowrap text-[#A12D39] backdrop-blur-[3px] dark:bg-[#FF5C6C29] dark:text-[#FFA3AC] ${className}`}
-    >
-      {content}
-    </span>
-  )
-}
-
-export default GlassInput

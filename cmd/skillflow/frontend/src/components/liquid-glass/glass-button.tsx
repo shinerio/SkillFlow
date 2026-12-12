@@ -20,7 +20,7 @@ export type GlassButtonProps = {
   pull?: boolean
   /** Render the glass on the single child element (e.g. a router `<Link>`) instead of a `<button>`. */
   asChild?: boolean
-  /** `quick`: a label or an icon that changes comes in over 250 ms instead of about 400 (Emil Kowalski's timings). Default: the page's tempo (`setGlassTempo`), else `default`. */
+  /** `quick`: a label or an icon that changes comes in over 250 ms instead of about 400 (Emil Kowalski's timings). Default: `default`. */
   tempo?: GlassTempo
   className?: string
 } & Omit<ComponentProps<typeof Button>, 'children' | 'className' | 'render'>

@@ -26,11 +26,11 @@ type SnapshotEntry struct {
 }
 
 type BackupProfile struct {
-	Provider         string
-	BucketName       string
-	RemotePath       string
-	Credentials      map[string]string
-	AppDataDir       string
+	Provider    string
+	BucketName  string
+	RemotePath  string
+	Credentials map[string]string
+	AppDataDir  string
 }
 
 type RunResult struct {
@@ -44,7 +44,6 @@ type CloudProvider interface {
 	Init(credentials map[string]string) error
 	Sync(ctx context.Context, localDir, bucket, remotePath string, onProgress func(file string)) error
 	Restore(ctx context.Context, bucket, remotePath, localDir string) error
-	List(ctx context.Context, bucket, remotePath string) ([]RemoteFile, error)
 	RequiredCredentials() []CredentialField
 }
 

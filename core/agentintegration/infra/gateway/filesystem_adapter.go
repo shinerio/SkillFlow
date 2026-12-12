@@ -31,10 +31,6 @@ func NewFilesystemAdapter(name, defaultSkillsDir string) *FilesystemAdapter {
 	return adapter
 }
 
-func (f *FilesystemAdapter) TestSetCodexConfigPath(path string) {
-	f.codexConfigPath = path
-}
-
 func (f *FilesystemAdapter) Name() string { return f.name }
 
 func (f *FilesystemAdapter) Pull(ctx context.Context, sourceDir string) ([]*skilldomain.InstalledSkill, error) {

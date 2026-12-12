@@ -132,38 +132,6 @@ func (a *AzureProvider) Restore(ctx context.Context, bucket, remotePath, localDi
 	return nil
 }
 
-func (a *AzureProvider) List(ctx context.Context, bucket, remotePath string) ([]backupdomain.RemoteFile, error) {
-	containerName, err := a.containerName(bucket)
-	if err != nil {
-		return nil, err
-	}
-	pager := a.client.NewListBlobsFlatPager(containerName, &azblob.ListBlobsFlatOptions{
-		Prefix: &remotePath,
-	})
-	var files []backupdomain.RemoteFile
-	for pager.More() {
-		page, err := pager.NextPage(ctx)
-		if err != nil {
-			return nil, err
-		}
-		for _, blob := range page.Segment.BlobItems {
-			if blob.Name == nil {
-				continue
-			}
-			rel := strings.TrimPrefix(*blob.Name, remotePath)
-			if rel == "" || snapshotinfra.ShouldSkipBackupPath(rel) {
-				continue
-			}
-			var size int64
-			if blob.Properties.ContentLength != nil {
-				size = *blob.Properties.ContentLength
-			}
-			files = append(files, backupdomain.RemoteFile{Path: rel, Size: size})
-		}
-	}
-	return files, nil
-}
-
 func (a *AzureProvider) containerName(raw string) (string, error) {
 	if a.client == nil {
 		return "", fmt.Errorf("azure blob client is not initialized")

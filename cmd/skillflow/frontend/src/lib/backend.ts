@@ -96,7 +96,6 @@ export const AddStarredRepoByKind = (kind: string, repoURL: string) => backendCl
 export const AddStarredRepoWithCredentialsByKind = (kind: string, repoURL: string, username: string, password: string) => backendClient.invoke<any>('AddStarredRepoWithCredentialsByKind', kind, repoURL, username, password)
 export const RemoveStarredRepoByKind = (kind: string, repoURL: string) => backendClient.invoke<void>('RemoveStarredRepoByKind', kind, repoURL)
 export const UpdateStarredRepo = (repoURL: string) => backendClient.invoke<void>('UpdateStarredRepo', repoURL)
-export const UpdateAllStarredRepos = () => backendClient.invoke<void>('UpdateAllStarredRepos')
 export const UpdateStarredReposByKind = (kind: string) => backendClient.invoke<void>('UpdateStarredReposByKind', kind)
 export const ListAllStarSkills = () => backendClient.invoke<any[]>('ListAllStarSkills')
 export const ListRepoStarSkills = (repoURL: string) => backendClient.invoke<any[]>('ListRepoStarSkills', repoURL)

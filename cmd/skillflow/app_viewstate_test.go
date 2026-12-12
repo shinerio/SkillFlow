@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/shinerio/skillflow/core/config"
-	platformgit "github.com/shinerio/skillflow/core/platform/git"
 	"github.com/shinerio/skillflow/core/platform/appdata"
+	platformgit "github.com/shinerio/skillflow/core/platform/git"
 	"github.com/shinerio/skillflow/core/readmodel/viewstate"
 	skillcatalogapp "github.com/shinerio/skillflow/core/skillcatalog/app"
 	skillrepo "github.com/shinerio/skillflow/core/skillcatalog/infra/repository"
@@ -189,6 +189,6 @@ func newViewStateTestApp(t *testing.T) (*App, string, string, string) {
 	app.storage = skillcatalogapp.NewService(skillrepo.NewFilesystemStorage(skillsDir))
 	app.cacheDir = cacheDir
 	app.viewCache = viewstate.NewManager(filepath.Join(cacheDir, "viewstate"))
-	app.starStorage = sourcerepo.NewStarRepoStorageWithCacheDir(starsPath, cfg.RepoCacheDir)
+	app.starStorage = sourcerepo.NewStarRepoStorageWithBuiltinsAndCacheDir(starsPath, nil, cfg.RepoCacheDir)
 	return app, dataDir, skillsDir, pushDir
 }

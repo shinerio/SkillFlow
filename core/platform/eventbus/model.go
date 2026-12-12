@@ -5,7 +5,6 @@ import backupdomain "github.com/shinerio/skillflow/core/backup/domain"
 type EventType string
 
 const (
-	EventBackupStarted      EventType = "backup.started"
 	EventBackupProgress     EventType = "backup.progress"
 	EventBackupCompleted    EventType = "backup.completed"
 	EventBackupFailed       EventType = "backup.failed"
@@ -14,7 +13,6 @@ const (
 	EventStarSyncProgress   EventType = "star.sync.progress"
 	EventStarSyncDone       EventType = "star.sync.done"
 
-	EventGitSyncStarted   EventType = "git.sync.started"
 	EventGitSyncCompleted EventType = "git.sync.completed"
 	EventGitSyncFailed    EventType = "git.sync.failed"
 	EventGitConflict      EventType = "git.conflict"
@@ -24,8 +22,6 @@ const (
 	EventAppUpdateDownloadFail EventType = "app.update.download.fail"
 
 	EventMemoryContentChanged EventType = "memory:content:changed"
-	EventMemoryPushCompleted  EventType = "memory:push:completed"
-	EventMemoryStatusChanged  EventType = "memory:status:changed"
 )
 
 type Event struct {
@@ -71,8 +67,4 @@ type StarSyncProgressPayload struct {
 type GitConflictPayload struct {
 	Message string   `json:"message"`
 	Files   []string `json:"files,omitempty"`
-}
-
-type AppWindowVisibilityPayload struct {
-	Visible bool `json:"visible"`
 }

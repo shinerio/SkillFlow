@@ -6,7 +6,6 @@
 //   <GlassButtonGroup aria-label="Message">
 //     <GlassButtonGroupItem>Archive</GlassButtonGroupItem>
 //     <GlassButtonGroupItem>Report</GlassButtonGroupItem>
-//     <GlassButtonGroupSeparator />
 //     <GlassButtonGroupItem aria-label="More"><Ellipsis /></GlassButtonGroupItem>
 //   </GlassButtonGroup>
 //
@@ -31,7 +30,7 @@
 // that (the roving focus, disabled items that stay reachable, ARIA); the kit's engine owns the
 // glass. Needs @ui-sdk/core and @ui-sdk/react. COPY VERBATIM. MIT.
 
-import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarSeparator } from '@ui-sdk/react/toolbar'
+import { Toolbar, ToolbarButton, ToolbarGroup } from '@ui-sdk/react/toolbar'
 import {
   Children,
   cloneElement,
@@ -70,7 +69,7 @@ export type GlassButtonGroupProps = {
   disabled?: boolean
   /** Whether the arrow keys wrap from the last item to the first (default true). Set on the outermost group. */
   loop?: boolean
-  /** `quick`: a label or an icon that changes comes in over 250 ms instead of about 400 (Emil Kowalski's timings). Default: the page's tempo (`setGlassTempo`), else `default`. Set on the outermost group. */
+  /** `quick`: a label or an icon that changes comes in over 250 ms instead of about 400 (Emil Kowalski's timings). Default: `default`. Set on the outermost group. */
   tempo?: GlassTempo
   className?: string
 } & Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'className'>
@@ -122,10 +121,6 @@ const bodies: Record<GlassButtonGroupSize, { pad: string; stacked: string }> = {
   md: { pad: 'p-1', stacked: 'rounded-[20px]' },
   lg: { pad: 'p-1', stacked: 'rounded-[24px]' },
 }
-
-// A separator in a row is half an item tall. (A share of the row's height would be none at all:
-// the row has no height of its own to take a share of.)
-const rules: Record<GlassButtonGroupSize, string> = { sm: 'h-3.5', md: 'h-4', lg: 'h-5' }
 
 const items: Record<GlassButtonGroupSize, string> = {
   sm: 'h-7 min-w-7 gap-1.5 px-3 text-[13px] [&_svg]:size-3.5',
@@ -261,30 +256,6 @@ export function GlassButtonGroupItem({ children, asChild = false, reveal, classN
     <button type={type} className={`${classes} ${shape} ${className}`} {...reach}>
       {face}
     </button>
-  )
-}
-
-/** A hairline between two items. It turns with the group. */
-export function GlassButtonGroupSeparator({ className = '' }: { className?: string }) {
-  const { size, vertical } = useContext(GroupContext)
-  const bar = useContext(Bar)
-  const line = (
-    <span
-      role="separator"
-      aria-orientation={vertical ? 'horizontal' : 'vertical'}
-      className={`shrink-0 bg-current opacity-20 ${vertical ? 'mx-2.5 my-0.5 h-px' : `mx-0.5 ${rules[size]} w-px`} ${className}`}
-    />
-  )
-  return bar ? <ToolbarSeparator render={line} /> : line
-}
-
-/** Text that is not a button: a unit, a count, a label for the items next to it. */
-export function GlassButtonGroupText({ children, className = '', ...rest }: { children?: ReactNode; className?: string } & Omit<HTMLAttributes<HTMLSpanElement>, 'children' | 'className'>) {
-  const { size } = useContext(GroupContext)
-  return (
-    <span className={`inline-flex shrink-0 items-center justify-center ${items[size]} font-medium opacity-70 ${className}`} {...rest}>
-      {children}
-    </span>
   )
 }
 

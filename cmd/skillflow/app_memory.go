@@ -225,15 +225,6 @@ func (a *App) pushMemoryToAgent(agentType string) (*PushResultDTO, error) {
 	if err != nil {
 		errStr = err.Error()
 	}
-	a.emitMemoryEvent(EventMemoryPushCompleted, map[string]interface{}{
-		"agent":   agentType,
-		"success": success,
-	})
-	status := a.memoryStatusForAgent(agentType)
-	a.emitMemoryEvent(EventMemoryStatusChanged, map[string]interface{}{
-		"agent":  agentType,
-		"status": status,
-	})
 	return &PushResultDTO{
 		AgentType: agentType,
 		Success:   success,
@@ -254,14 +245,6 @@ func (a *App) PushSelectedMemory(agentTypes []string, moduleNames []string, mode
 		if r.Error != nil {
 			errStr = r.Error.Error()
 		}
-		a.emitMemoryEvent(EventMemoryPushCompleted, map[string]interface{}{
-			"agent":   r.AgentType,
-			"success": r.Success,
-		})
-		a.emitMemoryEvent(EventMemoryStatusChanged, map[string]interface{}{
-			"agent":  r.AgentType,
-			"status": a.memoryStatusForAgent(r.AgentType),
-		})
 		dtos = append(dtos, &PushResultDTO{
 			AgentType: r.AgentType,
 			Success:   r.Success,
@@ -337,35 +320,17 @@ func (a *App) syncMemoryToAutoPushAgents() error {
 	var firstErr error
 	for _, agentType := range autoPushAgents {
 		pushErr := a.memoryPushService.PushToAgent(agentType)
-		success := pushErr == nil
 		if pushErr != nil {
 			a.logErrorf("memory auto sync failed: agent=%s err=%v", agentType, pushErr)
 			if firstErr == nil {
 				firstErr = pushErr
 			}
 		}
-		a.emitMemoryEvent(EventMemoryPushCompleted, map[string]interface{}{
-			"agent":   agentType,
-			"success": success,
-		})
-		a.emitMemoryEvent(EventMemoryStatusChanged, map[string]interface{}{
-			"agent":  agentType,
-			"status": a.memoryStatusForAgent(agentType),
-		})
 	}
 	if firstErr == nil {
 		a.logInfof("memory auto sync completed: agentCount=%d", len(autoPushAgents))
 	}
 	return firstErr
-}
-
-func (a *App) memoryStatusForAgent(agentType string) string {
-	status, err := a.memoryPushService.GetPushStatus(agentType)
-	if err != nil {
-		a.logErrorf("memory status load failed: agent=%s err=%v", agentType, err)
-		return "pendingPush"
-	}
-	return status
 }
 
 func (a *App) emitMemoryEvent(eventName string, payload map[string]interface{}) {

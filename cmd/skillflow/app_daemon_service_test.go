@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/shinerio/skillflow/core/platform/eventbus"
+	daemonipc "github.com/shinerio/skillflow/core/platform/ipc"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -34,7 +35,7 @@ func TestGetBackendClientConfigReadsDaemonEndpoint(t *testing.T) {
 	daemonServicePathFn = func() string {
 		return statePath
 	}
-	require.NoError(t, writeControlEndpoint(statePath, controlEndpoint{
+	require.NoError(t, daemonipc.WriteEndpoint(statePath, daemonipc.Endpoint{
 		Address: "127.0.0.1:17890",
 		Token:   "daemon-token",
 		PID:     42,

@@ -54,13 +54,13 @@ type App struct {
 	gitConflictMu      sync.Mutex
 	gitConflictPending bool
 
-	backupResultMu       sync.RWMutex
-	lastBackupResult     []backupdomain.RemoteFile
-	lastBackupAt         time.Time
-	uiQuitMu             sync.Mutex
-	uiQuitRequested      bool
-	uiControlMu          sync.Mutex
-	uiControlServer      *loopbackControlServer
+	backupResultMu   sync.RWMutex
+	lastBackupResult []backupdomain.RemoteFile
+	lastBackupAt     time.Time
+	uiQuitMu         sync.Mutex
+	uiQuitRequested  bool
+	uiControlMu      sync.Mutex
+	uiControlServer  *loopbackControlServer
 }
 
 const defaultCategoryName = "Default"
@@ -366,10 +366,6 @@ func (a *App) runBackupWithConfig(cfg config.AppConfig) error {
 	a.logInfof("backup started (provider=%s)", cfg.Cloud.Provider)
 	profile := a.backupProfile(cfg)
 	isGit := profile.Provider == backupdomain.GitProviderName
-	if isGit {
-		a.hub.Publish(eventbus.Event{Type: eventbus.EventGitSyncStarted})
-	}
-	a.hub.Publish(eventbus.Event{Type: eventbus.EventBackupStarted})
 	result, err := a.newBackupService().RunBackup(a.ctx, profile,
 		func(file string) {
 			a.hub.Publish(eventbus.Event{
@@ -438,7 +434,6 @@ func (a *App) gitPullOnStartup() {
 	}
 	beforeRestore := a.captureCloudRestoreState()
 	a.logInfof("startup git pull started")
-	a.hub.Publish(eventbus.Event{Type: eventbus.EventGitSyncStarted})
 	result, err := a.newBackupService().RestoreBackup(a.ctx, a.backupProfile(cfg))
 	if err != nil {
 		a.logErrorf("startup git pull failed: %v", err)
@@ -913,9 +908,6 @@ func (a *App) RestoreFromCloud() error {
 	beforeRestore := a.captureCloudRestoreState()
 	profile := a.backupProfile(cfg)
 	isGit := profile.Provider == backupdomain.GitProviderName
-	if isGit {
-		a.hub.Publish(eventbus.Event{Type: eventbus.EventGitSyncStarted})
-	}
 	result, err := a.newBackupService().RestoreBackup(a.ctx, profile)
 	if err != nil {
 		a.logErrorf("restore from cloud failed: %v", err)

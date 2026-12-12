@@ -247,25 +247,6 @@ func findRemovedManagedModules(managedNames []string, selectedModules []*domain.
 	return removed
 }
 
-// PushAll pushes memory content to all enabled agents and collects results.
-func (s *PushService) PushAll() ([]PushResult, error) {
-	agents, err := s.agentConfig.ListEnabledAgents()
-	if err != nil {
-		return nil, fmt.Errorf("list enabled agents: %w", err)
-	}
-
-	results := make([]PushResult, 0, len(agents))
-	for _, agent := range agents {
-		pushErr := s.PushToAgent(agent.AgentType)
-		results = append(results, PushResult{
-			AgentType: agent.AgentType,
-			Success:   pushErr == nil,
-			Error:     pushErr,
-		})
-	}
-	return results, nil
-}
-
 // PushSelection pushes main memory plus the selected modules to multiple agents using one mode.
 func (s *PushService) PushSelection(agentTypes []string, moduleNames []string, mode domain.PushMode) ([]PushResult, error) {
 	results := make([]PushResult, 0, len(agentTypes))
