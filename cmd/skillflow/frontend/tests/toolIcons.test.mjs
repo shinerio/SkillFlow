@@ -15,3 +15,17 @@ test('getToolIconConfig falls back for unknown tools', () => {
   assert.equal(config.color, '#6b7280')
   assert.equal(typeof config.svg, 'function')
 })
+
+test('getToolIconConfig returns branded config for Pi', () => {
+  const config = getToolIconConfig('pi')
+
+  assert.equal(config.color, '#E48A7A')
+  assert.equal(typeof config.svg, 'function')
+})
+
+test('getToolIconConfig returns branded config for DeepSeek Harness', () => {
+  const config = getToolIconConfig('deepseek-harness')
+
+  assert.equal(config.color, '#4D6BFE')
+  assert.equal(typeof config.svg, 'function')
+})

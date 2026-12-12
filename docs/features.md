@@ -434,9 +434,9 @@ For each built-in or custom agent:
 | **Scan directories** | Multiple directories searched when pulling; each row has a folder-picker button and a delete button; new directories added with an input + folder-picker + "Add" button, with the picker reopening at the current path or nearest existing parent. Built-in agents may use scan directories that differ from the push directory; Copilot defaults to `~/.copilot/skills` for push and scans its other shared sources separately |
 | **Memory Paths section** | Dedicated grouped block for memory-sync paths |
 | **Memory file** | Path to the agent's main memory file |
-| **Rules directory** | Path to the agent's rules directory. Built-in agents without a first-party rules-directory concept, such as Copilot, keep this field empty by default |
+| **Rules directory** | Path to the agent's rules directory. Built-in agents without a first-party rules-directory concept, such as Copilot, Pi, and DeepSeek Harness, keep this field empty by default |
 | **Subagent directory** | Path to the agent's markdown persona directory |
-| **MCP config file** | Path to the agent's global MCP config file (built-in defaults: `~/.claude.json`, `~/.gemini/config/mcp_config.json`, `~/.codex/config.toml`, `~/.config/opencode/opencode.json`, `~/.copilot/mcp-config.json`, `~/.openclaw/openclaw.json`; custom agents become MCP distribution targets once filled in) |
+| **MCP config file** | Path to the agent's global MCP config file (built-in defaults: `~/.claude.json`, `~/.gemini/config/mcp_config.json`, `~/.codex/config.toml`, `~/.config/opencode/opencode.json`, `~/.copilot/mcp-config.json`, `~/.openclaw/openclaw.json`, `~/.pi/agent/mcp.json`; DeepSeek Harness has no first-party MCP config file and defaults to empty; custom agents become MCP distribution targets once filled in) |
 | **Delete agent** (custom agents only) | Removes the custom agent entry |
 
 **Add Custom Agent** entry point (dashed border):
@@ -929,7 +929,7 @@ In **Settings → Agents**, each agent now exposes:
 - **Skill Paths** – grouped block containing the push directory plus the editable multi-row scan directory list.
 - **Memory Paths** – grouped block containing the main memory file and rules directory.
 - **Memory File** – path to the agent's main memory file (default shown; user-overridable).
-- **Rules Directory** – path to the agent's rules directory. Built-in agents without a first-party rules-directory concept, such as Copilot, keep this empty by default.
+- **Rules Directory** – path to the agent's rules directory. Built-in agents without a first-party rules-directory concept, such as Copilot, Pi, and DeepSeek Harness, keep this empty by default.
 
 ### Agent-side Verification
 
@@ -987,7 +987,7 @@ Browse, search, and distribute reusable agent persona definitions (subagents) ac
 - Antigravity is one built-in target for both the desktop App and the `agy` CLI: they read the same `~/.gemini/config` customizations, so installing a persona once makes it available in both surfaces. Gemini CLI's legacy `~/.gemini/agents` directory is no longer used as the default.
 - Checking an agent installs (or refreshes) `<slug>.md` into that agent's agents directory; unchecking removes the file. Confirm applies both directions in one pass.
 - The target list is resolved from the agent profiles in Settings: every enabled agent with a subagent directory (configured or default) is offered. Custom agents appear as install targets once their **Subagent Directory** field is filled in, so users can install personas into any AI tool that reads markdown agent files.
-- Built-in agents whose subagent directory is left empty fall back to their default directory. Codex and OpenClaw default to empty (their native formats require conversion from markdown), but users can still configure a directory manually if they accept raw markdown install.
+- Built-in agents whose subagent directory is left empty fall back to their default directory. Codex, OpenClaw, Pi, and DeepSeek Harness default to empty (their native formats require conversion from markdown, or they have no markdown persona concept), but users can still configure a directory manually if they accept raw markdown install.
 
 ### Delete
 
@@ -1030,7 +1030,7 @@ Manage Model Context Protocol (MCP) server definitions in one place, sync struct
 
 ### Surgical Multi-Agent Distribution & Auto-Sync
 
-- Covers all 6 built-in agents (**Claude Code** `~/.claude.json`, **Antigravity** `~/.gemini/config/mcp_config.json`, **Codex** `~/.codex/config.toml`, **OpenCode** `~/.config/opencode/opencode.json`, **Copilot** `~/.copilot/mcp-config.json`, **OpenClaw** `~/.openclaw/openclaw.json`) plus any **Custom Agent** with an **MCP Config File** path (standard `mcpServers` JSON, compatible with Cursor, Windsurf, Claude Desktop, etc.).
+- Covers every built-in agent with a first-party MCP config file (**Claude Code** `~/.claude.json`, **Antigravity** `~/.gemini/config/mcp_config.json`, **Codex** `~/.codex/config.toml`, **OpenCode** `~/.config/opencode/opencode.json`, **Copilot** `~/.copilot/mcp-config.json`, **OpenClaw** `~/.openclaw/openclaw.json`, **Pi** `~/.pi/agent/mcp.json`) plus any **Custom Agent** with an **MCP Config File** path (standard `mcpServers` JSON, compatible with Cursor, Windsurf, Claude Desktop, etc.). **DeepSeek Harness** configures MCP through Cordis YAML overlays instead of a dedicated file, so it joins distribution only after an **MCP Config File** path is configured manually. Pi rejects legacy SSE servers; pushing one surfaces a warning.
 - **Merge mode (default)**: Uses per-agent `managedServers` tracking to add, update, and prune only SkillFlow-managed keys while preserving unrelated host fields (Claude session state, OpenCode `instructions`, Codex `[[skills.config]]` and TOML comments) and user-authored unmanaged MCP servers. Unmanaged name collisions prompt **Skip Conflicts** or **Overwrite & Adopt**.
 - **Takeover mode**: Aligns the target agent's MCP block strictly with the pushed selection.
 - **Single-card Distribute & Inline Batch Push**: Toggle target agents per card to install or uninstall in one pass, or enter inline Batch Push mode to push multiple ready servers at once.

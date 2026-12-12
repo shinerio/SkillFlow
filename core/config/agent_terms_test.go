@@ -75,3 +75,55 @@ func TestDefaultConfigIncludesCopilotAgentPaths(t *testing.T) {
 	assert.Equal(t, filepath.Join(home, ".copilot", "copilot-instructions.md"), profile.MemoryPath)
 	assert.Empty(t, profile.RulesDir)
 }
+
+func TestDefaultConfigIncludesPiAgentPaths(t *testing.T) {
+	dir := t.TempDir()
+
+	cfg := config.DefaultConfig(dir)
+	home, err := os.UserHomeDir()
+	require.NoError(t, err)
+
+	profile, ok := agentapp.FindProfile(cfg.Agents, "pi")
+	require.True(t, ok)
+	assert.Equal(t, "pi", profile.Name)
+	assert.Equal(t, filepath.Join(home, ".pi", "agent", "skills"), profile.PushDir)
+	assert.Contains(t, profile.ScanDirs, filepath.Join(home, ".pi", "agent", "skills"))
+	assert.Contains(t, profile.ScanDirs, filepath.Join(home, ".agents", "skills"))
+	assert.Equal(t, filepath.Join(home, ".pi", "agent", "AGENTS.md"), profile.MemoryPath)
+	assert.Empty(t, profile.RulesDir)
+
+	// MCPConfigPath is filled from the built-in defaults during Load's merge.
+	svc := config.NewService(dir)
+	require.NoError(t, svc.Save(cfg))
+	loaded, err := svc.Load()
+	require.NoError(t, err)
+	profile, ok = agentapp.FindProfile(loaded.Agents, "pi")
+	require.True(t, ok)
+	assert.Equal(t, filepath.Join(home, ".pi", "agent", "mcp.json"), profile.MCPConfigPath)
+}
+
+func TestDefaultConfigIncludesDeepSeekHarnessAgentPaths(t *testing.T) {
+	dir := t.TempDir()
+
+	cfg := config.DefaultConfig(dir)
+	home, err := os.UserHomeDir()
+	require.NoError(t, err)
+
+	profile, ok := agentapp.FindProfile(cfg.Agents, "deepseek-harness")
+	require.True(t, ok)
+	assert.Equal(t, "deepseek-harness", profile.Name)
+	assert.Equal(t, filepath.Join(home, ".dsh", "skills"), profile.PushDir)
+	assert.Contains(t, profile.ScanDirs, filepath.Join(home, ".dsh", "skills"))
+	assert.Contains(t, profile.ScanDirs, filepath.Join(home, ".agents", "skills"))
+	assert.Equal(t, filepath.Join(home, ".dsh", "AGENTS.md"), profile.MemoryPath)
+	assert.Empty(t, profile.RulesDir)
+
+	// DSH has no first-party MCP config file; Load's merge must leave it empty.
+	svc := config.NewService(dir)
+	require.NoError(t, svc.Save(cfg))
+	loaded, err := svc.Load()
+	require.NoError(t, err)
+	profile, ok = agentapp.FindProfile(loaded.Agents, "deepseek-harness")
+	require.True(t, ok)
+	assert.Empty(t, profile.MCPConfigPath)
+}

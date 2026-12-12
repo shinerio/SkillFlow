@@ -21,13 +21,14 @@ const (
 	dialectCopilot     jsonDialect = "copilot"
 	dialectOpenCode    jsonDialect = "opencode"
 	dialectOpenClaw    jsonDialect = "openclaw"
+	dialectPi          jsonDialect = "pi"
 	dialectStandard    jsonDialect = "standard"
 )
 
 type JSONConfigAdapter struct {
-	dialect   jsonDialect
+	dialect    jsonDialect
 	allowJSON5 bool
-	mapPath   []string
+	mapPath    []string
 }
 
 func NewClaudeAdapter() *JSONConfigAdapter {
@@ -48,6 +49,13 @@ func NewOpenCodeAdapter() *JSONConfigAdapter {
 
 func NewOpenClawAdapter() *JSONConfigAdapter {
 	return &JSONConfigAdapter{dialect: dialectOpenClaw, allowJSON5: true, mapPath: []string{"mcp", "servers"}}
+}
+
+// NewPiAdapter targets pi's ~/.pi/agent/mcp.json. The mcpServers map and
+// server-entry shape match the Claude dialect; pi rejects the legacy SSE
+// transport, so SSE entries carry a warning.
+func NewPiAdapter() *JSONConfigAdapter {
+	return &JSONConfigAdapter{dialect: dialectPi, mapPath: []string{"mcpServers"}}
 }
 
 func NewStandardJSONAdapter() *JSONConfigAdapter {
@@ -336,7 +344,7 @@ func (a *JSONConfigAdapter) encodeEntry(srv domain.ResolvedMCPServer, existing m
 		}
 		return entry, ""
 
-	case dialectClaude:
+	case dialectClaude, dialectPi:
 		if srv.Transport == domain.TransportStdio {
 			entry := map[string]any{
 				"type":    "stdio",
@@ -357,7 +365,11 @@ func (a *JSONConfigAdapter) encodeEntry(srv domain.ResolvedMCPServer, existing m
 		if len(srv.Headers) > 0 {
 			entry["headers"] = srv.Headers
 		}
-		return entry, ""
+		var warn string
+		if a.dialect == dialectPi && srv.Transport == domain.TransportSSE {
+			warn = fmt.Sprintf("server %q uses legacy SSE transport; pi only supports stdio and Streamable HTTP", srv.Name)
+		}
+		return entry, warn
 
 	default: // dialectStandard (Cursor, Windsurf, Claude Desktop, generic mcpServers JSON)
 		if srv.Transport == domain.TransportStdio {

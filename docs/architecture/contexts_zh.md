@@ -116,7 +116,7 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 - 有效的 agent markdown 文件要求 YAML frontmatter 同时包含 `name` 和 `description`
 - slug 取自导入文件基名，作为库内身份
 - 安装/卸载只操作 `<agentsDir>/<slug>.md` 文件，绝不触碰 `agentintegration` 拥有的技能目录
-- Codex 与 OpenClaw 的智能体格式需要从 Markdown 转换，不在安装目标范围内
+- Codex、OpenClaw、Pi 与 DeepSeek Harness 的智能体格式需要从 Markdown 转换，或没有 Markdown persona 目录，不在安装目标范围内
 - 子代理文件位于备份根目录之下，与 Prompt 一样是 backup-safe 的
 
 ### 对外发布语言
@@ -132,7 +132,7 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 - 拥有 MCP 服务结构定义库（`mcp/servers.json`，参与云备份）与本机敏感密钥/托管状态（`mcp/mcp_local.json`，仅本机保存）的真相
 - 拥有本地敏感密钥就绪门禁（未在本地配齐 `secretEnvKeys` / `secretHeaderKeys` 的条目严禁推送到任何智能体）
 - 拥有多格式 JSON/JSON5 配置片段解析与敏感键启发式识别
-- 拥有向全部内置智能体（Claude Code、Antigravity、Codex TOML、OpenCode、Copilot、OpenClaw JSON5）及自定义智能体（标准 `mcpServers` JSON）的无损子树合并、接管、卸载与从存量配置反向纳管能力
+- 拥有向全部具备官方 MCP 配置文件的内置智能体（Claude Code、Antigravity、Codex TOML、OpenCode、Copilot、OpenClaw JSON5、Pi）及自定义智能体（标准 `mcpServers` JSON）的无损子树合并、接管、卸载与从存量配置反向纳管能力；DeepSeek Harness 没有官方 MCP 配置文件（使用 Cordis YAML overlay），仅在手动配置路径后参与分发
 
 ### 聚合根
 
@@ -199,7 +199,7 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 - 只有一次性的启动 cutover（`core/platform/upgrade`）会把存量推送副本收编为托管 `copy` 安装；记录文件的存在即一次性标记
 - 链接识别必须覆盖 `ModeSymlink | ModeIrregular`，因为 Go 1.23+ 把 Windows junction 报告为 `ModeIrregular`；目标用 `os.Readlink` 解析
 - Windows 创建优先 junction（无需特权），失败再试 `os.Symlink`，都失败降级拷贝；已核验不跟随链接的智能体一律按拷贝安装
-- 按智能体的兼容矩阵见 `docs/agents/skill_install_link_compatibility.md`（claude-code 实测跟随；opencode/codex/openclaw 源码核验跟随；antigravity/copilot 为 unknown，尝试链接并以拷贝兜底）
+- 按智能体的兼容矩阵见 `docs/agents/skill_install_link_compatibility.md`（claude-code/antigravity 实测跟随；opencode/codex/openclaw/pi/deepseek-harness 源码核验跟随；copilot 为 unknown，尝试链接并以拷贝兜底）
 - 扫描对真实目录以及解析后指向目录的链接/junction 都递归（`link.EntryIsDirLike`）；复制先解析源根（`core/platform/fscopy`）
 
 ### 领域规则

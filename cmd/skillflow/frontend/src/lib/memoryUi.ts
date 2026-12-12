@@ -18,6 +18,8 @@ const agentDisplayName: Record<string, string> = {
   antigravity: 'Antigravity',
   opencode: 'OpenCode',
   openclaw: 'OpenClaw',
+  pi: 'Pi',
+  'deepseek-harness': 'DeepSeek Harness',
 }
 
 export function getMemoryDrawerMetrics(viewportWidth: number) {

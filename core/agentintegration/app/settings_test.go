@@ -19,9 +19,10 @@ func TestDefaultSettingsIncludeBuiltinAgentMemoryPaths(t *testing.T) {
 	settings := DefaultSettings()
 	assert.NotEmpty(t, settings.Local.Agents)
 
+	noRulesDirAgents := map[string]bool{"copilot": true, "pi": true, "deepseek-harness": true}
 	for _, agent := range settings.Local.Agents {
 		assert.NotEmpty(t, agent.MemoryPath)
-		if agent.Name == "copilot" {
+		if noRulesDirAgents[agent.Name] {
 			assert.Empty(t, agent.RulesDir)
 			continue
 		}
@@ -54,21 +55,23 @@ func TestDefaultSettingsIncludeCopilotProfile(t *testing.T) {
 // TestDefaultSettingsAgentsDirPerPlatform verifies that AgentsDir defaults are
 // set per platform (not a single shared value), matching the pattern used by
 // PushDir/MemoryPath/RulesDir. Markdown-agent platforms get a non-empty
-// agents directory; codex/openclaw default to empty because their native
-// agent formats require conversion.
+// agents directory; codex/openclaw/pi/deepseek-harness default to empty
+// because their native agent formats require conversion or do not exist.
 func TestDefaultSettingsAgentsDirPerPlatform(t *testing.T) {
 	settings := DefaultSettings()
 	require.NotEmpty(t, settings.Local.Agents)
 
 	markdownAgents := map[string]bool{
 		"claude-code": false,
-		"antigravity":  false,
+		"antigravity": false,
 		"opencode":    false,
 		"copilot":     false,
 	}
 	emptyAgents := map[string]bool{
-		"codex":    false,
-		"openclaw": false,
+		"codex":            false,
+		"openclaw":         false,
+		"pi":               false,
+		"deepseek-harness": false,
 	}
 	dirs := map[string]string{}
 	for _, agent := range settings.Local.Agents {

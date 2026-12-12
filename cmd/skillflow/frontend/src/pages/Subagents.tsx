@@ -58,6 +58,8 @@ const agentDisplayName: Record<string, string> = {
   copilot: 'Copilot',
   antigravity: 'Antigravity',
   opencode: 'OpenCode',
+  pi: 'Pi',
+  'deepseek-harness': 'DeepSeek Harness',
 }
 
 export default function Subagents() {
