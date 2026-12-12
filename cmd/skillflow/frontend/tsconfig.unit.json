@@ -10,6 +10,7 @@
   "files": [
     "src/config/toolIcons.tsx",
     "src/lib/agentMemoryPreview.ts",
+    "src/lib/agentSyncPanelState.ts",
     "src/lib/backend.ts",
     "src/lib/backendClient.ts",
     "src/lib/agentSettings.ts",
