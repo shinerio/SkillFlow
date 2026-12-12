@@ -10,6 +10,13 @@ import { shell } from '../lib/shell'
 import { domain, main } from '../../wailsjs/go/models'
 import { register } from '../lib/shell'
 import { useLanguage } from '../contexts/LanguageContext'
+import { AgentSyncPanel } from '../components/AgentSyncPanel'
+import {
+  collapseAgentSyncPanelOnScroll,
+  createAgentSyncPanelState,
+  syncAgentSyncPanelForBatchMode,
+  toggleAgentSyncPanel,
+} from '../lib/agentSyncPanelState'
 import { buildModuleDeletePreview } from '../lib/memoryDeleteDialog'
 import { createMemoryEventSubscriptions } from '../lib/memoryEventSubscriptions'
 import { renderMemoryMarkdown } from '../lib/memoryMarkdown'
@@ -84,6 +91,7 @@ export default function Memory() {
   const [drawerTab, setDrawerTab] = useState<'edit' | 'preview'>('edit')
   const [batchPushMode, setBatchPushMode] = useState(false)
   const [batchPushState, setBatchPushState] = useState(createMemoryBatchPushState())
+  const [agentPanelState, setAgentPanelState] = useState(createAgentSyncPanelState)
   const [searchQuery, setSearchQuery] = useState('')
   const [newModule, setNewModule] = useState<NewModuleState>({ open: false, name: '', content: '', nameError: '' })
   const [saving, setSaving] = useState(false)
@@ -94,6 +102,9 @@ export default function Memory() {
   const [enterBatchPushAfterClose, setEnterBatchPushAfterClose] = useState(false)
 
   const availableAgents = agents ?? []
+  const enabledAutoSyncCount = availableAgents.filter(
+    agent => getMemoryAutoSyncMode(pushConfigs[agent.name]) !== 'off',
+  ).length
   const drawerModuleName = drawerState.type === 'module' ? drawerState.name : ''
   const drawerModule = drawerState.type === 'module' ? modules.find(module => module.name === drawerModuleName) : undefined
   const drawerDirty = drawerState.type !== 'none' && drawerContent !== drawerInitialContent
@@ -109,6 +120,10 @@ export default function Memory() {
     : ''
   const loadAllRef = useRef<() => Promise<void>>(async () => {})
   const noticeToastID = useRef<string | null>(null)
+
+  useEffect(() => {
+    setAgentPanelState(prev => syncAgentSyncPanelForBatchMode(prev, batchPushMode))
+  }, [batchPushMode])
 
   const dismissNotice = useCallback(() => {
     if (noticeToastID.current) {
@@ -452,128 +467,114 @@ export default function Memory() {
       </div>
 
       <div className="px-6 pt-4">
-        <div
-          className="rounded-2xl p-4"
-          style={{
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border-base)',
-            boxShadow: 'var(--shadow-card)',
-          }}
+        <AgentSyncPanel
+          title={batchPushMode ? t('memory.batchPushTargets') : t('memory.autoSyncPanelTitle')}
+          hint={batchPushMode ? t('memory.batchPushHint', { count: selectedMemoryCount }) : t('memory.autoSyncPanelHint')}
+          summary={
+            !batchPushMode && availableAgents.length > 0
+              ? t('common.autoSyncSummary', { enabled: enabledAutoSyncCount, total: availableAgents.length })
+              : undefined
+          }
+          expanded={agentPanelState.expanded}
+          onToggle={() => setAgentPanelState(prev => toggleAgentSyncPanel(prev, batchPushMode))}
+          headerActions={
+            batchPushMode ? (
+              <div className="flex items-center gap-2">
+                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('memory.pushMode')}:</span>
+                <GlassTabs
+                  aria-label={t('memory.pushMode')}
+                  size="md"
+                  value={batchPushState.mode}
+                  onValueChange={value => setBatchPushState(prev => ({ ...prev, mode: value as 'merge' | 'takeover' }))}
+                  highlightClassName="bg-[var(--bg-elevated)]"
+                  options={[
+                    { value: 'merge', label: t('memory.mergeModeLabel') },
+                    { value: 'takeover', label: t('memory.takeoverModeLabel') },
+                  ]}
+                />
+              </div>
+            ) : undefined
+          }
         >
           {!batchPushMode ? (
-            <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    {t('memory.autoSyncPanelTitle')}
-                  </p>
-                  <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-                    {t('memory.autoSyncPanelHint')}
-                  </p>
-                </div>
-              </div>
-              {availableAgents.length === 0 ? (
-                <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-                  {t('memory.noAgentsConfigured')}
-                </p>
-              ) : (
-                <div className="flex flex-col gap-2.5">
-                  {availableAgents.map(agent => {
-                    const currentMode = getMemoryAutoSyncMode(pushConfigs[agent.name])
-                    const status = pushStatuses[agent.name] ?? 'neverPushed'
-                    return (
-                      <div
-                        key={agent.name}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl px-3 py-2"
-                        style={{ background: 'var(--bg-hover)' }}
-                      >
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="inline-block rounded-full"
-                            style={{ width: 8, height: 8, background: statusColor(status) }}
-                          />
-                          <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                            {getMemoryAgentLabel(agent.name)}
-                          </span>
-                        </div>
-                        <GlassTabs
-                          aria-label={getMemoryAgentLabel(agent.name)}
-                          size="md"
-                          value={currentMode}
-                          onValueChange={value => void handleAutoSyncModeChange(agent.name, value as 'off' | 'merge' | 'takeover')}
-                          highlightClassName="bg-[var(--bg-elevated)]"
-                          options={[
-                            { value: 'off', label: t('memory.autoSyncOff') },
-                            { value: 'merge', label: t('memory.autoSyncMerge') },
-                            { value: 'takeover', label: t('memory.autoSyncTakeover') },
-                          ]}
+            availableAgents.length === 0 ? (
+              <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                {t('memory.noAgentsConfigured')}
+              </p>
+            ) : (
+              <div className="flex flex-col gap-2.5">
+                {availableAgents.map(agent => {
+                  const currentMode = getMemoryAutoSyncMode(pushConfigs[agent.name])
+                  const status = pushStatuses[agent.name] ?? 'neverPushed'
+                  return (
+                    <div
+                      key={agent.name}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl px-3 py-2"
+                      style={{ background: 'var(--bg-hover)' }}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="inline-block rounded-full"
+                          style={{ width: 8, height: 8, background: statusColor(status) }}
                         />
+                        <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                          {getMemoryAgentLabel(agent.name)}
+                        </span>
                       </div>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    {t('memory.batchPushTargets')}
-                  </p>
-                  <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-                    {t('memory.batchPushHint', { count: selectedMemoryCount })}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('memory.pushMode')}:</span>
-                  <GlassTabs
-                    aria-label={t('memory.pushMode')}
-                    size="md"
-                    value={batchPushState.mode}
-                    onValueChange={value => setBatchPushState(prev => ({ ...prev, mode: value as 'merge' | 'takeover' }))}
-                    highlightClassName="bg-[var(--bg-elevated)]"
-                    options={[
-                      { value: 'merge', label: t('memory.mergeModeLabel') },
-                      { value: 'takeover', label: t('memory.takeoverModeLabel') },
-                    ]}
-                  />
-                </div>
+                      <GlassTabs
+                        aria-label={getMemoryAgentLabel(agent.name)}
+                        size="md"
+                        value={currentMode}
+                        onValueChange={value => void handleAutoSyncModeChange(agent.name, value as 'off' | 'merge' | 'takeover')}
+                        highlightClassName="bg-[var(--bg-elevated)]"
+                        options={[
+                          { value: 'off', label: t('memory.autoSyncOff') },
+                          { value: 'merge', label: t('memory.autoSyncMerge') },
+                          { value: 'takeover', label: t('memory.autoSyncTakeover') },
+                        ]}
+                      />
+                    </div>
+                  )
+                })}
               </div>
-              {availableAgents.length === 0 ? (
-                <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-                  {t('memory.noAgentsConfigured')}
-                </p>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {availableAgents.map(agent => {
-                    const selected = batchPushState.selectedAgents.includes(agent.name)
-                    return (
-                      <button
-                        key={agent.name}
-                        onClick={() => setBatchPushState(prev => ({
-                          ...prev,
-                          selectedAgents: toggleMemoryBatchAgent(prev.selectedAgents, agent.name),
-                        }))}
-                        className="text-xs px-2.5 py-1.5 rounded-lg"
-                        style={{
-                          background: selected ? 'var(--active-surface)' : 'var(--bg-hover)',
-                          color: selected ? 'var(--active-text)' : 'var(--text-muted)',
-                          border: selected ? '1px solid var(--active-border)' : '1px solid var(--border-base)',
-                        }}
-                      >
-                        {getMemoryAgentLabel(agent.name)}
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
+            )
+          ) : (
+            availableAgents.length === 0 ? (
+              <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                {t('memory.noAgentsConfigured')}
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {availableAgents.map(agent => {
+                  const selected = batchPushState.selectedAgents.includes(agent.name)
+                  return (
+                    <button
+                      key={agent.name}
+                      onClick={() => setBatchPushState(prev => ({
+                        ...prev,
+                        selectedAgents: toggleMemoryBatchAgent(prev.selectedAgents, agent.name),
+                      }))}
+                      className="text-xs px-2.5 py-1.5 rounded-lg"
+                      style={{
+                        background: selected ? 'var(--active-surface)' : 'var(--bg-hover)',
+                        color: selected ? 'var(--active-text)' : 'var(--text-muted)',
+                        border: selected ? '1px solid var(--active-border)' : '1px solid var(--border-base)',
+                      }}
+                    >
+                      {getMemoryAgentLabel(agent.name)}
+                    </button>
+                  )
+                })}
+              </div>
+            )
           )}
-        </div>
+        </AgentSyncPanel>
       </div>
 
-      <div className="flex-1 overflow-auto p-6">
+      <div
+        className="flex-1 overflow-auto p-6"
+        onScroll={e => setAgentPanelState(prev => collapseAgentSyncPanelOnScroll(prev, batchPushMode, e.currentTarget.scrollTop))}
+      >
         <div
           className="mb-6 rounded-xl p-4 relative"
           onClick={() => openDrawer({ type: 'main' })}

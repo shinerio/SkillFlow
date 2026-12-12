@@ -18,7 +18,14 @@ import {
   Trash2,
   Unlock,
 } from 'lucide-react'
+import { AgentSyncPanel } from '../components/AgentSyncPanel'
 import SkillListControls from '../components/SkillListControls'
+import {
+  collapseAgentSyncPanelOnScroll,
+  createAgentSyncPanelState,
+  syncAgentSyncPanelForBatchMode,
+  toggleAgentSyncPanel,
+} from '../lib/agentSyncPanelState'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
@@ -160,6 +167,7 @@ export default function MCP() {
   const [selectedAgents, setSelectedAgents] = useState<string[]>([])
   const [batchPushMode, setBatchPushMode] = useState<'merge' | 'takeover'>('merge')
   const [pushing, setPushing] = useState(false)
+  const [agentPanelState, setAgentPanelState] = useState(createAgentSyncPanelState)
 
   // Editor drawer
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -253,6 +261,14 @@ export default function MCP() {
     () => canStartMCPBatchPush(selectedServers, selectedAgents, serversByName),
     [selectedServers, selectedAgents, serversByName],
   )
+  const enabledAutoSyncCount = useMemo(
+    () => targets.filter(target => target.autoPush).length,
+    [targets],
+  )
+
+  useEffect(() => {
+    setAgentPanelState(prev => syncAgentSyncPanelForBatchMode(prev, batchMode))
+  }, [batchMode])
 
   // ── Editor Drawer ──────────────────────────────────────────────────────────
 
@@ -748,36 +764,43 @@ export default function MCP() {
         />
 
         {/* Auto-sync or Batch Target Panel */}
-        <div
-          className="rounded-xl p-3 space-y-2"
-          style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-base)' }}
+        <AgentSyncPanel
+          title={batchMode ? t('mcp.batchTargetsTitle') : t('mcp.autoSyncTitle')}
+          hint={
+            batchMode
+              ? t('mcp.batchHint', { servers: selectedServers.length, agents: selectedAgents.length })
+              : t('mcp.autoSyncHint')
+          }
+          summary={
+            !batchMode && targets.length > 0
+              ? t('common.autoSyncSummary', { enabled: enabledAutoSyncCount, total: targets.length })
+              : undefined
+          }
+          expanded={agentPanelState.expanded}
+          onToggle={() => setAgentPanelState(prev => toggleAgentSyncPanel(prev, batchMode))}
+          headerActions={
+            batchMode ? (
+              <div className="flex items-center gap-2 text-xs">
+                <span style={{ color: 'var(--text-muted)' }}>{t('mcp.pushModeLabel')}:</span>
+                <GlassTabs
+                  aria-label={t('mcp.pushModeLabel')}
+                  size="md"
+                  value={batchPushMode}
+                  onValueChange={value => setBatchPushMode(value as 'merge' | 'takeover')}
+                  highlightClassName="bg-[var(--bg-elevated)]"
+                  options={[
+                    { value: 'merge', label: t('mcp.pushModeMerge') },
+                    { value: 'takeover', label: t('mcp.pushModeTakeover') },
+                  ]}
+                />
+              </div>
+            ) : undefined
+          }
         >
           {batchMode ? (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
-                    {t('mcp.batchTargetsTitle')}
-                  </span>
-                  <span className="ml-2 text-xs" style={{ color: 'var(--text-muted)' }}>
-                    {t('mcp.batchHint', { servers: selectedServers.length, agents: selectedAgents.length })}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 text-xs">
-                  <span style={{ color: 'var(--text-muted)' }}>{t('mcp.pushModeLabel')}:</span>
-                  <GlassTabs
-                    aria-label={t('mcp.pushModeLabel')}
-                    size="sm"
-                    value={batchPushMode}
-                    onValueChange={value => setBatchPushMode(value as 'merge' | 'takeover')}
-                    highlightClassName="bg-[var(--bg-elevated)]"
-                    options={[
-                      { value: 'merge', label: t('mcp.pushModeMerge') },
-                      { value: 'takeover', label: t('mcp.pushModeTakeover') },
-                    ]}
-                  />
-                </div>
-              </div>
+            targets.length === 0 ? (
+              <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{t('mcp.noTargets')}</p>
+            ) : (
               <div className="flex flex-wrap gap-2">
                 {targets.map(target => {
                   const checked = selectedAgents.includes(target.agentName)
@@ -796,7 +819,7 @@ export default function MCP() {
                         color: 'var(--accent-primary)',
                         border: '1px solid var(--border-accent)',
                       } : {
-                        background: 'var(--bg-surface)',
+                        background: 'var(--bg-hover)',
                         color: 'var(--text-secondary)',
                         border: '1px solid var(--border-base)',
                       }}
@@ -808,63 +831,58 @@ export default function MCP() {
                   )
                 })}
               </div>
-            </>
+            )
           ) : (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
-                  {t('mcp.autoSyncTitle')}
-                </span>
-                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  {t('mcp.autoSyncHint')}
-                </span>
-              </div>
-              {targets.length === 0 ? (
-                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('mcp.noTargets')}</p>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {targets.map(target => {
-                    const currentChoice: 'off' | 'merge' | 'takeover' = !target.autoPush
-                      ? 'off'
-                      : target.mode === 'takeover'
-                        ? 'takeover'
-                        : 'merge'
-                    return (
-                      <div
-                        key={target.agentName}
-                        className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl"
-                        style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
-                      >
+            targets.length === 0 ? (
+              <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{t('mcp.noTargets')}</p>
+            ) : (
+              <div className="flex flex-col gap-2.5">
+                {targets.map(target => {
+                  const currentChoice: 'off' | 'merge' | 'takeover' = !target.autoPush
+                    ? 'off'
+                    : target.mode === 'takeover'
+                      ? 'takeover'
+                      : 'merge'
+                  return (
+                    <div
+                      key={target.agentName}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl px-3 py-2"
+                      style={{ background: 'var(--bg-hover)' }}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
                         <ToolIcon name={target.agentName} size={18} />
-                        <span className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
+                        <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
                           {target.agentName}
                         </span>
                         {renderSyncStatusBadge(target.status)}
-                        <GlassTabs
-                          aria-label={`${t('mcp.autoSyncTitle')} (${target.agentName})`}
-                          size="sm"
-                          value={currentChoice}
-                          onValueChange={value => void handleAutoSyncChange(target.agentName, value as 'off' | 'merge' | 'takeover')}
-                          highlightClassName="bg-[var(--bg-elevated)]"
-                          options={[
-                            { value: 'off', label: t('mcp.modeOff') },
-                            { value: 'merge', label: t('mcp.modeMerge') },
-                            { value: 'takeover', label: t('mcp.modeTakeover') },
-                          ]}
-                        />
                       </div>
-                    )
-                  })}
-                </div>
-              )}
-            </>
+                      <GlassTabs
+                        aria-label={`${t('mcp.autoSyncTitle')} (${target.agentName})`}
+                        size="md"
+                        value={currentChoice}
+                        onValueChange={value => void handleAutoSyncChange(target.agentName, value as 'off' | 'merge' | 'takeover')}
+                        highlightClassName="bg-[var(--bg-elevated)]"
+                        options={[
+                          { value: 'off', label: t('mcp.modeOff') },
+                          { value: 'merge', label: t('mcp.modeMerge') },
+                          { value: 'takeover', label: t('mcp.modeTakeover') },
+                        ]}
+                      />
+                    </div>
+                  )
+                })}
+              </div>
+            )
           )}
-        </div>
+        </AgentSyncPanel>
 
       </div>
 
       {/* Main Grid */}
-      <div className="flex-1 overflow-y-auto p-6">
+      <div
+        className="flex-1 overflow-y-auto p-6"
+        onScroll={e => setAgentPanelState(prev => collapseAgentSyncPanelOnScroll(prev, batchMode, e.currentTarget.scrollTop))}
+      >
         {loading ? (
           <div className="flex items-center justify-center h-32 text-sm" style={{ color: 'var(--text-muted)' }}>
             {t('common.loading')}

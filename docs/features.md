@@ -855,7 +855,7 @@ The My Memory page shows:
 - A top toolbar with **Search**, **New Module**, and **Batch Push**.
 - A prominent **Main Memory card** with per-agent push status chips.
 - A **two-column module grid** where every module card shows a content preview, a global enabled/disabled badge, an enable/disable action, and the module-ref hint.
-- A top **Auto Sync** panel where each enabled agent can be set to `Off`, `Auto Merge`, or `Auto Takeover`.
+- A top **Auto Sync** panel (one agent per row) where each enabled agent can be set to `Off`, `Auto Merge`, or `Auto Takeover`. The panel starts collapsed with an active-count summary, supports manual expand/collapse, automatically expands when entering **Batch Push**, restores/collapses when exiting **Batch Push**, and auto-collapses when scrolling the content list.
 - A **Batch Push** mode that turns the page into an inline multi-select flow, keeps main memory required, and lets users choose target agents plus one shared push mode for the current push.
 - A right-side **Edit Drawer** anchored as a fixed overlay, widened to roughly 72% of the viewport up to a 960 px cap, with Edit / Preview tabs, save, delete, and open-in-editor actions only.
 - A **New Module** dialog for creating module memories inline. Module names must match the lowercase `a-z`, `0-9`, `-` format used for exported agent rule files.
@@ -1026,7 +1026,7 @@ Manage Model Context Protocol (MCP) server definitions in one place, sync struct
 - **Merge mode (default)**: Uses per-agent `managedServers` tracking to add, update, and prune only SkillFlow-managed keys while preserving unrelated host fields (Claude session state, OpenCode `instructions`, Codex `[[skills.config]]` and TOML comments) and user-authored unmanaged MCP servers. Unmanaged name collisions prompt **Skip Conflicts** or **Overwrite & Adopt**.
 - **Takeover mode**: Aligns the target agent's MCP block strictly with the pushed selection.
 - **Single-card Distribute & Inline Batch Push**: Toggle target agents per card to install or uninstall in one pass, or enter inline Batch Push mode to push multiple ready servers at once.
-- **Auto-Sync**: Configure `Off`, `Auto Merge`, or `Auto Takeover` per agent. Every file mutation snapshots the previous config into `runtime/mcp-backups/` and refuses to overwrite malformed host files.
+- **Auto-Sync**: The top panel matches the My Memory layout (one agent per row) to configure `Off`, `Auto Merge`, or `Auto Takeover` per agent, and supports expand/collapse (collapsed by default, auto-expands on Batch Push, and auto-collapses when exiting Batch Push or scrolling the server list). Every file mutation snapshots the previous config into `runtime/mcp-backups/` and refuses to overwrite malformed host files.
 
 ---
 
