@@ -40,6 +40,5 @@ func DefaultConfig(dataDir string) AppConfig {
 		Agents:               agents,
 		Cloud:                backupSettings.Cloud,
 		Proxy:                shellLocalSettings.Proxy,
-		AgentSkillManagement: AgentSkillManagementConfig{},
 	}
 }

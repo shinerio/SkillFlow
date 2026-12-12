@@ -85,9 +85,9 @@ func migrateLocalConfig(payload map[string]any, dataDir string) (bool, error) {
 		payload["agents"] = names
 		changed = true
 	}
-	// issue #104: auto-push / auto-update switches are removed; installation
-	// is explicit per skill and updates are forced on detection.
-	for _, key := range []string{"autoPushTools", "autoPushAgents", "autoUpdateSkills"} {
+	// issue #104 / UI simplification: auto-push, auto-update, and agent skill
+	// group/enablement management are removed; strip obsolete local keys.
+	for _, key := range []string{"autoPushTools", "autoPushAgents", "autoUpdateSkills", "agentSkillManagement"} {
 		if _, ok := payload[key]; ok {
 			delete(payload, key)
 			changed = true

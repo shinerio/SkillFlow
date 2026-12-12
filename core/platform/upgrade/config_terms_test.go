@@ -256,6 +256,11 @@ func TestRunDropsDuplicateLegacyAgentEntries(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "config_local.json"), []byte(`{
   "autoPushAgents": ["gemini-cli", "antigravity", "gemini-cli"],
+  "agentSkillManagement": {
+    "groups": ["frontend"],
+    "assignments": [{ "skillName": "react-expert", "groupName": "frontend" }],
+    "agentStates": [{ "agentName": "codex", "disabledSkillNames": ["react-expert"] }]
+  },
   "agents": [
     { "name": "gemini-cli", "enabled": true },
     { "name": "antigravity", "enabled": true }
@@ -266,6 +271,7 @@ func TestRunDropsDuplicateLegacyAgentEntries(t *testing.T) {
 
 	local := readJSONMap(t, filepath.Join(dir, "config_local.json"))
 	assert.NotContains(t, local, "autoPushAgents")
+	assert.NotContains(t, local, "agentSkillManagement")
 	assert.Len(t, requireJSONArrayMaps(t, local["agents"]), 1)
 }
 

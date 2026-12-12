@@ -5,7 +5,6 @@ import {app} from '../models';
 import {main} from '../models';
 import {config} from '../models';
 import {orchestration} from '../models';
-import {agentskills} from '../models';
 import {skills} from '../models';
 import {shellsettings} from '../models';
 
@@ -15,8 +14,6 @@ export function AddStarredRepoWithCredentialsByKind(arg1:string,arg2:string,arg3
 
 export function ApplyAppUpdate():Promise<void>;
 
-export function AssignAgentSkillGroup(arg1:string,arg2:string):Promise<void>;
-
 export function BackupNow():Promise<void>;
 
 export function BatchSaveMCPServers(arg1:Array<app.SaveServerCommand>):Promise<app.ImportResult>;
@@ -25,11 +22,7 @@ export function CancelImportPrompts(arg1:string):Promise<void>;
 
 export function CheckAppUpdateAndNotify():Promise<main.AppUpdateInfo>;
 
-export function ClearAgentSkillGroup(arg1:string):Promise<void>;
-
 export function CompleteImportPrompts(arg1:string,arg2:Array<string>):Promise<number>;
-
-export function CreateAgentSkillGroup(arg1:string):Promise<void>;
 
 export function CreateCategory(arg1:string):Promise<void>;
 
@@ -40,8 +33,6 @@ export function CreatePrompt(arg1:string,arg2:string,arg3:string,arg4:string,arg
 export function CreatePromptCategory(arg1:string):Promise<void>;
 
 export function DeleteAgentSkill(arg1:string,arg2:string):Promise<void>;
-
-export function DeleteAgentSkillGroup(arg1:string):Promise<void>;
 
 export function DeleteCategory(arg1:string):Promise<void>;
 
@@ -64,6 +55,8 @@ export function ExportPromptsByNames(arg1:Array<string>):Promise<string>;
 export function GetAgentMCPPreview(arg1:string):Promise<app.AgentMCPPreview>;
 
 export function GetAgentMemoryPreview(arg1:string):Promise<main.AgentMemoryPreviewDTO>;
+
+export function GetAgentSubagentsPreview(arg1:string):Promise<app.AgentSubagentsPreview>;
 
 export function GetAllMemoryPushConfigs():Promise<Array<main.MemoryPushConfigDTO>>;
 
@@ -101,6 +94,8 @@ export function GetSubagentInstallStatus():Promise<Record<string, Array<string>>
 
 export function GetSubagentSourceInfo(arg1:string):Promise<main.SubagentSourceInfo>;
 
+export function ImportAgentSubagent(arg1:string,arg2:string):Promise<string>;
+
 export function ImportLocal(arg1:string,arg2:string):Promise<domain.InstalledSkill>;
 
 export function ImportMCPFromAgents(arg1:app.ImportFromAgentCommand):Promise<app.ImportResult>;
@@ -119,8 +114,6 @@ export function InstallSubagentsToAgents(arg1:Array<string>,arg2:Array<string>):
 
 export function ListAgentSkills(arg1:string):Promise<Array<domain.AgentSkillEntry>>;
 
-export function ListAllAgentSkills():Promise<Array<agentskills.AllEntry>>;
-
 export function ListAllStarMCPServers():Promise<Array<main.StarMCPEntry>>;
 
 export function ListAllStarSkills():Promise<Array<skills.StarSkillEntry>>;
@@ -134,8 +127,6 @@ export function ListCloudProviders():Promise<Array<Record<string, any>>>;
 export function ListMCPPushTargets():Promise<Array<app.TargetStatusView>>;
 
 export function ListMCPServers():Promise<Array<app.ServerSummary>>;
-
-export function ListManagedAgentSkills(arg1:string):Promise<Array<domain.ManagedAgentSkill>>;
 
 export function ListModuleMemories():Promise<Array<main.ModuleMemoryDTO>>;
 
@@ -201,9 +192,9 @@ export function ReadSubagentFile(arg1:string):Promise<string>;
 
 export function RemoveAgentMCPServer(arg1:string,arg2:string):Promise<void>;
 
-export function RemoveStarredRepoByKind(arg1:string,arg2:string):Promise<void>;
+export function RemoveAgentSubagent(arg1:string,arg2:string):Promise<void>;
 
-export function RenameAgentSkillGroup(arg1:string,arg2:string):Promise<void>;
+export function RemoveStarredRepoByKind(arg1:string,arg2:string):Promise<void>;
 
 export function RenameCategory(arg1:string,arg2:string):Promise<void>;
 
@@ -228,10 +219,6 @@ export function SaveModuleMemory(arg1:string,arg2:string):Promise<main.ModuleMem
 export function ScanAgentSkills(arg1:string):Promise<Array<domain.AgentSkillCandidate>>;
 
 export function ScanAllAgentMCPServers():Promise<Array<app.ScannedAgentServer>>;
-
-export function SetAgentSkillEnabled(arg1:string,arg2:string,arg3:boolean):Promise<void>;
-
-export function SetAgentSkillGroupEnabled(arg1:string,arg2:string,arg3:boolean):Promise<void>;
 
 export function SetMCPServerEnabled(arg1:string,arg2:boolean):Promise<app.ServerSummary>;
 

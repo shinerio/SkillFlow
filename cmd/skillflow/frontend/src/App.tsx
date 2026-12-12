@@ -286,12 +286,12 @@ function AppContent() {
               />
             </div>
           </div>
-          <NavItem to="/" icon={<Package size={16} />} label={t('nav.mySkills')} />
-          <NavItem to="/prompts" icon={<FileText size={16} />} label={t('nav.myPrompts')} />
-          <NavItem to="/memory" icon={<Brain size={16} />} label={t('nav.myMemory')} />
-          <NavItem to="/subagents" icon={<Bot size={16} />} label={t('nav.mySubagents')} end={false} />
-          <NavItem to="/mcp" icon={<Plug size={16} />} label={t('nav.myMCP')} end={false} />
           <NavItem to="/tools" icon={<Wrench size={16} />} label={t('nav.myTools')} end={false} />
+          <NavItem to="/" icon={<Package size={16} />} label={t('nav.mySkills')} />
+          <NavItem to="/memory" icon={<Brain size={16} />} label={t('nav.myMemory')} />
+          <NavItem to="/mcp" icon={<Plug size={16} />} label={t('nav.myMCP')} end={false} />
+          <NavItem to="/subagents" icon={<Bot size={16} />} label={t('nav.mySubagents')} end={false} />
+          <NavItem to="/prompts" icon={<FileText size={16} />} label={t('nav.myPrompts')} />
           <NavItem to="/starred" icon={<Star size={16} />} label={t('nav.starred')} end={false} />
           <div className="flex-1" />
           <div className="flex flex-col gap-1">

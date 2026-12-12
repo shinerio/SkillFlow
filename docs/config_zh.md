@@ -158,7 +158,7 @@
 
 `config_local.json` 保存机器相关路径、本地运行状态与敏感凭据。它会被明确排除在云备份和 Git 同步之外。
 
-同一套启动割接逻辑也会在读取 `config_local.json` 之前，把旧版 `tools` 改写成新版 `agents`，并删除已废弃的 `autoPushTools` / `autoPushAgents` / `autoUpdateSkills` 键（issue #104：安装改为按技能显式操作，更新改为检测到即强制应用，两个自动开关不复存在）。
+同一套启动割接逻辑也会在读取 `config_local.json` 之前，把旧版 `tools` 改写成新版 `agents`，并删除已废弃的 `autoPushTools` / `autoPushAgents` / `autoUpdateSkills` / `agentSkillManagement` 键。
 
 ### 示例
 
@@ -166,19 +166,6 @@
 {
   "repoCacheDir": "/Users/demo/Library/Application Support/SkillFlow/cache/repos",
   "launchAtLogin": true,
-  "agentSkillManagement": {
-    "groups": ["frontend", "backend"],
-    "assignments": [
-      { "skillName": "react-expert", "groupName": "frontend" }
-    ],
-    "agentStates": [
-      {
-        "agentName": "codex",
-        "disabledSkillNames": ["legacy-lint"],
-        "disabledGroupNames": ["backend"]
-      }
-    ]
-  },
   "agents": [
     {
       "name": "claude-code",
@@ -263,22 +250,13 @@
 |----|------|------|
 | `repoCacheDir` | string | 本机用于保存收藏仓库 clone cache 的绝对根路径。为空时会回退到 `<AppDataDir>/cache/repos`。 |
 | `launchAtLogin` | boolean | 当前设备上桌面客户端是否将自身注册为开机/登录自启动项。仅本机保存（不参与云端/Git 备份同步），headless `-tags server` 服务端构建会忽略且保持该值不变。 |
-| `agentSkillManagement` | object | **我的智能体** 使用的本地 skill 分组与启用/停用状态。 |
-| `agentSkillManagement.groups` | string[] | 在 **我的智能体 → 全部** 中维护的全局 skill 分组名。 |
-| `agentSkillManagement.assignments` | object[] | 基于 skill 名称的 `skillName -> groupName` 映射。一个 skill 名称最多只属于一个分组。 |
-| `agentSkillManagement.assignments[].skillName` | string | 用作全局分组键的智能体 skill 名称。 |
-| `agentSkillManagement.assignments[].groupName` | string | 该 skill 名称所属的全局分组。 |
-| `agentSkillManagement.agentStates` | object[] | 每个智能体自己的单 skill / 整组停用状态。 |
-| `agentSkillManagement.agentStates[].agentName` | string | 智能体标识，例如 `codex`。 |
-| `agentSkillManagement.agentStates[].disabledSkillNames` | string[] | 只对该智能体生效的停用 skill 名称列表。 |
-| `agentSkillManagement.agentStates[].disabledGroupNames` | string[] | 只对该智能体生效的停用分组名列表。 |
 | `agents` | object[] | 智能体路径配置，既包含内置智能体，也包含自定义智能体。 |
 | `agents[].name` | string | 智能体标识名。 |
 | `agents[].scanDirs` | string[] | 扫描该智能体外部 Skill 的本地目录列表。 |
 | `agents[].pushDir` | string | 将 Skill 安装（软链接或拷贝）到该智能体时使用的目标目录。 |
 | `agents[].memoryPath` | string | 智能体主记忆文件的本地路径，供 **我的记忆** 推送和 **我的智能体** 记忆预览使用。 |
 | `agents[].rulesDir` | string | 智能体规则目录的本地路径，供记忆模块推送和预览使用。对于没有官方规则目录语义的内置智能体（如 Copilot、Pi、DeepSeek Harness），这里可以为空字符串。 |
-| `agents[].agentsDir` | string | 智能体子代理（persona）目录的本地路径，供 **我的子代理** 安装使用。留空时回退到内置默认（`~/.claude/agents`、Antigravity 的 `~/.gemini/config/agents`、`~/.config/opencode/agents`、`~/.copilot/agents`）；自定义智能体留空则不作为子代理安装目标。 |
+| `agents[].agentsDir` | string | 智能体子代理（persona）目录的本地路径，供 **子代理** 安装以及 **智能体 → 子代理** 预览与管理使用。留空时回退到内置默认（`~/.claude/agents`、Antigravity 的 `~/.gemini/config/agents`、`~/.config/opencode/agents`、`~/.copilot/agents`）；自定义智能体留空则不作为子代理安装目标。 |
 | `agents[].mcpConfigPath` | string | 智能体全局 MCP 配置文件的本地路径，供 **我的 MCP** 分发/扫描及 **我的智能体 → MCP** 预览使用。内置智能体留空时回退到默认值（`~/.claude.json`、`~/.gemini/config/mcp_config.json`、`~/.codex/config.toml`、`~/.config/opencode/opencode.json`、`~/.copilot/mcp-config.json`、`~/.openclaw/openclaw.json`、`~/.pi/agent/mcp.json`）；自定义智能体留空则不作为 MCP 分发目标。DeepSeek Harness 没有官方 MCP 配置文件（使用 Cordis YAML overlay），默认留空，未手动配置路径时不作为 MCP 分发目标。 |
 | `agents[].custom` | boolean | `true` 表示用户创建的自定义智能体，`false` 表示内置智能体。 |
 | `agents[].enabled` | boolean | 每个智能体都会带上这个字段，但在 `config_local.json` 中它只对自定义智能体有实际意义；内置智能体的启用状态以 `config.json` 为准。 |

@@ -1,4 +1,4 @@
-export type ToolSkillsPanel = 'skills' | 'memory' | 'mcp'
+export type ToolSkillsPanel = 'skills' | 'memory' | 'mcp' | 'subagents'
 type ToolSkillsSortOrder = 'asc' | 'desc'
 
 export type McpEntryLike = {
@@ -8,6 +8,13 @@ export type McpEntryLike = {
   args?: string[]
   url?: string
   managed?: boolean
+}
+
+export type SubagentEntryLike = {
+  name: string
+  displayName?: string
+  description?: string
+  filePath?: string
 }
 
 const nameCollator = new Intl.Collator(undefined, {
@@ -36,6 +43,29 @@ export function filterAndSortMcpEntries<TMcp extends McpEntryLike>(
 
   return [...filtered].sort((left, right) => {
     const result = nameCollator.compare(left.name.trim(), right.name.trim())
+    return sortOrder === 'asc' ? result : -result
+  })
+}
+
+export function filterAndSortSubagentEntries<TSubagent extends SubagentEntryLike>(
+  items: TSubagent[],
+  search: string,
+  sortOrder: ToolSkillsSortOrder,
+): TSubagent[] {
+  const query = search.trim().toLowerCase()
+  const filtered = query
+    ? items.filter(item =>
+        item.name.toLowerCase().includes(query) ||
+        (item.displayName ?? '').toLowerCase().includes(query) ||
+        (item.description ?? '').toLowerCase().includes(query) ||
+        (item.filePath ?? '').toLowerCase().includes(query),
+      )
+    : items
+
+  return [...filtered].sort((left, right) => {
+    const leftLabel = (left.displayName || left.name).trim()
+    const rightLabel = (right.displayName || right.name).trim()
+    const result = nameCollator.compare(leftLabel, rightLabel)
     return sortOrder === 'asc' ? result : -result
   })
 }

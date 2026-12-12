@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
+	agentapp "github.com/shinerio/skillflow/core/agentintegration/app"
 	subagentcatalogapp "github.com/shinerio/skillflow/core/subagentcatalog/app"
 	subagentdomain "github.com/shinerio/skillflow/core/subagentcatalog/domain"
 	subagentrepo "github.com/shinerio/skillflow/core/subagentcatalog/infra/repository"
@@ -295,4 +297,90 @@ func (a *App) SwitchBuiltinSubagentSource(lang, uiLang string) (*subagentcatalog
 	a.logInfof("subagent source switch completed: lang=%s effective=%s added=%d updated=%d total=%d", lang, effective, result.Added, result.Updated, result.Total)
 	a.scheduleAutoBackup()
 	return result, nil
+}
+
+func (a *App) GetAgentSubagentsPreview(agentName string) (*subagentcatalogapp.AgentSubagentsPreview, error) {
+	trimmed := strings.TrimSpace(agentName)
+	a.logInfof("agent subagents preview load started: agent=%s", trimmed)
+	cfg, err := a.config.Load()
+	if err != nil {
+		a.logErrorf("agent subagents preview load failed: agent=%s err=%v", trimmed, err)
+		return nil, err
+	}
+	profile, ok := agentapp.FindProfile(cfg.Agents, trimmed)
+	if !ok {
+		err := fmt.Errorf("agent %s not found", trimmed)
+		a.logErrorf("agent subagents preview load failed: agent=%s err=%v", trimmed, err)
+		return nil, err
+	}
+	service, _, err := a.subagentService()
+	if err != nil {
+		a.logErrorf("agent subagents preview load failed: agent=%s err=%v", trimmed, err)
+		return nil, err
+	}
+	preview, err := service.GetAgentPreview(profile.Name, profile.AgentsDir)
+	if err != nil {
+		a.logErrorf("agent subagents preview load failed: agent=%s err=%v", trimmed, err)
+		return nil, err
+	}
+	a.logInfof("agent subagents preview load completed: agent=%s dirExists=%t subagents=%d", trimmed, preview.DirExists, len(preview.Subagents))
+	return preview, nil
+}
+
+func (a *App) RemoveAgentSubagent(agentName, filePath string) error {
+	trimmedAgent := strings.TrimSpace(agentName)
+	trimmedPath := strings.TrimSpace(filePath)
+	a.logInfof("remove agent subagent started: agent=%s path=%s", trimmedAgent, trimmedPath)
+	cfg, err := a.config.Load()
+	if err != nil {
+		a.logErrorf("remove agent subagent failed: agent=%s path=%s err=%v", trimmedAgent, trimmedPath, err)
+		return err
+	}
+	profile, ok := agentapp.FindProfile(cfg.Agents, trimmedAgent)
+	if !ok {
+		err := fmt.Errorf("agent %s not found", trimmedAgent)
+		a.logErrorf("remove agent subagent failed: agent=%s path=%s err=%v", trimmedAgent, trimmedPath, err)
+		return err
+	}
+	service, _, err := a.subagentService()
+	if err != nil {
+		a.logErrorf("remove agent subagent failed: agent=%s path=%s err=%v", trimmedAgent, trimmedPath, err)
+		return err
+	}
+	if err := service.RemoveAgentSubagent(profile.AgentsDir, trimmedPath); err != nil {
+		a.logErrorf("remove agent subagent failed: agent=%s path=%s err=%v", trimmedAgent, trimmedPath, err)
+		return err
+	}
+	a.logInfof("remove agent subagent completed: agent=%s path=%s", trimmedAgent, trimmedPath)
+	return nil
+}
+
+func (a *App) ImportAgentSubagent(agentName, filePath string) (string, error) {
+	trimmedAgent := strings.TrimSpace(agentName)
+	trimmedPath := strings.TrimSpace(filePath)
+	a.logInfof("import agent subagent started: agent=%s path=%s", trimmedAgent, trimmedPath)
+	cfg, err := a.config.Load()
+	if err != nil {
+		a.logErrorf("import agent subagent failed: agent=%s path=%s err=%v", trimmedAgent, trimmedPath, err)
+		return "", err
+	}
+	profile, ok := agentapp.FindProfile(cfg.Agents, trimmedAgent)
+	if !ok {
+		err := fmt.Errorf("agent %s not found", trimmedAgent)
+		a.logErrorf("import agent subagent failed: agent=%s path=%s err=%v", trimmedAgent, trimmedPath, err)
+		return "", err
+	}
+	service, _, err := a.subagentService()
+	if err != nil {
+		a.logErrorf("import agent subagent failed: agent=%s path=%s err=%v", trimmedAgent, trimmedPath, err)
+		return "", err
+	}
+	name, err := service.ImportAgentSubagent(profile.AgentsDir, trimmedPath, profile.Name)
+	if err != nil {
+		a.logErrorf("import agent subagent failed: agent=%s path=%s err=%v", trimmedAgent, trimmedPath, err)
+		return "", err
+	}
+	a.logInfof("import agent subagent completed: agent=%s name=%s", trimmedAgent, name)
+	a.scheduleAutoBackup()
+	return name, nil
 }
