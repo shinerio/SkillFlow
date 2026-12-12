@@ -10,8 +10,16 @@ export function AddStarredRepo(arg1) {
   return window['go']['main']['App']['AddStarredRepo'](arg1);
 }
 
+export function AddStarredRepoByKind(arg1, arg2) {
+  return window['go']['main']['App']['AddStarredRepoByKind'](arg1, arg2);
+}
+
 export function AddStarredRepoWithCredentials(arg1, arg2, arg3) {
   return window['go']['main']['App']['AddStarredRepoWithCredentials'](arg1, arg2, arg3);
+}
+
+export function AddStarredRepoWithCredentialsByKind(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['AddStarredRepoWithCredentialsByKind'](arg1, arg2, arg3, arg4);
 }
 
 export function ApplyAppUpdate() {
@@ -250,8 +258,16 @@ export function ImportPrompts() {
   return window['go']['main']['App']['ImportPrompts']();
 }
 
+export function ImportStarMCPServers(arg1, arg2) {
+  return window['go']['main']['App']['ImportStarMCPServers'](arg1, arg2);
+}
+
 export function ImportStarSkills(arg1, arg2, arg3) {
   return window['go']['main']['App']['ImportStarSkills'](arg1, arg2, arg3);
+}
+
+export function ImportStarSubagents(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['ImportStarSubagents'](arg1, arg2, arg3, arg4);
 }
 
 export function ImportSubagentsFromDir(arg1, arg2) {
@@ -274,8 +290,16 @@ export function ListAllAgentSkills() {
   return window['go']['main']['App']['ListAllAgentSkills']();
 }
 
+export function ListAllStarMCPServers() {
+  return window['go']['main']['App']['ListAllStarMCPServers']();
+}
+
 export function ListAllStarSkills() {
   return window['go']['main']['App']['ListAllStarSkills']();
+}
+
+export function ListAllStarSubagents() {
+  return window['go']['main']['App']['ListAllStarSubagents']();
 }
 
 export function ListCategories() {
@@ -314,8 +338,16 @@ export function ListPrompts() {
   return window['go']['main']['App']['ListPrompts']();
 }
 
+export function ListRepoStarMCPServers(arg1) {
+  return window['go']['main']['App']['ListRepoStarMCPServers'](arg1);
+}
+
 export function ListRepoStarSkills(arg1) {
   return window['go']['main']['App']['ListRepoStarSkills'](arg1);
+}
+
+export function ListRepoStarSubagents(arg1) {
+  return window['go']['main']['App']['ListRepoStarSubagents'](arg1);
 }
 
 export function ListSkillInstallTargets() {
@@ -328,6 +360,10 @@ export function ListSkills() {
 
 export function ListStarredRepos() {
   return window['go']['main']['App']['ListStarredRepos']();
+}
+
+export function ListStarredReposByKind(arg1) {
+  return window['go']['main']['App']['ListStarredReposByKind'](arg1);
 }
 
 export function ListSubagentCategories() {
@@ -422,6 +458,10 @@ export function ReadSkillFileContent(arg1) {
   return window['go']['main']['App']['ReadSkillFileContent'](arg1);
 }
 
+export function ReadStarSubagentFile(arg1) {
+  return window['go']['main']['App']['ReadStarSubagentFile'](arg1);
+}
+
 export function ReadSubagentFile(arg1) {
   return window['go']['main']['App']['ReadSubagentFile'](arg1);
 }
@@ -436,6 +476,10 @@ export function RemoveCustomAgent(arg1) {
 
 export function RemoveStarredRepo(arg1) {
   return window['go']['main']['App']['RemoveStarredRepo'](arg1);
+}
+
+export function RemoveStarredRepoByKind(arg1, arg2) {
+  return window['go']['main']['App']['RemoveStarredRepoByKind'](arg1, arg2);
 }
 
 export function RenameAgentSkillGroup(arg1, arg2) {
@@ -552,4 +596,8 @@ export function UpdatePrompt(arg1, arg2, arg3, arg4, arg5, arg6, arg7) {
 
 export function UpdateStarredRepo(arg1) {
   return window['go']['main']['App']['UpdateStarredRepo'](arg1);
+}
+
+export function UpdateStarredReposByKind(arg1) {
+  return window['go']['main']['App']['UpdateStarredReposByKind'](arg1);
 }

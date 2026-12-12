@@ -359,7 +359,8 @@ function AnimatedRoutes() {
             <Route path="/backup" element={<Backup />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/starred" element={<StarredRepos />} />
-            <Route path="/starred/:repoEncoded" element={<StarredRepos />} />
+            <Route path="/starred/:kind" element={<StarredRepos />} />
+            <Route path="/starred/:kind/:repoEncoded" element={<StarredRepos />} />
             <Route path="/tools" element={<ToolSkills />} />
             <Route path="/prompts" element={<Prompts />} />
             <Route path="/memory" element={<Memory />} />

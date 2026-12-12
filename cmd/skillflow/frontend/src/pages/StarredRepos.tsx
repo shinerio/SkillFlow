@@ -1,54 +1,123 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { shell } from '../lib/shell'
+import { register, shell } from '../lib/shell'
 import {
-  ListStarredRepos, AddStarredRepo, AddStarredRepoWithCredentials, RemoveStarredRepo,
-  UpdateStarredRepo, UpdateAllStarredRepos,
-  ListAllStarSkills, ListRepoStarSkills,
-  ImportStarSkills, ListCategories,
+  ListStarredReposByKind,
+  AddStarredRepoByKind,
+  AddStarredRepoWithCredentialsByKind,
+  RemoveStarredRepoByKind,
+  UpdateStarredRepo,
+  UpdateStarredReposByKind,
+  ListAllStarSkills,
+  ListRepoStarSkills,
+  ImportStarSkills,
+  ListCategories,
+  ListAllStarSubagents,
+  ListRepoStarSubagents,
+  ReadStarSubagentFile,
+  ImportStarSubagents,
+  ListSubagentCategories,
+  ListAllStarMCPServers,
+  ListRepoStarMCPServers,
+  ImportStarMCPServers,
 } from '../lib/backend'
-import { register } from '../lib/shell'
 import {
   Star, RefreshCw, Plus, Trash2, LayoutGrid, Folder,
   ChevronLeft, CheckSquare, Download, AlertCircle, ExternalLink, Lock, KeyRound,
+  Package, Bot, Plug, Terminal, Globe,
 } from 'lucide-react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
-import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
+import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogIcon,
+  GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { toast } from '@/components/liquid-glass/glass-toast'
 import SyncSkillCard from '../components/SyncSkillCard'
 import SkillListControls from '../components/SkillListControls'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useSkillStatusVisibility } from '../contexts/SkillStatusVisibilityContext'
 import { SkillSortOrder, filterAndSortSkills } from '../lib/skillList'
-import { getStarredRepoListState } from '../lib/starredRepoListState'
+import {
+  buildImportMCPPayload,
+  buildStarredRepoPath,
+  getStarredRepoListState,
+  mcpCandidateSelectionKey,
+  resolveStarredRouteParams,
+  type StarRepoKind,
+} from '../lib/starredRepoListState'
+
+type StarSubagentItem = {
+  name: string
+  displayName?: string
+  description?: string
+  category: string
+  color?: string
+  emoji?: string
+  vibe?: string
+  path: string
+  subPath: string
+  repoUrl: string
+  repoName: string
+  source: string
+  imported?: boolean
+  installedAgents?: string[]
+}
+
+type StarMCPItem = {
+  id: string
+  name: string
+  description?: string
+  transport: string
+  command?: string
+  args?: string[]
+  env?: Record<string, string>
+  secretEnvKeys?: string[]
+  url?: string
+  headers?: Record<string, string>
+  secretHeaderKeys?: string[]
+  path: string
+  subPath: string
+  repoUrl: string
+  repoName: string
+  source: string
+  imported?: boolean
+  pushedAgents?: string[]
+}
+
+const keepRepoCategoryValue = '__keep_repo_category__'
 
 export default function StarredRepos() {
   const { t } = useLanguage()
-  const { repoEncoded } = useParams()
+  const params = useParams<{ kind?: string; repoEncoded?: string }>()
   const navigate = useNavigate()
-  const currentRepo = repoEncoded ? decodeURIComponent(repoEncoded) : null
+  const { kind, currentRepo } = useMemo(
+    () => resolveStarredRouteParams(params),
+    [params.kind, params.repoEncoded],
+  )
 
   const [repos, setRepos] = useState<any[]>([])
-  const [repoSkills, setRepoSkills] = useState<any[]>([])
-  const [allSkills, setAllSkills] = useState<any[]>([])
+  const [repoItems, setRepoItems] = useState<any[]>([])
+  const [allItems, setAllItems] = useState<any[]>([])
   const [reposLoading, setReposLoading] = useState(true)
-  const [allSkillsLoading, setAllSkillsLoading] = useState(true)
-  const [repoSkillsLoading, setRepoSkillsLoading] = useState(() => !!currentRepo)
+  const [allItemsLoading, setAllItemsLoading] = useState(true)
+  const [repoItemsLoading, setRepoItemsLoading] = useState(() => !!currentRepo)
   const [view, setView] = useState<'folder' | 'flat'>('folder')
   const [syncing, setSyncing] = useState(false)
   const [updatingRepoURLs, setUpdatingRepoURLs] = useState<Set<string>>(new Set())
+
+  // Add repo dialogs
   const [addUrl, setAddUrl] = useState('')
   const [showAdd, setShowAdd] = useState(false)
   const [adding, setAdding] = useState(false)
   const [addError, setAddError] = useState('')
-  const [selectMode, setSelectMode] = useState(false)
-  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set())
-  const [categories, setCategories] = useState<string[]>([])
-  const [importCategory, setImportCategory] = useState('')
-  const [showImportDialog, setShowImportDialog] = useState(false)
-  const [importing, setImporting] = useState(false)
-  // Auth dialogs
   const [showHttpAuthDialog, setShowHttpAuthDialog] = useState(false)
   const [showSshErrorDialog, setShowSshErrorDialog] = useState(false)
   const [authUrl, setAuthUrl] = useState('')
@@ -56,63 +125,153 @@ export default function StarredRepos() {
   const [authPassword, setAuthPassword] = useState('')
   const [authError, setAuthError] = useState('')
   const [authAdding, setAuthAdding] = useState(false)
+
+  // Selection & import state
+  const [selectMode, setSelectMode] = useState(false)
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set())
+  const [skillCategories, setSkillCategories] = useState<string[]>([])
+  const [subagentCategories, setSubagentCategories] = useState<string[]>([])
+  const [importSkillCategory, setImportSkillCategory] = useState('')
+  const [importSubagentCategory, setImportSubagentCategory] = useState(keepRepoCategoryValue)
+  const [importOverwrite, setImportOverwrite] = useState(false)
+  const [showImportDialog, setShowImportDialog] = useState(false)
+  const [importing, setImporting] = useState(false)
+
+  // Detail preview dialogs (subagent & mcp)
+  const [detailSubagent, setDetailSubagent] = useState<StarSubagentItem | null>(null)
+  const [detailSubagentContent, setDetailSubagentContent] = useState('')
+  const [detailSubagentLoading, setDetailSubagentLoading] = useState(false)
+  const [detailMCP, setDetailMCP] = useState<StarMCPItem | null>(null)
+  const [singleImporting, setSingleImporting] = useState(false)
+
+  // Search & sort
   const [search, setSearch] = useState('')
   const [sortOrder, setSortOrder] = useState<SkillSortOrder>('asc')
 
-  const loadRepos = async () => {
-    const r = await ListStarredRepos()
+  const getItemKey = useCallback((item: any): string => {
+    if (kind === 'mcp') {
+      return mcpCandidateSelectionKey({ repoUrl: String(item?.repoUrl ?? ''), id: String(item?.id ?? '') })
+    }
+    return String(item?.path ?? '')
+  }, [kind])
+
+  const fetchAllItemsByKind = useCallback(async (targetKind: StarRepoKind) => {
+    if (targetKind === 'subagent') return (await ListAllStarSubagents()) ?? []
+    if (targetKind === 'mcp') return (await ListAllStarMCPServers()) ?? []
+    return (await ListAllStarSkills()) ?? []
+  }, [])
+
+  const fetchRepoItemsByKind = useCallback(async (targetKind: StarRepoKind, repoURL: string) => {
+    if (targetKind === 'subagent') return (await ListRepoStarSubagents(repoURL)) ?? []
+    if (targetKind === 'mcp') return (await ListRepoStarMCPServers(repoURL)) ?? []
+    return (await ListRepoStarSkills(repoURL)) ?? []
+  }, [])
+
+  const loadRepos = useCallback(async (targetKind: StarRepoKind = kind) => {
+    const r = await ListStarredReposByKind(targetKind)
     setRepos(r ?? [])
-  }
+  }, [kind])
 
-  const loadAllSkills = async () => {
-    const s = await ListAllStarSkills()
-    setAllSkills(s ?? [])
-  }
+  const loadAllItems = useCallback(async (targetKind: StarRepoKind = kind) => {
+    const items = await fetchAllItemsByKind(targetKind)
+    setAllItems(items)
+  }, [fetchAllItemsByKind, kind])
 
-  const loadRepoSkills = async (url: string) => {
-    const s = await ListRepoStarSkills(url)
-    setRepoSkills(s ?? [])
-  }
+  const loadRepoItems = useCallback(async (repoURL: string, targetKind: StarRepoKind = kind) => {
+    const items = await fetchRepoItemsByKind(targetKind, repoURL)
+    setRepoItems(items)
+  }, [fetchRepoItemsByKind, kind])
+
+  const loadCategories = useCallback(async () => {
+    const [sCats, aCats] = await Promise.all([
+      ListCategories().catch(() => []),
+      ListSubagentCategories().catch(() => []),
+    ])
+    const nextSkillCats = (sCats ?? []) as string[]
+    setSkillCategories(nextSkillCats)
+    setImportSkillCategory(prev => prev && nextSkillCats.includes(prev) ? prev : (nextSkillCats[0] ?? 'Default'))
+    setSubagentCategories((aCats ?? []) as string[])
+  }, [])
 
   useEffect(() => {
-    void loadRepos().finally(() => setReposLoading(false))
-    void loadAllSkills().finally(() => setAllSkillsLoading(false))
-    ListCategories().then(c => {
-      setCategories(c ?? [])
-      if (c && c.length > 0) setImportCategory(c[0])
+    void loadCategories()
+  }, [loadCategories])
+
+  useLayoutEffect(() => {
+    let active = true
+    setReposLoading(true)
+    setAllItemsLoading(true)
+    setRepos([])
+    setAllItems([])
+    setSelectMode(false)
+    setSelectedKeys(new Set())
+
+    void ListStarredReposByKind(kind)
+      .then(r => { if (active) setRepos(r ?? []) })
+      .finally(() => { if (active) setReposLoading(false) })
+
+    void fetchAllItemsByKind(kind)
+      .then(items => { if (active) setAllItems(items) })
+      .finally(() => { if (active) setAllItemsLoading(false) })
+
+    return () => {
+      active = false
+    }
+  }, [kind, fetchAllItemsByKind])
+
+  useEffect(() => {
+    const off1 = register('star.sync.progress', () => {
+      void loadRepos(kind)
     })
-    const off1 = register('star.sync.progress', () => loadRepos())
-    const off2 = register('star.sync.done', () => { loadRepos(); loadAllSkills(); setSyncing(false) })
+    const off2 = register('star.sync.done', () => {
+      void loadRepos(kind)
+      void loadAllItems(kind)
+      if (currentRepo) {
+        void loadRepoItems(currentRepo, kind)
+      }
+      setSyncing(false)
+    })
     return () => { off1?.(); off2?.() }
-  }, [])
+  }, [kind, currentRepo, loadRepos, loadAllItems, loadRepoItems])
 
   useLayoutEffect(() => {
     if (!currentRepo) {
-      setRepoSkillsLoading(false)
+      setRepoItemsLoading(false)
+      setRepoItems([])
       return
     }
 
     let active = true
-    setRepoSkillsLoading(true)
-    ListRepoStarSkills(currentRepo)
-      .then(s => {
-        if (active) setRepoSkills(s ?? [])
+    setRepoItemsLoading(true)
+    fetchRepoItemsByKind(kind, currentRepo)
+      .then(items => {
+        if (active) setRepoItems(items)
       })
       .finally(() => {
-        if (active) setRepoSkillsLoading(false)
+        if (active) setRepoItemsLoading(false)
       })
 
     return () => {
       active = false
     }
-  }, [currentRepo])
+  }, [kind, currentRepo, fetchRepoItemsByKind])
+
+  const handleKindChange = (nextKind: StarRepoKind) => {
+    if (nextKind === kind && !currentRepo) return
+    setSearch('')
+    setSelectMode(false)
+    setSelectedKeys(new Set())
+    navigate(buildStarredRepoPath(nextKind))
+  }
 
   const handleAddRepo = async () => {
-    setAdding(true); setAddError('')
+    setAdding(true)
+    setAddError('')
     try {
-      await AddStarredRepo(addUrl)
-      setShowAdd(false); setAddUrl('')
-      await Promise.all([loadRepos(), loadAllSkills()])
+      await AddStarredRepoByKind(kind, addUrl)
+      setShowAdd(false)
+      setAddUrl('')
+      await Promise.all([loadRepos(kind), loadAllItems(kind)])
     } catch (e: any) {
       const msg = String(e?.message ?? e ?? t('starred.addFailed'))
       if (msg.startsWith('AUTH_SSH:')) {
@@ -120,33 +279,45 @@ export default function StarredRepos() {
         setShowSshErrorDialog(true)
       } else if (msg.startsWith('AUTH_HTTP:')) {
         setAuthUrl(addUrl)
-        setAuthUsername(''); setAuthPassword(''); setAuthError('')
+        setAuthUsername('')
+        setAuthPassword('')
+        setAuthError('')
         setShowHttpAuthDialog(true)
       } else {
         setAddError(msg)
       }
-    } finally { setAdding(false) }
+    } finally {
+      setAdding(false)
+    }
   }
 
   const handleAuthRetry = async () => {
-    setAuthAdding(true); setAuthError('')
+    setAuthAdding(true)
+    setAuthError('')
     try {
-      await AddStarredRepoWithCredentials(authUrl, authUsername, authPassword)
+      await AddStarredRepoWithCredentialsByKind(kind, authUrl, authUsername, authPassword)
       setShowHttpAuthDialog(false)
-      setShowAdd(false); setAddUrl('')
-      await Promise.all([loadRepos(), loadAllSkills()])
+      setShowAdd(false)
+      setAddUrl('')
+      await Promise.all([loadRepos(kind), loadAllItems(kind)])
     } catch (e: any) {
       setAuthError(String(e?.message ?? e ?? t('starred.authFailed')))
-    } finally { setAuthAdding(false) }
+    } finally {
+      setAuthAdding(false)
+    }
   }
 
   const handleUpdateAll = async () => {
     setSyncing(true)
     try {
-      await UpdateAllStarredRepos()
+      await UpdateStarredReposByKind(kind)
     } finally {
       setSyncing(false)
-      await Promise.all([loadRepos(), loadAllSkills()])
+      await Promise.all([
+        loadRepos(kind),
+        loadAllItems(kind),
+        ...(currentRepo ? [loadRepoItems(currentRepo, kind)] : []),
+      ])
     }
   }
 
@@ -158,7 +329,11 @@ export default function StarredRepos() {
     })
     try {
       await UpdateStarredRepo(url)
-      await Promise.all([loadRepos(), loadAllSkills()])
+      await Promise.all([
+        loadRepos(kind),
+        loadAllItems(kind),
+        ...(currentRepo ? [loadRepoItems(currentRepo, kind)] : []),
+      ])
     } finally {
       setUpdatingRepoURLs(prev => {
         const next = new Set(prev)
@@ -169,123 +344,302 @@ export default function StarredRepos() {
   }
 
   const handleRemove = async (url: string) => {
-    await RemoveStarredRepo(url)
-    await Promise.all([loadRepos(), loadAllSkills()])
+    await RemoveStarredRepoByKind(kind, url)
+    await Promise.all([loadRepos(kind), loadAllItems(kind)])
   }
 
-  const toggleSelectPath = (path: string) => {
-    setSelectedPaths(prev => {
+  const toggleSelectKey = (key: string) => {
+    setSelectedKeys(prev => {
       const next = new Set(prev)
-      next.has(path) ? next.delete(path) : next.add(path)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
       return next
     })
   }
 
-  const toggleSelectAll = (skills: any[]) => {
-    if (selectedPaths.size === skills.length) setSelectedPaths(new Set())
-    else setSelectedPaths(new Set(skills.map((s: any) => s.path)))
+  const toggleSelectAll = (items: any[]) => {
+    if (selectedKeys.size === items.length) setSelectedKeys(new Set())
+    else setSelectedKeys(new Set(items.map(getItemKey)))
+  }
+
+  const getSearchableName = useCallback((item: any): string => {
+    if (kind === 'subagent') {
+      return [item?.displayName, item?.name, item?.description, item?.category].filter(Boolean).join(' ')
+    }
+    if (kind === 'mcp') {
+      return [item?.name, item?.description, item?.command, item?.url, item?.subPath].filter(Boolean).join(' ')
+    }
+    return String(item?.name ?? '')
+  }, [kind])
+
+  const filteredRepoItems = useMemo(
+    () => filterAndSortSkills(repoItems, search, sortOrder, getSearchableName),
+    [repoItems, search, sortOrder, getSearchableName],
+  )
+
+  const filteredAllItems = useMemo(
+    () => filterAndSortSkills(allItems, search, sortOrder, getSearchableName),
+    [allItems, search, sortOrder, getSearchableName],
+  )
+
+  const itemGridVisible = !!currentRepo || view === 'flat'
+  const visibleItems = currentRepo ? filteredRepoItems : filteredAllItems
+  const itemsLoading = currentRepo ? repoItemsLoading : view === 'flat' ? allItemsLoading : false
+
+  const repoItemCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const item of allItems) {
+      const repoURL = String(item?.repoUrl ?? '')
+      if (!repoURL) continue
+      counts.set(repoURL, (counts.get(repoURL) ?? 0) + 1)
+    }
+    return counts
+  }, [allItems])
+
+  useEffect(() => {
+    if (!selectMode || !itemGridVisible) return
+    const visibleKeySet = new Set(visibleItems.map(getItemKey))
+    setSelectedKeys(prev => {
+      const next = new Set([...prev].filter(k => visibleKeySet.has(k)))
+      return next.size === prev.size ? prev : next
+    })
+  }, [selectMode, itemGridVisible, visibleItems, getItemKey])
+
+  useEffect(() => {
+    if (!itemGridVisible && selectMode) {
+      setSelectMode(false)
+      setSelectedKeys(new Set())
+    }
+  }, [itemGridVisible, selectMode])
+
+  const selectedMCPItems = useMemo(() => {
+    if (kind !== 'mcp') return []
+    return visibleItems.filter((item: StarMCPItem) => selectedKeys.has(getItemKey(item))) as StarMCPItem[]
+  }, [kind, visibleItems, selectedKeys, getItemKey])
+
+  const selectedMCPSecretCount = useMemo(
+    () => selectedMCPItems.filter(item => (item.secretEnvKeys?.length ?? 0) + (item.secretHeaderKeys?.length ?? 0) > 0).length,
+    [selectedMCPItems],
+  )
+
+  const notifyImportOutcome = (importedCount: number, skippedCount: number) => {
+    if (importedCount > 0 && skippedCount > 0) {
+      toast.success(t('starred.importSuccessWithSkipped', { imported: importedCount, skipped: skippedCount }))
+    } else if (importedCount > 0) {
+      toast.success(t('starred.importSuccess', { imported: importedCount }))
+    } else if (skippedCount > 0) {
+      toast.info(t('starred.importSkippedAll', { skipped: skippedCount }))
+    }
+  }
+
+  const refreshAfterImport = async () => {
+    if (currentRepo) {
+      await Promise.all([loadRepoItems(currentRepo, kind), loadAllItems(kind)])
+    } else {
+      await loadAllItems(kind)
+    }
+    if (kind === 'subagent') {
+      await loadCategories()
+    }
   }
 
   const handleBatchImport = async () => {
     setImporting(true)
     try {
-      const byRepo = new Map<string, string[]>()
-      for (const path of selectedPaths) {
-        const sk = skills.find((s: any) => s.path === path)
-        if (!sk) continue
-        const arr = byRepo.get(sk.repoUrl) ?? []
-        arr.push(path)
-        byRepo.set(sk.repoUrl, arr)
+      if (kind === 'skill') {
+        const byRepo = new Map<string, string[]>()
+        for (const key of selectedKeys) {
+          const sk = visibleItems.find((s: any) => s.path === key)
+          if (!sk) continue
+          const arr = byRepo.get(sk.repoUrl) ?? []
+          arr.push(key)
+          byRepo.set(sk.repoUrl, arr)
+        }
+        let total = 0
+        for (const [rURL, paths] of byRepo) {
+          await ImportStarSkills(paths, rURL, importSkillCategory)
+          total += paths.length
+        }
+        notifyImportOutcome(total, 0)
+      } else if (kind === 'subagent') {
+        const byRepo = new Map<string, string[]>()
+        for (const key of selectedKeys) {
+          const sub = visibleItems.find((s: StarSubagentItem) => s.path === key)
+          if (!sub) continue
+          const arr = byRepo.get(sub.repoUrl) ?? []
+          arr.push(key)
+          byRepo.set(sub.repoUrl, arr)
+        }
+        const catOverride = importSubagentCategory === keepRepoCategoryValue ? '' : importSubagentCategory
+        let imported = 0
+        let skipped = 0
+        for (const [rURL, paths] of byRepo) {
+          const res = await ImportStarSubagents(paths, rURL, catOverride, importOverwrite)
+          imported += (res?.imported ?? 0) + (res?.updated ?? 0)
+          skipped += res?.skipped ?? 0
+        }
+        notifyImportOutcome(imported, skipped)
+      } else {
+        const payload = buildImportMCPPayload(selectedKeys, visibleItems as StarMCPItem[])
+        const res = await ImportStarMCPServers(payload, importOverwrite)
+        notifyImportOutcome(res?.imported ?? 0, res?.skipped ?? 0)
       }
-      for (const [rURL, paths] of byRepo) {
-        await ImportStarSkills(paths, rURL, importCategory)
-      }
+
       setShowImportDialog(false)
       setSelectMode(false)
-      setSelectedPaths(new Set())
-      if (currentRepo) loadRepoSkills(currentRepo); else loadAllSkills()
+      setSelectedKeys(new Set())
+      await refreshAfterImport()
     } catch (e: any) {
-      console.error('Import failed:', e)
-    } finally { setImporting(false) }
+      const msg = String(e?.message ?? e ?? t('common.confirm'))
+      toast.error(t('starred.importFailed', { error: msg }))
+    } finally {
+      setImporting(false)
+    }
   }
 
-  const filteredRepoSkills = useMemo(
-    () => filterAndSortSkills(repoSkills, search, sortOrder, skill => skill.name ?? ''),
-    [repoSkills, search, sortOrder],
-  )
+  const openSubagentDetail = async (item: StarSubagentItem) => {
+    setDetailSubagent(item)
+    setDetailSubagentContent('')
+    setDetailSubagentLoading(true)
+    try {
+      const content = await ReadStarSubagentFile(item.path)
+      setDetailSubagentContent(content ?? '')
+    } catch {
+      setDetailSubagentContent('')
+    } finally {
+      setDetailSubagentLoading(false)
+    }
+  }
 
-  const filteredAllSkills = useMemo(
-    () => filterAndSortSkills(allSkills, search, sortOrder, skill => skill.name ?? ''),
-    [allSkills, search, sortOrder],
-  )
+  const handleSingleImportSubagent = async (item: StarSubagentItem) => {
+    setSingleImporting(true)
+    try {
+      const res = await ImportStarSubagents([item.path], item.repoUrl, '', true)
+      notifyImportOutcome((res?.imported ?? 0) + (res?.updated ?? 0), res?.skipped ?? 0)
+      setDetailSubagent(null)
+      await refreshAfterImport()
+    } catch (e: any) {
+      toast.error(t('starred.importFailed', { error: String(e?.message ?? e) }))
+    } finally {
+      setSingleImporting(false)
+    }
+  }
 
-  const skillGridVisible = !!currentRepo || view === 'flat'
-  const skills = currentRepo ? filteredRepoSkills : filteredAllSkills
-  const skillsLoading = currentRepo ? repoSkillsLoading : view === 'flat' ? allSkillsLoading : false
-  const skillResultLabel = skillsLoading
+  const handleSingleImportMCP = async (item: StarMCPItem) => {
+    setSingleImporting(true)
+    try {
+      const res = await ImportStarMCPServers([{ repoUrl: item.repoUrl, candidateId: item.id }], true)
+      notifyImportOutcome(res?.imported ?? 0, res?.skipped ?? 0)
+      setDetailMCP(null)
+      await refreshAfterImport()
+    } catch (e: any) {
+      toast.error(t('starred.importFailed', { error: String(e?.message ?? e) }))
+    } finally {
+      setSingleImporting(false)
+    }
+  }
+
+  const resultLabel = itemsLoading
     ? t('common.loading')
-    : t('common.showingNSkills', { count: skills.length })
-  const repoSkillCounts = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const skill of allSkills) {
-      const repoURL = String(skill?.repoUrl ?? '')
-      if (!repoURL) continue
-      counts.set(repoURL, (counts.get(repoURL) ?? 0) + 1)
-    }
-    return counts
-  }, [allSkills])
+    : kind === 'subagent'
+      ? t('starred.showingNSubagents', { count: visibleItems.length })
+      : kind === 'mcp'
+        ? t('starred.showingNMCP', { count: visibleItems.length })
+        : t('common.showingNSkills', { count: visibleItems.length })
 
-  useEffect(() => {
-    if (!selectMode || !skillGridVisible) return
-    const visiblePaths = new Set(skills.map((skill: any) => skill.path))
-    setSelectedPaths(prev => {
-      const next = new Set([...prev].filter(path => visiblePaths.has(path)))
-      return next.size === prev.size ? prev : next
-    })
-  }, [selectMode, skillGridVisible, skills])
+  const searchPlaceholder = kind === 'subagent'
+    ? (currentRepo ? t('starred.searchCurrentRepoSubagents') : t('starred.searchAllReposSubagents'))
+    : kind === 'mcp'
+      ? (currentRepo ? t('starred.searchCurrentRepoMCP') : t('starred.searchAllReposMCP'))
+      : (currentRepo ? t('starred.searchCurrentRepo') : t('starred.searchAllRepos'))
 
-  useEffect(() => {
-    if (!skillGridVisible && selectMode) {
-      setSelectMode(false)
-      setSelectedPaths(new Set())
-    }
-  }, [skillGridVisible, selectMode])
+  const importButtonLabel = kind === 'subagent'
+    ? t('starred.importToMySubagents')
+    : kind === 'mcp'
+      ? t('starred.importToMyMCP')
+      : t('starred.importToMySkills')
+
+  const addRepoDialogTitle = kind === 'subagent'
+    ? t('starred.addRepoTitleSubagent')
+    : kind === 'mcp'
+      ? t('starred.addRepoTitleMCP')
+      : t('starred.addRepoTitleSkill')
+
+  const addRepoDialogHint = kind === 'subagent'
+    ? t('starred.addHintSubagent')
+    : kind === 'mcp'
+      ? t('starred.addHintMCP')
+      : t('starred.addHint')
+
+  const kindLabel = kind === 'subagent'
+    ? t('starred.tabSubagents')
+    : kind === 'mcp'
+      ? t('starred.tabMCP')
+      : t('starred.tabSkills')
 
   return (
     <div className="flex flex-col h-full">
       {/* Toolbar */}
       <div className="flex items-center gap-3 px-6 py-4 flex-wrap" style={{ borderBottom: '1px solid var(--border-base)' }}>
         {currentRepo ? (
-          <GlassButton
-            size="md"
-            icon={<ChevronLeft />}
-            iconPosition="start"
-            onClick={() => { navigate('/starred'); setSelectMode(false); setSelectedPaths(new Set()) }}
-          >
-            {currentRepo.split('/').slice(-2).join('/')}
-          </GlassButton>
+          <div className="flex items-center gap-2">
+            <GlassButton
+              size="md"
+              icon={<ChevronLeft />}
+              iconPosition="start"
+              onClick={() => {
+                navigate(buildStarredRepoPath(kind))
+                setSelectMode(false)
+                setSelectedKeys(new Set())
+              }}
+            >
+              {currentRepo.split('/').slice(-2).join('/')}
+            </GlassButton>
+            <span
+              className="text-[11px] px-2 py-0.5 rounded-full"
+              style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)', border: '1px solid var(--border-base)' }}
+            >
+              {kindLabel}
+            </span>
+          </div>
         ) : (
-          <h2 className="text-sm font-medium flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
-            <Star size={14} /> {t('starred.title')}
-          </h2>
+          <>
+            <h2 className="text-sm font-medium flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
+              <Star size={14} /> {t('starred.title')}
+            </h2>
+            <GlassTabs
+              aria-label={t('starred.panelTabs')}
+              size="md"
+              value={kind}
+              onValueChange={value => handleKindChange(value as StarRepoKind)}
+              highlightClassName="bg-[var(--bg-elevated)]"
+              options={[
+                { value: 'skill', label: t('starred.tabSkills'), icon: <Package /> },
+                { value: 'subagent', label: t('starred.tabSubagents'), icon: <Bot /> },
+                { value: 'mcp', label: t('starred.tabMCP'), icon: <Plug /> },
+              ]}
+            />
+          </>
         )}
-        {skillGridVisible ? (
+
+        {itemGridVisible ? (
           <SkillListControls
             search={search}
             onSearchChange={setSearch}
             sortOrder={sortOrder}
             onSortOrderChange={setSortOrder}
-            placeholder={currentRepo ? t('starred.searchCurrentRepo') : t('starred.searchAllRepos')}
-            resultLabel={skillResultLabel}
+            placeholder={searchPlaceholder}
+            resultLabel={resultLabel}
             searchClassName="max-w-[420px]"
           />
         ) : (
           <div className="flex-1" />
         )}
+
         {selectMode ? (
           <div className="flex flex-wrap items-center gap-2">
-            <GlassButton size="md" icon={<CheckSquare />} iconPosition="start" onClick={() => toggleSelectAll(skills)}>
-              {selectedPaths.size === skills.length ? t('common.deselectAll') : t('common.selectAll')}
+            <GlassButton size="md" icon={<CheckSquare />} iconPosition="start" onClick={() => toggleSelectAll(visibleItems)}>
+              {selectedKeys.size === visibleItems.length ? t('common.deselectAll') : t('common.selectAll')}
             </GlassButton>
             <GlassButton
               size="md"
@@ -293,12 +647,15 @@ export default function StarredRepos() {
               className="bg-[var(--btn-primary-bg)] text-white"
               icon={<Download />}
               iconPosition="start"
-              onClick={() => setShowImportDialog(true)}
-              disabled={selectedPaths.size === 0}
+              onClick={() => {
+                setImportOverwrite(false)
+                setShowImportDialog(true)
+              }}
+              disabled={selectedKeys.size === 0}
             >
-              {t('starred.importToMySkills')} {selectedPaths.size > 0 ? `(${selectedPaths.size})` : ''}
+              {importButtonLabel} {selectedKeys.size > 0 ? `(${selectedKeys.size})` : ''}
             </GlassButton>
-            <GlassButton size="md" onClick={() => { setSelectMode(false); setSelectedPaths(new Set()) }}>
+            <GlassButton size="md" onClick={() => { setSelectMode(false); setSelectedKeys(new Set()) }}>
               {t('common.cancel')}
             </GlassButton>
           </div>
@@ -317,7 +674,7 @@ export default function StarredRepos() {
                 ]}
               />
             )}
-            {skillGridVisible && !skillsLoading && skills.length > 0 && (
+            {itemGridVisible && !itemsLoading && visibleItems.length > 0 && (
               <GlassButton size="md" icon={<CheckSquare />} iconPosition="start" onClick={() => setSelectMode(true)}>
                 {t('starred.batchImport')}
               </GlassButton>
@@ -327,7 +684,7 @@ export default function StarredRepos() {
               icon={<RefreshCw className={syncing ? 'animate-spin' : ''} />}
               iconPosition="start"
               onClick={handleUpdateAll}
-              disabled={syncing}
+              disabled={syncing || repos.length === 0}
             >
               {t('starred.updateAll')}
             </GlassButton>
@@ -349,33 +706,45 @@ export default function StarredRepos() {
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto p-6">
-        {currentRepo ? (
-          <SkillGrid
-            skills={filteredRepoSkills}
-            loading={repoSkillsLoading}
-            selectMode={selectMode}
-            selectedPaths={selectedPaths}
-            onToggle={toggleSelectPath}
-            showRepo
-          />
-        ) : view === 'folder' ? (
+        {!currentRepo && view === 'folder' ? (
           <RepoGrid
+            kind={kind}
             repos={repos}
-            loading={reposLoading || allSkillsLoading}
-            repoSkillCounts={repoSkillCounts}
+            loading={reposLoading || allItemsLoading}
+            repoItemCounts={repoItemCounts}
             updatingRepoURLs={updatingRepoURLs}
-            onEnter={url => navigate(`/starred/${encodeURIComponent(url)}`)}
+            onEnter={url => navigate(buildStarredRepoPath(kind, url))}
             onUpdate={handleUpdateOne}
             onRemove={handleRemove}
           />
-        ) : (
+        ) : kind === 'skill' ? (
           <SkillGrid
-            skills={filteredAllSkills}
-            loading={allSkillsLoading}
+            skills={visibleItems}
+            loading={itemsLoading}
             selectMode={selectMode}
-            selectedPaths={selectedPaths}
-            onToggle={toggleSelectPath}
+            selectedPaths={selectedKeys}
+            onToggle={toggleSelectKey}
             showRepo
+          />
+        ) : kind === 'subagent' ? (
+          <SubagentCandidateGrid
+            items={visibleItems as StarSubagentItem[]}
+            loading={itemsLoading}
+            selectMode={selectMode}
+            selectedKeys={selectedKeys}
+            onToggle={toggleSelectKey}
+            onOpenDetail={item => { void openSubagentDetail(item) }}
+            showRepo={!currentRepo}
+          />
+        ) : (
+          <MCPCandidateGrid
+            items={visibleItems as StarMCPItem[]}
+            loading={itemsLoading}
+            selectMode={selectMode}
+            selectedKeys={selectedKeys}
+            onToggle={toggleSelectKey}
+            onOpenDetail={item => setDetailMCP(item)}
+            showRepo={!currentRepo}
           />
         )}
       </div>
@@ -385,8 +754,6 @@ export default function StarredRepos() {
         open={showAdd}
         onOpenChange={(next, details) => {
           if (next) return
-          // Add keeps the pane open until handleAddRepo finishes: success closes
-          // it, failure shows the error below (or opens the auth dialogs).
           if (details.reason === 'close-press') {
             details.cancel()
             return
@@ -399,7 +766,7 @@ export default function StarredRepos() {
           <GlassDialogIcon>
             <Star style={{ color: 'var(--accent-primary)' }} />
           </GlassDialogIcon>
-          <GlassDialogTitle>{t('starred.addRepoTitle')}</GlassDialogTitle>
+          <GlassDialogTitle>{addRepoDialogTitle}</GlassDialogTitle>
           <GlassInput
             size="md"
             value={addUrl}
@@ -411,11 +778,11 @@ export default function StarredRepos() {
               }
             }}
             placeholder={t('starred.urlPlaceholder')}
-            aria-label={t('starred.addRepoTitle')}
+            aria-label={addRepoDialogTitle}
             clearLabel={t('common.clear')}
             className="w-full"
           />
-          <p className="text-xs opacity-60">{t('starred.addHint')}</p>
+          <p className="text-xs opacity-60">{addRepoDialogHint}</p>
           {addError && (
             <div
               className="flex items-start gap-2 rounded-xl px-3 py-2 text-sm"
@@ -434,12 +801,11 @@ export default function StarredRepos() {
         </GlassDialogContent>
       </GlassDialog>
 
-      {/* Import to My Skills dialog */}
+      {/* Import dialog (library-only, never pushes directly to agents) */}
       <GlassDialog
         open={showImportDialog}
         onOpenChange={(next, details) => {
           if (next) return
-          // Import keeps the pane open until handleBatchImport finishes.
           if (details.reason === 'close-press') {
             details.cancel()
             return
@@ -447,24 +813,203 @@ export default function StarredRepos() {
           setShowImportDialog(false)
         }}
       >
-        <GlassDialogContent className="w-[min(380px,calc(100%-2rem))]">
+        <GlassDialogContent className="w-[min(420px,calc(100%-2rem))]">
           <GlassDialogIcon>
             <Download style={{ color: 'var(--accent-primary)' }} />
           </GlassDialogIcon>
-          <GlassDialogTitle>{t('starred.selectCategory')}</GlassDialogTitle>
-          <GlassSelect
-            label={<span className="sr-only">{t('starred.selectCategory')}</span>}
-            className="w-full"
-            value={importCategory || null}
-            onValueChange={value => setImportCategory(value ?? '')}
-            options={categories.map(c => ({ value: c, label: c }))}
-          />
+          <GlassDialogTitle>
+            {kind === 'subagent'
+              ? t('starred.importSubagentTitle')
+              : kind === 'mcp'
+                ? t('starred.importMCPTitle')
+                : t('starred.selectCategory')}
+          </GlassDialogTitle>
+          {kind === 'skill' && (
+            <GlassSelect
+              label={<span className="sr-only">{t('starred.selectCategory')}</span>}
+              className="w-full"
+              value={importSkillCategory || null}
+              onValueChange={value => setImportSkillCategory(value ?? '')}
+              options={skillCategories.map(c => ({ value: c, label: c }))}
+            />
+          )}
+          {kind === 'subagent' && (
+            <>
+              <GlassDialogDescription>{t('starred.importSubagentDesc')}</GlassDialogDescription>
+              <GlassSelect
+                label={<span className="sr-only">{t('starred.selectCategory')}</span>}
+                className="w-full"
+                value={importSubagentCategory}
+                onValueChange={value => setImportSubagentCategory(value ?? keepRepoCategoryValue)}
+                options={[
+                  { value: keepRepoCategoryValue, label: t('starred.keepRepoCategory') },
+                  ...subagentCategories.map(c => ({ value: c, label: c })),
+                ]}
+              />
+              <Checkbox
+                size="sm"
+                label={t('starred.overwriteExistingSubagent')}
+                checked={importOverwrite}
+                onChange={setImportOverwrite}
+              />
+            </>
+          )}
+          {kind === 'mcp' && (
+            <>
+              <GlassDialogDescription>{t('starred.importMCPDesc')}</GlassDialogDescription>
+              {selectedMCPSecretCount > 0 && (
+                <div
+                  className="rounded-xl px-3 py-2 text-xs"
+                  style={{ background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.28)', color: 'var(--color-warning)' }}
+                >
+                  {t('starred.mcpSecretHint', { count: selectedMCPSecretCount })}
+                </div>
+              )}
+              <Checkbox
+                size="sm"
+                label={t('starred.overwriteExistingMCP')}
+                checked={importOverwrite}
+                onChange={setImportOverwrite}
+              />
+            </>
+          )}
           <GlassDialogFooter>
             <GlassDialogClose onClick={() => setShowImportDialog(false)}>{t('common.cancel')}</GlassDialogClose>
             <GlassDialogClose variant="solid" onClick={() => void handleBatchImport()} disabled={importing}>
-              {importing ? t('starred.importing') : t('starred.importN', { count: selectedPaths.size })}
+              {importing ? t('starred.importing') : t('starred.importN', { count: selectedKeys.size })}
             </GlassDialogClose>
           </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Subagent detail preview dialog */}
+      <GlassDialog open={detailSubagent !== null} onOpenChange={next => { if (!next) setDetailSubagent(null) }}>
+        <GlassDialogContent className="w-[min(560px,calc(100%-2rem))]">
+          {detailSubagent && (
+            <>
+              <GlassDialogTitle>
+                {detailSubagent.emoji ? `${detailSubagent.emoji} ` : ''}{detailSubagent.displayName || detailSubagent.name}
+              </GlassDialogTitle>
+              <GlassDialogDescription>
+                {detailSubagent.name} · {detailSubagent.category} · {detailSubagent.repoName}
+              </GlassDialogDescription>
+              {detailSubagent.description && (
+                <p className="text-xs opacity-80">{detailSubagent.description}</p>
+              )}
+              {detailSubagent.vibe && (
+                <p className="text-xs italic opacity-60">{detailSubagent.vibe}</p>
+              )}
+              <div
+                className="min-h-0 rounded-xl px-3 py-2 max-h-80 overflow-y-auto"
+                style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
+              >
+                {detailSubagentLoading
+                  ? <p className="text-xs opacity-60">{t('common.loading')}</p>
+                  : <pre className="text-[11px] whitespace-pre-wrap break-all" style={{ color: 'var(--text-secondary)' }}>{detailSubagentContent}</pre>}
+              </div>
+              <GlassDialogFooter>
+                <GlassDialogClose onClick={() => setDetailSubagent(null)}>{t('common.close')}</GlassDialogClose>
+                <GlassDialogClose
+                  variant="solid"
+                  disabled={singleImporting}
+                  onClick={() => void handleSingleImportSubagent(detailSubagent)}
+                >
+                  {singleImporting ? t('starred.importing') : t('starred.importThisToMySubagents')}
+                </GlassDialogClose>
+              </GlassDialogFooter>
+            </>
+          )}
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* MCP detail preview dialog */}
+      <GlassDialog open={detailMCP !== null} onOpenChange={next => { if (!next) setDetailMCP(null) }}>
+        <GlassDialogContent className="w-[min(540px,calc(100%-2rem))]">
+          {detailMCP && (
+            <>
+              <GlassDialogTitle className="flex items-center gap-2">
+                <span>{detailMCP.name}</span>
+                <span
+                  className="text-[11px] uppercase px-1.5 py-0.5 rounded font-mono"
+                  style={{ background: 'var(--bg-elevated)', color: 'var(--accent-primary)' }}
+                >
+                  {detailMCP.transport}
+                </span>
+              </GlassDialogTitle>
+              <GlassDialogDescription>
+                {detailMCP.repoName} · {t('starred.mcpSourceFile')}: {detailMCP.subPath}
+              </GlassDialogDescription>
+              {detailMCP.description && (
+                <p className="text-xs opacity-80">{detailMCP.description}</p>
+              )}
+              <div
+                className="flex flex-col gap-2 rounded-xl p-3 text-xs"
+                style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
+              >
+                {detailMCP.transport === 'stdio' ? (
+                  <div>
+                    <p className="text-[11px] mb-1 opacity-60">{t('starred.mcpCommand')}</p>
+                    <code className="font-mono text-[11px] break-all" style={{ color: 'var(--text-primary)' }}>
+                      {[detailMCP.command, ...(detailMCP.args ?? [])].filter(Boolean).join(' ')}
+                    </code>
+                  </div>
+                ) : (
+                  <div>
+                    <p className="text-[11px] mb-1 opacity-60">{t('starred.mcpURL')}</p>
+                    <code className="font-mono text-[11px] break-all" style={{ color: 'var(--text-primary)' }}>
+                      {detailMCP.url}
+                    </code>
+                  </div>
+                )}
+
+                {((detailMCP.env && Object.keys(detailMCP.env).length > 0) || (detailMCP.secretEnvKeys && detailMCP.secretEnvKeys.length > 0)) && (
+                  <div>
+                    <p className="text-[11px] mb-1 opacity-60">{t('starred.mcpEnvVars')}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {Object.entries(detailMCP.env ?? {}).map(([k, v]) => (
+                        <span key={k} className="font-mono text-[11px] px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-base)', border: '1px solid var(--border-base)' }}>
+                          {k}={v}
+                        </span>
+                      ))}
+                      {(detailMCP.secretEnvKeys ?? []).map(k => (
+                        <span key={k} className="inline-flex items-center gap-1 font-mono text-[11px] px-1.5 py-0.5 rounded" style={{ background: 'rgba(245,158,11,0.12)', color: 'var(--color-warning)' }}>
+                          <Lock size={10} /> {k} ({t('starred.mcpSecretBadge')})
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {((detailMCP.headers && Object.keys(detailMCP.headers).length > 0) || (detailMCP.secretHeaderKeys && detailMCP.secretHeaderKeys.length > 0)) && (
+                  <div>
+                    <p className="text-[11px] mb-1 opacity-60">{t('starred.mcpHeaders')}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {Object.entries(detailMCP.headers ?? {}).map(([k, v]) => (
+                        <span key={k} className="font-mono text-[11px] px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-base)', border: '1px solid var(--border-base)' }}>
+                          {k}: {v}
+                        </span>
+                      ))}
+                      {(detailMCP.secretHeaderKeys ?? []).map(k => (
+                        <span key={k} className="inline-flex items-center gap-1 font-mono text-[11px] px-1.5 py-0.5 rounded" style={{ background: 'rgba(245,158,11,0.12)', color: 'var(--color-warning)' }}>
+                          <Lock size={10} /> {k} ({t('starred.mcpSecretBadge')})
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+              <GlassDialogFooter>
+                <GlassDialogClose onClick={() => setDetailMCP(null)}>{t('common.close')}</GlassDialogClose>
+                <GlassDialogClose
+                  variant="solid"
+                  disabled={singleImporting}
+                  onClick={() => void handleSingleImportMCP(detailMCP)}
+                >
+                  {singleImporting ? t('starred.importing') : t('starred.importThisToMyMCP')}
+                </GlassDialogClose>
+              </GlassDialogFooter>
+            </>
+          )}
         </GlassDialogContent>
       </GlassDialog>
 
@@ -473,8 +1018,6 @@ export default function StarredRepos() {
         open={showHttpAuthDialog}
         onOpenChange={(next, details) => {
           if (next) return
-          // Confirm keeps the pane open until handleAuthRetry finishes: success
-          // closes it, failure shows the error below.
           if (details.reason === 'close-press') {
             details.cancel()
             return
@@ -556,10 +1099,11 @@ export default function StarredRepos() {
   )
 }
 
-function RepoGrid({ repos, loading, repoSkillCounts, updatingRepoURLs, onEnter, onUpdate, onRemove }: {
+function RepoGrid({ kind, repos, loading, repoItemCounts, updatingRepoURLs, onEnter, onUpdate, onRemove }: {
+  kind: StarRepoKind
   repos: any[]
   loading: boolean
-  repoSkillCounts: Map<string, number>
+  repoItemCounts: Map<string, number>
   updatingRepoURLs: Set<string>
   onEnter: (url: string) => void
   onUpdate: (url: string) => void
@@ -577,6 +1121,12 @@ function RepoGrid({ repos, loading, repoSkillCounts, updatingRepoURLs, onEnter, 
     }
   }
 
+  const formatCount = (count: number) => {
+    if (kind === 'subagent') return t('starred.subagentCount', { count })
+    if (kind === 'mcp') return t('starred.mcpCount', { count })
+    return t('starred.skillCount', { count })
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-32 text-sm" style={{ color: 'var(--text-muted)' }}>
@@ -586,87 +1136,99 @@ function RepoGrid({ repos, loading, repoSkillCounts, updatingRepoURLs, onEnter, 
   }
 
   if (repos.length === 0) {
+    const emptyTitle = kind === 'subagent'
+      ? t('starred.emptyTitleSubagent')
+      : kind === 'mcp'
+        ? t('starred.emptyTitleMCP')
+        : t('starred.emptyTitle')
+    const emptyHint = kind === 'subagent'
+      ? t('starred.emptyHintSubagent')
+      : kind === 'mcp'
+        ? t('starred.emptyHintMCP')
+        : t('starred.emptyHint')
+
     return (
       <div className="flex flex-col items-center justify-center h-48" style={{ color: 'var(--text-muted)' }}>
         <Star size={32} className="mb-2 opacity-30" />
-        <p className="text-sm">{t('starred.emptyTitle')}</p>
-        <p className="text-xs mt-1">{t('starred.emptyHint')}</p>
+        <p className="text-sm">{emptyTitle}</p>
+        <p className="text-xs mt-1">{emptyHint}</p>
       </div>
     )
   }
+
   return (
     <div className="grid grid-cols-2 xl:grid-cols-3 gap-4">
       {repos.map((r: any) => {
         const { host, displayName } = parseRepoMeta(r)
-        const skillCount = repoSkillCounts.get(r.url) ?? 0
+        const itemCount = repoItemCounts.get(r.url) ?? 0
         const isUpdating = updatingRepoURLs.has(r.url)
         return (
-        <div
-          key={r.url}
-          onClick={() => onEnter(r.url)}
-          className="card-base p-4 cursor-pointer"
-        >
-          <div className="flex justify-between items-start mb-2">
-            <div className="flex-1 min-w-0 mr-2">
-              <span className="font-medium text-sm truncate block" style={{ color: 'var(--text-primary)' }} title={displayName}>{displayName}</span>
-              <div className="flex items-center gap-2 mt-1">
-                {host && (
-                  <span className="text-[11px] px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)' }}>
-                    {host}
+          <div
+            key={`${kind}:${r.url}`}
+            onClick={() => onEnter(r.url)}
+            className="card-base p-4 cursor-pointer"
+          >
+            <div className="flex justify-between items-start mb-2">
+              <div className="flex-1 min-w-0 mr-2">
+                <span className="font-medium text-sm truncate block" style={{ color: 'var(--text-primary)' }} title={displayName}>{displayName}</span>
+                <div className="flex items-center gap-2 mt-1">
+                  {host && (
+                    <span className="text-[11px] px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)' }}>
+                      {host}
+                    </span>
+                  )}
+                  <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {formatCount(itemCount)}
                   </span>
-                )}
-                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {t('starred.skillCount', { count: skillCount })}
-                </span>
+                </div>
+              </div>
+              <div className="flex gap-1 shrink-0" onClick={e => e.stopPropagation()}>
+                <button
+                  onClick={() => { void shell.OpenURL(r.source ? `https://${r.source}` : r.url) }}
+                  className="p-1 rounded transition-colors"
+                  style={{ color: 'var(--text-muted)' }}
+                  onMouseEnter={e => { e.currentTarget.style.color = 'var(--accent-primary)' }}
+                  onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-muted)' }}
+                  title={t('starred.openInBrowser')}
+                >
+                  <ExternalLink size={12} />
+                </button>
+                <button
+                  onClick={() => onUpdate(r.url)}
+                  disabled={isUpdating}
+                  className="p-1 rounded transition-colors"
+                  style={{ color: 'var(--text-muted)' }}
+                  onMouseEnter={e => { e.currentTarget.style.color = 'var(--text-primary)' }}
+                  onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-muted)' }}
+                  title={t('starred.updateBtn')}
+                >
+                  <RefreshCw size={12} className={isUpdating ? 'animate-spin' : ''} />
+                </button>
+                <button
+                  onClick={() => onRemove(r.url)}
+                  className="p-1 rounded transition-colors"
+                  style={{ color: 'var(--text-muted)' }}
+                  onMouseEnter={e => { e.currentTarget.style.color = 'var(--color-error)' }}
+                  onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-muted)' }}
+                  title={t('starred.removeStarred')}
+                >
+                  <Trash2 size={12} />
+                </button>
               </div>
             </div>
-            <div className="flex gap-1 shrink-0" onClick={e => e.stopPropagation()}>
-              <button
-                onClick={() => { void shell.OpenURL(r.source ? `https://${r.source}` : r.url) }}
-                className="p-1 rounded transition-colors"
-                style={{ color: 'var(--text-muted)' }}
-                onMouseEnter={e => { e.currentTarget.style.color = 'var(--accent-primary)' }}
-                onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-muted)' }}
-                title={t('starred.openInBrowser')}
-              >
-                <ExternalLink size={12} />
-              </button>
-              <button
-                onClick={() => onUpdate(r.url)}
-                disabled={isUpdating}
-                className="p-1 rounded transition-colors"
-                style={{ color: 'var(--text-muted)' }}
-                onMouseEnter={e => { e.currentTarget.style.color = 'var(--text-primary)' }}
-                onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-muted)' }}
-                title={t('starred.updateBtn')}
-              >
-                <RefreshCw size={12} className={isUpdating ? 'animate-spin' : ''} />
-              </button>
-              <button
-                onClick={() => onRemove(r.url)}
-                className="p-1 rounded transition-colors"
-                style={{ color: 'var(--text-muted)' }}
-                onMouseEnter={e => { e.currentTarget.style.color = 'var(--color-error)' }}
-                onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-muted)' }}
-                title={t('starred.removeStarred')}
-              >
-                <Trash2 size={12} />
-              </button>
-            </div>
+            {r.syncError ? (
+              <p className="text-xs truncate" style={{ color: 'var(--color-error)' }} title={r.syncError}>{r.syncError}</p>
+            ) : (
+              <>
+                <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }} title={r.source || r.url}>{r.source || r.url}</p>
+                <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+                  {r.lastSync && r.lastSync !== '0001-01-01T00:00:00Z'
+                    ? `${t('starred.syncAt')} ${new Date(r.lastSync).toLocaleString()}`
+                    : t('starred.notSynced')}
+                </p>
+              </>
+            )}
           </div>
-          {r.syncError ? (
-            <p className="text-xs truncate" style={{ color: 'var(--color-error)' }} title={r.syncError}>{r.syncError}</p>
-          ) : (
-            <>
-              <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }} title={r.source || r.url}>{r.source || r.url}</p>
-              <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-                {r.lastSync && r.lastSync !== '0001-01-01T00:00:00Z'
-                  ? `${t('starred.syncAt')} ${new Date(r.lastSync).toLocaleString()}`
-                  : t('starred.notSynced')}
-              </p>
-            </>
-          )}
-        </div>
         )
       })}
     </div>
@@ -722,6 +1284,215 @@ function SkillGrid({ skills, loading, selectMode, selectedPaths, onToggle, showR
           />
         )
       })}
+    </div>
+  )
+}
+
+function SubagentCandidateGrid({ items, loading, selectMode, selectedKeys, onToggle, onOpenDetail, showRepo = false }: {
+  items: StarSubagentItem[]
+  loading: boolean
+  selectMode: boolean
+  selectedKeys: Set<string>
+  onToggle: (key: string) => void
+  onOpenDetail: (item: StarSubagentItem) => void
+  showRepo?: boolean
+}) {
+  const { t } = useLanguage()
+  const listState = getStarredRepoListState({ isLoading: loading, skillCount: items.length })
+
+  if (listState === 'loading') {
+    return (
+      <div className="flex items-center justify-center h-32 text-sm" style={{ color: 'var(--text-muted)' }}>
+        {t('common.loading')}
+      </div>
+    )
+  }
+
+  if (listState === 'empty') {
+    return (
+      <div className="flex flex-col items-center justify-center h-48" style={{ color: 'var(--text-muted)' }}>
+        <Bot size={32} className="mb-2 opacity-30" />
+        <p className="text-sm">{t('starred.noSubagents')}</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="grid grid-cols-3 xl:grid-cols-4 gap-4">
+      {items.map((item) => {
+        const selected = selectedKeys.has(item.path)
+        const installedCount = item.installedAgents?.length ?? 0
+        return (
+          <div
+            key={item.path}
+            onClick={() => selectMode ? onToggle(item.path) : onOpenDetail(item)}
+            className="card-base relative flex min-h-[126px] flex-col gap-1.5 p-3.5 cursor-pointer select-none"
+            style={selected ? {
+              background: 'var(--accent-glow)',
+              borderColor: 'var(--border-accent)',
+              boxShadow: 'var(--glow-accent-sm)',
+            } : undefined}
+          >
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="max-w-[110px] truncate rounded px-1.5 py-0.5 text-[10px]" style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)' }}>
+                {item.category}
+              </span>
+              {item.imported && (
+                <span className="rounded px-1.5 py-0.5 text-[10px]" style={{ background: 'rgba(64,181,138,0.14)', color: 'var(--color-success)' }}>
+                  {t('common.imported')}
+                </span>
+              )}
+              {installedCount > 0 && (
+                <span className="rounded px-1.5 py-0.5 text-[10px]" style={{ background: 'rgba(64,181,138,0.14)', color: 'var(--color-success)' }}>
+                  {t('starred.installedToNAgents', { count: installedCount })}
+                </span>
+              )}
+            </div>
+
+            <p className="truncate text-sm font-medium mt-0.5" style={{ color: 'var(--text-primary)' }} title={item.displayName || item.name}>
+              {item.emoji ? `${item.emoji} ` : ''}{item.displayName || item.name}
+            </p>
+            {item.description ? (
+              <p className="line-clamp-2 text-[11px]" style={{ color: 'var(--text-secondary)' }}>{item.description}</p>
+            ) : (
+              <div className="h-[16px]" />
+            )}
+
+            <div className="mt-auto flex items-center justify-between pt-2">
+              <span className="text-[11px] truncate pr-6" style={{ color: 'var(--text-muted)' }}>
+                {showRepo ? item.repoName : item.subPath}
+              </span>
+            </div>
+
+            {selectMode && <SelectionBadge selected={selected} />}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function MCPCandidateGrid({ items, loading, selectMode, selectedKeys, onToggle, onOpenDetail, showRepo = false }: {
+  items: StarMCPItem[]
+  loading: boolean
+  selectMode: boolean
+  selectedKeys: Set<string>
+  onToggle: (key: string) => void
+  onOpenDetail: (item: StarMCPItem) => void
+  showRepo?: boolean
+}) {
+  const { t } = useLanguage()
+  const listState = getStarredRepoListState({ isLoading: loading, skillCount: items.length })
+
+  if (listState === 'loading') {
+    return (
+      <div className="flex items-center justify-center h-32 text-sm" style={{ color: 'var(--text-muted)' }}>
+        {t('common.loading')}
+      </div>
+    )
+  }
+
+  if (listState === 'empty') {
+    return (
+      <div className="flex flex-col items-center justify-center h-48" style={{ color: 'var(--text-muted)' }}>
+        <Plug size={32} className="mb-2 opacity-30" />
+        <p className="text-sm">{t('starred.noMCPServers')}</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="grid grid-cols-3 xl:grid-cols-4 gap-4">
+      {items.map((item) => {
+        const key = mcpCandidateSelectionKey(item)
+        const selected = selectedKeys.has(key)
+        const needsSecrets = (item.secretEnvKeys?.length ?? 0) + (item.secretHeaderKeys?.length ?? 0) > 0
+        const pushedCount = item.pushedAgents?.length ?? 0
+        const endpointPreview = item.transport === 'stdio'
+          ? [item.command, ...(item.args ?? [])].filter(Boolean).join(' ')
+          : (item.url ?? '')
+
+        return (
+          <div
+            key={key}
+            onClick={() => selectMode ? onToggle(key) : onOpenDetail(item)}
+            className="card-base relative flex min-h-[132px] flex-col gap-1.5 p-3.5 cursor-pointer select-none"
+            style={selected ? {
+              background: 'var(--accent-glow)',
+              borderColor: 'var(--border-accent)',
+              boxShadow: 'var(--glow-accent-sm)',
+            } : undefined}
+          >
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span
+                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] uppercase font-mono"
+                style={{ background: 'var(--bg-elevated)', color: 'var(--accent-primary)' }}
+              >
+                {item.transport === 'stdio' ? <Terminal size={10} /> : <Globe size={10} />}
+                {item.transport}
+              </span>
+              {item.imported && (
+                <span className="rounded px-1.5 py-0.5 text-[10px]" style={{ background: 'rgba(64,181,138,0.14)', color: 'var(--color-success)' }}>
+                  {t('common.imported')}
+                </span>
+              )}
+              {needsSecrets && (
+                <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px]" style={{ background: 'rgba(245,158,11,0.14)', color: 'var(--color-warning)' }}>
+                  <Lock size={9} /> {t('starred.mcpNeedSecret')}
+                </span>
+              )}
+              {pushedCount > 0 && (
+                <span className="rounded px-1.5 py-0.5 text-[10px]" style={{ background: 'rgba(64,181,138,0.14)', color: 'var(--color-success)' }}>
+                  {t('starred.pushedToNAgents', { count: pushedCount })}
+                </span>
+              )}
+            </div>
+
+            <p className="truncate text-sm font-medium mt-0.5" style={{ color: 'var(--text-primary)' }} title={item.name}>
+              {item.name}
+            </p>
+            {item.description ? (
+              <p className="line-clamp-2 text-[11px]" style={{ color: 'var(--text-secondary)' }}>{item.description}</p>
+            ) : endpointPreview ? (
+              <p className="line-clamp-2 font-mono text-[11px]" style={{ color: 'var(--text-secondary)' }} title={endpointPreview}>
+                {endpointPreview}
+              </p>
+            ) : (
+              <div className="h-[16px]" />
+            )}
+
+            <div className="mt-auto flex items-center justify-between pt-2">
+              <span className="text-[11px] truncate pr-6" style={{ color: 'var(--text-muted)' }} title={showRepo ? `${item.repoName} · ${item.subPath}` : item.subPath}>
+                {showRepo ? `${item.repoName} · ${item.subPath}` : item.subPath}
+              </span>
+            </div>
+
+            {selectMode && <SelectionBadge selected={selected} />}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function SelectionBadge({ selected }: { selected: boolean }) {
+  return (
+    <div
+      className="absolute bottom-2.5 right-2.5 w-4 h-4 rounded border-2 flex items-center justify-center transition-all duration-150"
+      style={selected ? {
+        background: 'var(--accent-secondary)',
+        borderColor: 'var(--accent-secondary)',
+        boxShadow: 'var(--glow-accent-sm)',
+      } : {
+        borderColor: 'var(--text-muted)',
+        background: 'var(--bg-elevated)',
+      }}
+    >
+      {selected && (
+        <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+        </svg>
+      )}
     </div>
   )
 }

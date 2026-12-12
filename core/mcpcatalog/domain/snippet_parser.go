@@ -97,6 +97,16 @@ func IsPlaceholderSecretValue(value string) bool {
 	if trimmed == "" {
 		return true
 	}
+	lower := strings.ToLower(trimmed)
+	for _, prefix := range []string{"bearer ", "basic ", "token "} {
+		if strings.HasPrefix(lower, prefix) {
+			trimmed = strings.TrimSpace(trimmed[len(prefix):])
+			break
+		}
+	}
+	if trimmed == "" {
+		return true
+	}
 	if (strings.HasPrefix(trimmed, "<") && strings.HasSuffix(trimmed, ">")) ||
 		(strings.HasPrefix(trimmed, "${") && strings.HasSuffix(trimmed, "}")) ||
 		(strings.HasPrefix(trimmed, "{env:") && strings.HasSuffix(trimmed, "}")) {

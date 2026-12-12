@@ -13,7 +13,11 @@ export function AddCustomAgent(arg1:string,arg2:string):Promise<void>;
 
 export function AddStarredRepo(arg1:string):Promise<domain.StarRepo>;
 
+export function AddStarredRepoByKind(arg1:string,arg2:string):Promise<domain.StarRepo>;
+
 export function AddStarredRepoWithCredentials(arg1:string,arg2:string,arg3:string):Promise<domain.StarRepo>;
+
+export function AddStarredRepoWithCredentialsByKind(arg1:string,arg2:string,arg3:string,arg4:string):Promise<domain.StarRepo>;
 
 export function ApplyAppUpdate():Promise<void>;
 
@@ -133,7 +137,11 @@ export function ImportMCPFromAgents(arg1:app.ImportFromAgentCommand):Promise<app
 
 export function ImportPrompts():Promise<number>;
 
+export function ImportStarMCPServers(arg1:Array<main.ImportStarMCPItem>,arg2:boolean):Promise<app.ImportResult>;
+
 export function ImportStarSkills(arg1:Array<string>,arg2:string,arg3:string):Promise<void>;
+
+export function ImportStarSubagents(arg1:Array<string>,arg2:string,arg3:string,arg4:boolean):Promise<app.ImportFilesResult>;
 
 export function ImportSubagentsFromDir(arg1:string,arg2:string):Promise<number>;
 
@@ -145,7 +153,11 @@ export function ListAgentSkills(arg1:string):Promise<Array<domain.AgentSkillEntr
 
 export function ListAllAgentSkills():Promise<Array<agentskills.AllEntry>>;
 
+export function ListAllStarMCPServers():Promise<Array<main.StarMCPEntry>>;
+
 export function ListAllStarSkills():Promise<Array<skills.StarSkillEntry>>;
+
+export function ListAllStarSubagents():Promise<Array<main.StarSubagentEntry>>;
 
 export function ListCategories():Promise<Array<string>>;
 
@@ -165,13 +177,19 @@ export function ListPromptCategories():Promise<Array<string>>;
 
 export function ListPrompts():Promise<Array<domain.Prompt>>;
 
+export function ListRepoStarMCPServers(arg1:string):Promise<Array<main.StarMCPEntry>>;
+
 export function ListRepoStarSkills(arg1:string):Promise<Array<skills.StarSkillEntry>>;
+
+export function ListRepoStarSubagents(arg1:string):Promise<Array<main.StarSubagentEntry>>;
 
 export function ListSkillInstallTargets():Promise<Array<main.SkillInstallTarget>>;
 
 export function ListSkills():Promise<Array<skills.InstalledSkillEntry>>;
 
 export function ListStarredRepos():Promise<Array<domain.StarRepo>>;
+
+export function ListStarredReposByKind(arg1:string):Promise<Array<domain.StarRepo>>;
 
 export function ListSubagentCategories():Promise<Array<string>>;
 
@@ -219,6 +237,8 @@ export function PushSelectedMemory(arg1:Array<string>,arg2:Array<string>,arg3:st
 
 export function ReadSkillFileContent(arg1:string):Promise<string>;
 
+export function ReadStarSubagentFile(arg1:string):Promise<string>;
+
 export function ReadSubagentFile(arg1:string):Promise<string>;
 
 export function RemoveAgentMCPServer(arg1:string,arg2:string):Promise<void>;
@@ -226,6 +246,8 @@ export function RemoveAgentMCPServer(arg1:string,arg2:string):Promise<void>;
 export function RemoveCustomAgent(arg1:string):Promise<void>;
 
 export function RemoveStarredRepo(arg1:string):Promise<void>;
+
+export function RemoveStarredRepoByKind(arg1:string,arg2:string):Promise<void>;
 
 export function RenameAgentSkillGroup(arg1:string,arg2:string):Promise<void>;
 
@@ -284,3 +306,5 @@ export function UpdateMCPServerAgents(arg1:string,arg2:Array<string>,arg3:boolea
 export function UpdatePrompt(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:Array<string>,arg7:string):Promise<domain.Prompt>;
 
 export function UpdateStarredRepo(arg1:string):Promise<void>;
+
+export function UpdateStarredReposByKind(arg1:string):Promise<void>;

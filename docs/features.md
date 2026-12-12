@@ -207,70 +207,78 @@ The standalone **Pull from Agents** page is no longer a primary navigation desti
 
 ## 5. Starred Repos
 
-Browse skills in watched Git repositories and import them into **My Skills** on demand.
+Browse watched Git repositories across three switchable functional panels — **Skills**, **Subagents**, and **MCP** — and import items on demand into **My Skills**, **My Subagents**, or **My MCP** respectively. Direct push to agents is intentionally disallowed from Starred Repos across all three panels.
 
-- Repo scanning is recursive across the full clone, so nested skill folders such as `plugins/<plugin>/skills/<name>` are included; `skill.md` matching is case-insensitive.
-- Repos whose root directory itself contains `SKILL.md` / `skill.md` are also treated as a single skill candidate.
+### Panel Tabs
+
+| Tab | Discovery Rule | Import Destination |
+|-----|----------------|--------------------|
+| **Skills** (`/starred`) | Recursively scans directories containing `SKILL.md` / `skill.md` (case-insensitive, including repo root and nested `plugins/<plugin>/skills/<name>` paths) | **My Skills** (`ImportStarSkills`) |
+| **Subagents** (`/starred/subagent`) | Recursively scans `.md` files with valid YAML frontmatter (`name` + `description`), skipping `SKILL.md` | **My Subagents** (`ImportStarSubagents`) |
+| **MCP** (`/starred/mcp`) | Discovers MCP server definitions from `.mcp.json` / `mcp.json` / dedicated MCP JSON files and fenced JSON code blocks containing `mcpServers` / `servers` / `mcp` inside Markdown files (e.g. `README.md`), stripping placeholder secret values automatically | **My MCP** (`ImportStarMCPServers`) |
+
+- The same Git repository URL can be starred independently in multiple tabs (for example a monorepo containing skills, subagents, and MCP configs); all tabs share one local clone cache under `repoCacheDir` and deduplicate Git updates.
 - Recursive repo scanning is bounded by the configurable **Remote Repo Recursive Scan Depth** setting in **Settings → General** (default `5`, saved range `1-20`).
 
 ### View Modes
 
 | Mode | Icon | Description |
 |------|------|-------------|
-| **Folder** | Folder | Grid of repo cards; click a card to drill into its skills |
-| **Flat** | LayoutGrid | All skills from all repos shown in a single grid |
+| **Folder** | Folder | Grid of repo cards for the active panel; click a card to drill into its discovered items |
+| **Flat** | LayoutGrid | All discovered items across all repos in the active panel shown in a single grid |
 
 ### Toolbar (Normal Mode)
 
 | Button | Action |
 |--------|--------|
-| **Search input** | Visible in flat view and repo detail view; filters the current skill grid by name |
-| **Sort toggle** | Visible in flat view and repo detail view; switches the current skill grid between **A-Z** and **Z-A** |
-| **Batch Import** (CheckSquare) | Enters select mode when a skill grid is visible |
-| **Update All** (RefreshCw) | `UpdateAllStarredRepos()` — clones/pulls all repos in parallel; icon spins while syncing |
-| **Add Repo** (Plus, indigo) | Opens "Add Repo" dialog |
+| **Panel Tabs** (`Skills` / `Subagents` / `MCP`) | Switches between the three starred repository panels (top-level view) |
+| **Search input** | Visible in flat view and repo detail view; filters the current grid by name/description/command |
+| **Sort toggle** | Visible in flat view and repo detail view; switches the current grid between **A-Z** and **Z-A** |
+| **Batch Import** (CheckSquare) | Enters select mode when an item grid is visible |
+| **Update All** (RefreshCw) | `UpdateStarredReposByKind(kind)` — clones/pulls all repos in the active panel; icon spins while syncing |
+| **Add Repo** (Plus, indigo) | Opens "Add Repository" dialog for the active panel (`AddStarredRepoByKind`) |
 
 ### Toolbar (Select Mode)
 
 | Button | Action |
 |--------|--------|
-| **Select All / Deselect All** | Toggles all visible skills |
-| **Import to My Skills (n)** | Opens the Import dialog |
+| **Select All / Deselect All** | Toggles all visible items |
+| **Import to My Skills / My Subagents / My MCP (n)** | Opens the library import dialog for the active panel |
 | **Cancel** | Exits select mode |
 
-Select mode keeps only **Import to My Skills**; the legacy direct "Push to Agents" entry and its push / conflict / missing-directory dialogs have been removed. To install into agents, import first and then use **Manage install** in **My Skills**.
+Select mode across all three panels keeps only library import (**Import to My Skills**, **Import to My Subagents**, **Import to My MCP**). Direct push to agents is not allowed; install or distribute items to agents afterwards from **My Skills**, **My Subagents**, or **My MCP**.
 
 ### Repo Card (Folder View)
 
-- Click to open the skill list for that repo.
-- Card header now highlights the repo host (for example `github.com`) and shows a compact skill count so users can quickly compare repo scale before drill-down.
+- Click to open the discovered item list for that repo (`/starred/<kind>/<repoEncoded>`).
+- Card header highlights the repo host (for example `github.com`) and shows a compact count (`N skills` / `N subagents` / `N MCP`).
 - **Open in Browser** (ExternalLink icon) — opens repo URL in default browser.
 - **Update** (RefreshCw icon) — `UpdateStarredRepo(url)` — pulls latest commits.
-- **Delete** (Trash2 icon, red on hover) — removes from starred list.
+- **Delete** (Trash2 icon, red on hover) — `RemoveStarredRepoByKind(kind, url)` — removes from the active panel's starred list.
 - Shows last sync time and any sync error below the repo name.
 
 ### Builtin Starter Repos Initialization
 
-- Builtin starter repos are only seeded when `star_repos.json` does not exist yet (first initialization on a device/profile).
+- Builtin starter repos are only seeded when `star_repos.json` does not exist yet (first initialization on a device/profile), with `kind: "skill"`.
 - Current builtin starter repos:
   - `https://github.com/anthropics/skills.git`
   - `https://github.com/ComposioHQ/awesome-claude-skills.git`
   - `https://github.com/affaan-m/everything-claude-code.git`
 - Once the user deletes a builtin repo, the persisted list remains authoritative and later app launches will not auto-add that repo again.
 
-### Repo Detail View (Drill-down)
+### Repo Detail View & Item Preview
 
-- Breadcrumb back button (ChevronLeft) to return to the repo grid.
-- Skills grid with same select/import behavior as flat view.
-- While repo skills are still loading, both the toolbar count label and the content pane show **Loading...** instead of a transient `0 skills` / `No Skills found` empty state.
-- Repo skill cards show only two states on this page: **Imported** and **Installed to N agent(s)**.
-- Imported badges are resolved from normalized repo source + subpath, so same-name skills from different repos are not conflated.
-- The "Installed to N agent(s)" badge comes from the **install records** (managed installs); presence-based "pushed" state is no longer shown.
+- Breadcrumb back button (ChevronLeft) with active kind badge to return to the repo grid.
+- Item grid with same select/import behavior as flat view.
+- While items are still loading, both the toolbar count label and the content pane show **Loading...** instead of a transient empty state.
+- **Skills** cards show **Imported** (resolved by normalized repo source + subpath) and **Installed to N agent(s)** (from managed install records).
+- **Subagents** cards show category, **Imported**, and **Installed to N agent(s)**; clicking a card opens a Markdown preview dialog with a library-only **Import to My Subagents** action.
+- **MCP** cards show transport (`stdio` / `http` / `sse`), **Imported**, **Secrets needed** (when placeholder secret keys were detected), and **Pushed to N agent(s)**; clicking a card opens a config preview dialog (command/URL, env vars, headers, secret badges) with a library-only **Import to My MCP** action.
 
 ### Repo Sync vs Installed Skill Update
 
-- Repo-card **Update** and toolbar **Update All** refresh the locally cached clone for the starred repo, making the latest repo contents visible in **Starred Repos** for browsing and importing newer skill files.
-- After a successful refresh, SkillFlow **automatically force-updates** the corresponding imported GitHub-backed library skills and all their managed installs (see [Skill Update Flow](#skill-update-flow)); no manual update button is needed anywhere.
+- Repo-card **Update** and toolbar **Update All** refresh the locally cached clone for the starred repo, making the latest repo contents visible in **Starred Repos** for browsing and importing newer files.
+- After a successful refresh on **Skill** repos, SkillFlow **automatically force-updates** the corresponding imported GitHub-backed library skills and all their managed installs (see [Skill Update Flow](#skill-update-flow)); no manual update button is needed anywhere.
 - If cloud restore syncs a newly starred repo onto this device, SkillFlow immediately clones that repo locally so search and import are ready without waiting for a manual update.
 
 ```text
@@ -279,12 +287,12 @@ Select mode keeps only **Import to My Skills**; the legacy direct "Push to Agent
 [Repo card Update / toolbar Update All]
             |
             v
-UpdateStarredRepo(url) / UpdateAllStarredRepos()
+UpdateStarredRepo(url) / UpdateStarredReposByKind(kind)
             |
             v
-Refresh cached repo clone -> refresh Starred Repos skill list
+Refresh cached repo clone -> refresh Starred Repos item list
             |
-            v
+            v  (Skill repos)
 Auto force-update imported library skills (no button, no toggle)
             |
             +--> overwrite library copy (local edits backed up first)
@@ -298,7 +306,7 @@ Older versions supported **pushing directly to agents** from Starred Repos witho
 ### Add Repo Dialog
 
 - URL input (HTTPS or SSH format); Enter key triggers add.
-- **"Add"** button — `AddStarredRepo(url)`.
+- **"Add"** button — `AddStarredRepoByKind(kind, url)`.
 - If the repo requires HTTP authentication, an **HTTP Auth Dialog** appears automatically.
 - If SSH auth fails, an **SSH Auth Error Dialog** explains required setup.
 - Shows clone-in-progress state ("Cloning…").
@@ -306,7 +314,7 @@ Older versions supported **pushing directly to agents** from Starred Repos witho
 ### HTTP Auth Dialog
 
 - Username + Password inputs (password is masked); Enter on password field confirms.
-- **"Confirm"** — retries with `AddStarredRepoWithCredentials(url, user, pass)`.
+- **"Confirm"** — retries with `AddStarredRepoWithCredentialsByKind(kind, url, user, pass)`.
 - **"Cancel"** — aborts.
 - Shows error if credentials are wrong.
 
@@ -319,11 +327,11 @@ Older versions supported **pushing directly to agents** from Starred Repos witho
   - Suggestion to use HTTPS instead
 - **"Close"** button.
 
-### Import Dialog (to My Skills)
+### Import Dialogs (Library-Only)
 
-- Category selector (dropdown).
-- **"Import n"** — `ImportStarSkills(paths, repoURL, category)`.
-- **"Cancel"**.
+- **Skills → My Skills**: Category selector dropdown + **"Import n"** (`ImportStarSkills`).
+- **Subagents → My Subagents**: Category selector (defaults to **Keep repository category**, or override with any library category) + **Overwrite existing subagents with the same name** checkbox + **"Import n"** (`ImportStarSubagents`).
+- **MCP → My MCP**: Local-secret notice when any selected server declares secret keys + **Overwrite existing MCP servers with the same name** checkbox + **"Import n"** (`ImportStarMCPServers`). Importing never auto-pushes to agents.
 
 ---
 

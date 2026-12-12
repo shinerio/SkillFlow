@@ -23,13 +23,14 @@ func TestScanAgentFilesDerivesCategoriesAndValidatesFrontmatter(t *testing.T) {
 	writeAgentFile(t, filepath.Join(root, "marketing", "seo.md"), "SEO", "Growth.")
 	writeAgentFile(t, filepath.Join(root, "game-development", "unity", "unity-dev.md"), "Unity Dev", "Unity games.")
 
-	// Invalid: no frontmatter, missing description, non-markdown.
+	// Invalid: no frontmatter, missing description, non-markdown, SKILL.md.
 	if err := os.WriteFile(filepath.Join(root, "engineering", "README.md"), []byte("# Engineering"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "engineering", "no-desc.md"), []byte("---\nname: NoDesc\n---\nbody"), 0644); err != nil {
 		t.Fatal(err)
 	}
+	writeAgentFile(t, filepath.Join(root, "skills", "demo", "SKILL.md"), "Demo Skill", "Should not be treated as a subagent.")
 	if err := os.WriteFile(filepath.Join(root, "engineering", "script.sh"), []byte("#!/bin/sh"), 0644); err != nil {
 		t.Fatal(err)
 	}

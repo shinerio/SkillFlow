@@ -181,3 +181,47 @@ func TestReverseScanAndImportFromAgentRoutesSecretsToLocalAndDistributes(t *test
 	require.NoError(t, err)
 	assert.Empty(t, ocPreview.Servers)
 }
+
+func TestImportParsedCandidatesSavesToLibraryOnlyWithoutPushingToAgents(t *testing.T) {
+	svc, _, targets := newTestMCPService(t)
+
+	parsed, err := domain.ParseJSONSnippet(`{
+  "mcpServers": {
+    "memory": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-memory"]
+    },
+    "github": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": {
+        "GITHUB_TOKEN": "<YOUR_TOKEN>"
+      }
+    }
+  }
+}`)
+	require.NoError(t, err)
+
+	res, err := svc.ImportParsedCandidates(parsed, false)
+	require.NoError(t, err)
+	assert.Equal(t, 2, res.Imported)
+	assert.Equal(t, 0, res.Skipped)
+
+	// Re-importing without overwrite skips existing
+	res2, err := svc.ImportParsedCandidates(parsed, false)
+	require.NoError(t, err)
+	assert.Equal(t, 0, res2.Imported)
+	assert.Equal(t, 2, res2.Skipped)
+
+	// Re-importing with overwrite updates existing
+	res3, err := svc.ImportParsedCandidates(parsed, true)
+	require.NoError(t, err)
+	assert.Equal(t, 2, res3.Imported)
+	assert.Equal(t, 0, res3.Skipped)
+
+	// Verify no agent config files were written
+	for _, tgt := range targets {
+		_, statErr := os.Stat(tgt.MCPConfigPath)
+		assert.True(t, os.IsNotExist(statErr), "agent config %s should not be touched by library import", tgt.Name)
+	}
+}

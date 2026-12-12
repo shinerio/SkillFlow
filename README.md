@@ -171,14 +171,14 @@ Inspect what is actually installed inside each AI tool, organize skills across a
 
 ### 6. Starred Repos
 
-Watch Git repositories of community or team skills and cherry-pick only what you need — no need to clone everything manually.
+Watch Git repositories of community or team **Skills**, **Subagents**, and **MCP servers** across three dedicated panels and cherry-pick only what you need — no need to clone everything manually.
 
 ![Starred Repos](docs/screenshots/en/starred.png)
 
 **How to use:**
-1. **Track any Git repo**: Click **+ Add Repository** and paste an HTTPS or SSH URL (private repos prompt for HTTP credentials or guide SSH setup). Popular starter repos are pre-seeded on first launch.
-2. **Browse your way**: Switch between **Folder** view (repo cards with host and skill count) and **Flat** view (all discovered skills across all repos in one searchable grid).
-3. **Import on demand**: Enter **Batch Import** mode to import selected skills into a category in **My Skills**; install them to agents afterwards via **Manage install**. Repo refreshes also auto-update skills you have already imported.
+1. **Switch between Skills, Subagents, and MCP**: Track Git repos separately under each panel via **+ Add Repository** (HTTPS or SSH; private repos prompt for HTTP credentials or guide SSH setup). Popular starter skill repos are pre-seeded on first launch.
+2. **Browse your way**: Switch between **Folder** view (repo cards with host and item count) and **Flat** view (all discovered items across repos in one searchable grid), or click a Subagent / MCP card to preview details.
+3. **Import to your libraries**: Enter **Batch Import** mode to import selected items into **My Skills**, **My Subagents**, or **My MCP** (direct push to agents is disallowed); install or distribute them to agents afterwards from each library page. Skill repo refreshes also auto-update imported skills.
 
 ---
 

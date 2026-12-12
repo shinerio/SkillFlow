@@ -90,6 +90,111 @@ func (s *Service) DeleteSubagent(name string) error {
 	return s.repo.Delete(name)
 }
 
+// ImportFilesResult reports the outcome of importing selected subagent markdown
+// files into the library.
+type ImportFilesResult struct {
+	Imported int      `json:"imported"`
+	Updated  int      `json:"updated"`
+	Skipped  int      `json:"skipped"`
+	Names    []string `json:"names,omitempty"`
+}
+
+// ScanDir discovers agent markdown candidates inside srcDir without modifying the library.
+func (s *Service) ScanDir(srcDir string, maxDepth int) ([]domain.AgentFileCandidate, error) {
+	if maxDepth <= 0 {
+		maxDepth = DefaultImportScanDepth
+	}
+	return s.scanner.ScanAgentFiles(srcDir, maxDepth)
+}
+
+// ImportFromFiles imports selected agent markdown files under repoDir into the
+// subagent library. When categoryOverride is empty, each file's category is
+// derived from its top-level directory under repoDir (falling back to Default).
+// Existing subagents are skipped unless overwrite is true. Never installs to agents.
+func (s *Service) ImportFromFiles(filePaths []string, repoDir, categoryOverride, source, sourceURL string, overwrite bool) (*ImportFilesResult, error) {
+	res := &ImportFilesResult{}
+	cleanRoot := filepath.Clean(repoDir)
+	normalizedOverride := ""
+	if strings.TrimSpace(categoryOverride) != "" {
+		cat, err := domain.NormalizeCategoryName(categoryOverride)
+		if err != nil {
+			return nil, err
+		}
+		normalizedOverride = cat
+	}
+
+	seen := make(map[string]struct{}, len(filePaths))
+	for _, rawPath := range filePaths {
+		trimmed := strings.TrimSpace(rawPath)
+		if trimmed == "" {
+			continue
+		}
+		cleanPath := filepath.Clean(trimmed)
+		if _, dup := seen[cleanPath]; dup {
+			continue
+		}
+		seen[cleanPath] = struct{}{}
+
+		rel, err := filepath.Rel(cleanRoot, cleanPath)
+		if err != nil || rel == "." || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) {
+			return nil, fmt.Errorf("subagent file path %q is outside repo directory", rawPath)
+		}
+
+		name := domain.SlugFromFileBase(filepath.Base(cleanPath))
+		if _, err := domain.NormalizeSubagentName(name); err != nil {
+			return nil, err
+		}
+		data, err := os.ReadFile(cleanPath)
+		if err != nil {
+			return nil, err
+		}
+		content := string(data)
+		if !domain.IsAgentMarkdown(content) {
+			return nil, fmt.Errorf("%s: %w", name, domain.ErrMissingFrontmatter)
+		}
+
+		category := normalizedOverride
+		if category == "" {
+			parts := strings.Split(filepath.ToSlash(rel), "/")
+			if len(parts) > 1 && strings.TrimSpace(parts[0]) != "" {
+				if cat, err := domain.NormalizeCategoryName(parts[0]); err == nil {
+					category = cat
+				}
+			}
+			if category == "" {
+				category = domain.DefaultCategoryName
+			}
+		}
+
+		_, getErr := s.repo.Get(name)
+		if getErr == nil {
+			if !overwrite {
+				res.Skipped++
+				continue
+			}
+			if _, err := s.repo.Update(name, category, content, source, sourceURL); err != nil {
+				return res, err
+			}
+			res.Updated++
+			res.Names = append(res.Names, name)
+			continue
+		}
+		if getErr != domain.ErrSubagentNotFound {
+			return res, getErr
+		}
+		if _, err := s.repo.Create(name, category, content, source, sourceURL); err != nil {
+			if err == domain.ErrSubagentExists && !overwrite {
+				res.Skipped++
+				continue
+			}
+			return res, err
+		}
+		res.Imported++
+		res.Names = append(res.Names, name)
+	}
+	return res, nil
+}
+
 // ImportFromDir scans srcDir for agent markdown files and imports each valid
 // one as a subagent card. The category is derived from the first path
 // segment under srcDir. Existing subagents with the same name are skipped.

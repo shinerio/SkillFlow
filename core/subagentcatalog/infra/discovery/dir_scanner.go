@@ -64,7 +64,7 @@ func scanAgentDir(root, dir, category string, depth, maxDepth int, out *[]domain
 			}
 			continue
 		}
-		if !strings.EqualFold(filepath.Ext(entry.Name()), ".md") {
+		if !strings.EqualFold(filepath.Ext(entry.Name()), ".md") || strings.EqualFold(entry.Name(), "skill.md") {
 			continue
 		}
 		candidate, ok, err := buildCandidate(root, entryPath, category)

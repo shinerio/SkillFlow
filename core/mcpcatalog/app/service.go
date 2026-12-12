@@ -413,6 +413,40 @@ func (s *Service) SetServerEnabled(name string, enabled bool) (*ServerSummary, e
 	return buildServerSummary(updated, local.Secrets[updated.Name], nil, nil), nil
 }
 
+// ImportParsedCandidates saves parsed MCP server candidates into the library
+// only (never pushing to any agent). When overwrite is false, existing servers
+// with the same name are skipped.
+func (s *Service) ImportParsedCandidates(candidates []domain.ParsedCandidate, overwrite bool) (*ImportResult, error) {
+	res := &ImportResult{}
+	for _, item := range candidates {
+		srv := item.Server
+		detail := buildServerDetail(&srv, item.Secrets)
+		cmd := SaveServerCommand{
+			Name:           detail.Name,
+			Description:    detail.Description,
+			Enabled:        true,
+			Transport:      detail.Transport,
+			Command:        detail.Command,
+			Args:           detail.Args,
+			EnvEntries:     detail.EnvEntries,
+			URL:            detail.URL,
+			HeaderEntries:  detail.HeaderEntries,
+			AllowOverwrite: overwrite,
+		}
+		saved, err := s.SaveServer(cmd)
+		if err != nil {
+			if errors.Is(err, domain.ErrServerAlreadyExists) && !overwrite {
+				res.Skipped++
+				continue
+			}
+			return res, err
+		}
+		res.Imported++
+		res.Names = append(res.Names, saved.Name)
+	}
+	return res, nil
+}
+
 func (s *Service) ParseSnippet(rawJSON string) ([]*ParsedSnippetCandidate, error) {
 	parsed, err := domain.ParseJSONSnippet(rawJSON)
 	if err != nil {

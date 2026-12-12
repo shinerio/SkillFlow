@@ -79,6 +79,11 @@ func (s *StarRepoStorage) Load() ([]sourcedomain.StarRepo, error) {
 	}
 	changed := false
 	for i := range repos {
+		normalizedKind := sourcedomain.NormalizeStarRepoKind(repos[i].Kind)
+		if repos[i].Kind != normalizedKind {
+			repos[i].Kind = normalizedKind
+			changed = true
+		}
 		if s.resolveLocalDir(&repos[i]) {
 			changed = true
 		}
@@ -142,13 +147,15 @@ func (s *StarRepoStorage) saveLocked(repos []sourcedomain.StarRepo) error {
 }
 
 type syncedStarRepo struct {
-	URL    string `json:"url"`
-	Name   string `json:"name"`
-	Source string `json:"source"`
+	Kind   sourcedomain.StarRepoKind `json:"kind"`
+	URL    string                    `json:"url"`
+	Name   string                    `json:"name"`
+	Source string                    `json:"source"`
 }
 
 func (s *StarRepoStorage) serializedRepo(repo sourcedomain.StarRepo) syncedStarRepo {
 	return syncedStarRepo{
+		Kind:   sourcedomain.NormalizeStarRepoKind(repo.Kind),
 		URL:    repo.URL,
 		Name:   repo.Name,
 		Source: repo.Source,
@@ -269,6 +276,7 @@ func (s *StarRepoStorage) buildBuiltinReposLocked() ([]sourcedomain.StarRepo, er
 			return nil, err
 		}
 		repos = append(repos, sourcedomain.StarRepo{
+			Kind:     sourcedomain.StarRepoKindSkill,
 			URL:      repoURL,
 			Name:     name,
 			Source:   source,
