@@ -291,3 +291,79 @@ func TestRefreshAllStarReposRecordsFailuresAndSuccesses(t *testing.T) {
 		t.Fatalf("unexpected last sync on failed repo: %+v", storage.repos[1])
 	}
 }
+
+func TestTrackAndUntrackSameRepoAcrossDifferentKinds(t *testing.T) {
+	storage := &fakeStorage{}
+	git := &fakeGitClient{
+		nameByURL:   map[string]string{"https://github.com/octo/mono": "octo/mono"},
+		sourceByURL: map[string]string{"https://github.com/octo/mono": "github.com/octo/mono"},
+		cacheByURL:  map[string]string{"https://github.com/octo/mono": "/cache/github.com/octo/mono"},
+	}
+	service := NewService(storage, &fakeScanner{}, git)
+
+	skillRepo, err := service.TrackStarRepoByKind(context.Background(), "/data", sourcedomain.StarRepoKindSkill, "https://github.com/octo/mono", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	subRepo, err := service.TrackStarRepoByKind(context.Background(), "/data", sourcedomain.StarRepoKindSubagent, "https://github.com/octo/mono", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mcpRepo, err := service.TrackStarRepoByKind(context.Background(), "/data", sourcedomain.StarRepoKindMCP, "https://github.com/octo/mono", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if skillRepo.Kind != sourcedomain.StarRepoKindSkill || subRepo.Kind != sourcedomain.StarRepoKindSubagent || mcpRepo.Kind != sourcedomain.StarRepoKindMCP {
+		t.Fatalf("unexpected repo kinds: %+v %+v %+v", skillRepo, subRepo, mcpRepo)
+	}
+	if len(storage.repos) != 3 {
+		t.Fatalf("expected 3 entries across kinds, got %d", len(storage.repos))
+	}
+
+	// RefreshAll deduplicates git clone/update calls for identical repo URLs.
+	git.cloneCalls = nil
+	results, err := service.RefreshAllStarRepos(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 3 {
+		t.Fatalf("expected 3 refresh results, got %d", len(results))
+	}
+	if len(git.cloneCalls) != 1 {
+		t.Fatalf("expected 1 deduplicated git clone/update call, got %d (%v)", len(git.cloneCalls), git.cloneCalls)
+	}
+
+	// Untracking subagent leaves skill and mcp intact.
+	if err := service.UntrackStarRepoByKind(sourcedomain.StarRepoKindSubagent, "https://github.com/octo/mono"); err != nil {
+		t.Fatal(err)
+	}
+	remaining, err := service.ListStarRepos()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(remaining) != 2 {
+		t.Fatalf("expected 2 remaining repos, got %+v", remaining)
+	}
+}
+
+func TestListAllSourceCandidatesOnlyScansSkillRepos(t *testing.T) {
+	storage := &fakeStorage{repos: []sourcedomain.StarRepo{
+		{Kind: sourcedomain.StarRepoKindSkill, URL: "https://github.com/octo/skills", Name: "octo/skills", Source: "github.com/octo/skills", LocalDir: "/skills"},
+		{Kind: sourcedomain.StarRepoKindSubagent, URL: "https://github.com/octo/agents", Name: "octo/agents", Source: "github.com/octo/agents", LocalDir: "/agents"},
+		{Kind: sourcedomain.StarRepoKindMCP, URL: "https://github.com/octo/mcps", Name: "octo/mcps", Source: "github.com/octo/mcps", LocalDir: "/mcps"},
+	}}
+	scanner := &fakeScanner{byDir: map[string][]sourcedomain.SourceSkillCandidate{
+		"/skills": {{Name: "s1", Path: "/skills/s1", RepoURL: "https://github.com/octo/skills"}},
+		"/agents": {{Name: "a1", Path: "/agents/a1", RepoURL: "https://github.com/octo/agents"}},
+		"/mcps":   {{Name: "m1", Path: "/mcps/m1", RepoURL: "https://github.com/octo/mcps"}},
+	}}
+	service := NewService(storage, scanner, &fakeGitClient{})
+
+	candidates, err := service.ListAllSourceCandidates(5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(candidates) != 1 || candidates[0].Name != "s1" {
+		t.Fatalf("expected only skill repo candidates, got %+v", candidates)
+	}
+}

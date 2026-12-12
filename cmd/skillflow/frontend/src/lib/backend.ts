@@ -93,14 +93,35 @@ export const TestProxyConnection = (targetURL: string, proxy: any) => backendCli
 export const CheckAppUpdateAndNotify = () => backendClient.invoke<any>('CheckAppUpdateAndNotify')
 
 export const ListStarredRepos = () => backendClient.invoke<any[]>('ListStarredRepos')
+export const ListStarredReposByKind = (kind: string) => backendClient.invoke<any[]>('ListStarredReposByKind', kind)
 export const AddStarredRepo = (repoURL: string) => backendClient.invoke<any>('AddStarredRepo', repoURL)
+export const AddStarredRepoByKind = (kind: string, repoURL: string) => backendClient.invoke<any>('AddStarredRepoByKind', kind, repoURL)
 export const AddStarredRepoWithCredentials = (repoURL: string, username: string, password: string) => backendClient.invoke<any>('AddStarredRepoWithCredentials', repoURL, username, password)
+export const AddStarredRepoWithCredentialsByKind = (kind: string, repoURL: string, username: string, password: string) => backendClient.invoke<any>('AddStarredRepoWithCredentialsByKind', kind, repoURL, username, password)
 export const RemoveStarredRepo = (repoURL: string) => backendClient.invoke<void>('RemoveStarredRepo', repoURL)
+export const RemoveStarredRepoByKind = (kind: string, repoURL: string) => backendClient.invoke<void>('RemoveStarredRepoByKind', kind, repoURL)
 export const UpdateStarredRepo = (repoURL: string) => backendClient.invoke<void>('UpdateStarredRepo', repoURL)
 export const UpdateAllStarredRepos = () => backendClient.invoke<void>('UpdateAllStarredRepos')
+export const UpdateStarredReposByKind = (kind: string) => backendClient.invoke<void>('UpdateStarredReposByKind', kind)
 export const ListAllStarSkills = () => backendClient.invoke<any[]>('ListAllStarSkills')
 export const ListRepoStarSkills = (repoURL: string) => backendClient.invoke<any[]>('ListRepoStarSkills', repoURL)
 export const ImportStarSkills = (skillPaths: string[], repoURL: string, category: string) => backendClient.invoke<void>('ImportStarSkills', skillPaths, repoURL, category)
+export const ListAllStarSubagents = () => backendClient.invoke<any[]>('ListAllStarSubagents')
+export const ListRepoStarSubagents = (repoURL: string) => backendClient.invoke<any[]>('ListRepoStarSubagents', repoURL)
+export const ReadStarSubagentFile = (path: string) => backendClient.invoke<string>('ReadStarSubagentFile', path)
+export const ImportStarSubagents = (filePaths: string[], repoURL: string, category: string, overwrite: boolean) => backendClient.invoke<{
+  imported: number
+  updated: number
+  skipped: number
+  names?: string[]
+}>('ImportStarSubagents', filePaths, repoURL, category, overwrite)
+export const ListAllStarMCPServers = () => backendClient.invoke<any[]>('ListAllStarMCPServers')
+export const ListRepoStarMCPServers = (repoURL: string) => backendClient.invoke<any[]>('ListRepoStarMCPServers', repoURL)
+export const ImportStarMCPServers = (items: { repoUrl: string; candidateId: string }[], overwrite: boolean) => backendClient.invoke<{
+  imported: number
+  skipped: number
+  names?: string[]
+}>('ImportStarMCPServers', items, overwrite)
 
 export const ListSubagents = () => backendClient.invoke<any[]>('ListSubagents')
 export const ListSubagentCategories = () => backendClient.invoke<string[]>('ListSubagentCategories')

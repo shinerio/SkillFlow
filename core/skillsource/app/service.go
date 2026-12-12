@@ -93,6 +93,14 @@ func (platformGitClient) IsSSHAuthError(err error) bool {
 }
 
 func (s *Service) TrackStarRepo(ctx context.Context, dataDir, repoURL, proxyURL string) (*sourcedomain.StarRepo, error) {
+	return s.TrackStarRepoByKind(ctx, dataDir, sourcedomain.StarRepoKindSkill, repoURL, proxyURL)
+}
+
+func (s *Service) TrackStarRepoByKind(ctx context.Context, dataDir string, kind sourcedomain.StarRepoKind, repoURL, proxyURL string) (*sourcedomain.StarRepo, error) {
+	normalizedKind, err := sourcedomain.ParseStarRepoKind(string(kind))
+	if err != nil {
+		return nil, err
+	}
 	if err := s.git.CheckGitInstalled(); err != nil {
 		return nil, err
 	}
@@ -101,7 +109,7 @@ func (s *Service) TrackStarRepo(ctx context.Context, dataDir, repoURL, proxyURL 
 		return nil, err
 	}
 	for i := range repos {
-		if s.git.SameRepo(repos[i].URL, repoURL) {
+		if sourcedomain.NormalizeStarRepoKind(repos[i].Kind) == normalizedKind && s.git.SameRepo(repos[i].URL, repoURL) {
 			if repos[i].Source == "" {
 				if source, err := s.git.RepoSource(repos[i].URL); err == nil {
 					repos[i].Source = source
@@ -111,7 +119,7 @@ func (s *Service) TrackStarRepo(ctx context.Context, dataDir, repoURL, proxyURL 
 			return &repos[i], nil
 		}
 	}
-	repo, err := s.newRepo(dataDir, repoURL)
+	repo, err := s.newRepo(dataDir, normalizedKind, repoURL)
 	if err != nil {
 		return nil, err
 	}
@@ -131,6 +139,14 @@ func (s *Service) TrackStarRepo(ctx context.Context, dataDir, repoURL, proxyURL 
 }
 
 func (s *Service) TrackStarRepoWithCredentials(ctx context.Context, dataDir, repoURL, proxyURL, username, password string) (*sourcedomain.StarRepo, error) {
+	return s.TrackStarRepoWithCredentialsByKind(ctx, dataDir, sourcedomain.StarRepoKindSkill, repoURL, proxyURL, username, password)
+}
+
+func (s *Service) TrackStarRepoWithCredentialsByKind(ctx context.Context, dataDir string, kind sourcedomain.StarRepoKind, repoURL, proxyURL, username, password string) (*sourcedomain.StarRepo, error) {
+	normalizedKind, err := sourcedomain.ParseStarRepoKind(string(kind))
+	if err != nil {
+		return nil, err
+	}
 	if err := s.git.CheckGitInstalled(); err != nil {
 		return nil, err
 	}
@@ -140,11 +156,11 @@ func (s *Service) TrackStarRepoWithCredentials(ctx context.Context, dataDir, rep
 	}
 	filtered := repos[:0]
 	for _, repo := range repos {
-		if !s.git.SameRepo(repo.URL, repoURL) {
+		if !(sourcedomain.NormalizeStarRepoKind(repo.Kind) == normalizedKind && s.git.SameRepo(repo.URL, repoURL)) {
 			filtered = append(filtered, repo)
 		}
 	}
-	repo, err := s.newRepo(dataDir, repoURL)
+	repo, err := s.newRepo(dataDir, normalizedKind, repoURL)
 	if err != nil {
 		return nil, err
 	}
@@ -160,13 +176,21 @@ func (s *Service) TrackStarRepoWithCredentials(ctx context.Context, dataDir, rep
 }
 
 func (s *Service) UntrackStarRepo(repoURL string) error {
+	return s.UntrackStarRepoByKind(sourcedomain.StarRepoKindSkill, repoURL)
+}
+
+func (s *Service) UntrackStarRepoByKind(kind sourcedomain.StarRepoKind, repoURL string) error {
+	normalizedKind, err := sourcedomain.ParseStarRepoKind(string(kind))
+	if err != nil {
+		return err
+	}
 	repos, err := s.store.Load()
 	if err != nil {
 		return err
 	}
 	filtered := make([]sourcedomain.StarRepo, 0, len(repos))
 	for _, repo := range repos {
-		if !s.git.SameRepo(repo.URL, repoURL) {
+		if !(sourcedomain.NormalizeStarRepoKind(repo.Kind) == normalizedKind && s.git.SameRepo(repo.URL, repoURL)) {
 			filtered = append(filtered, repo)
 		}
 	}
@@ -180,6 +204,11 @@ func (s *Service) ListStarRepos() ([]sourcedomain.StarRepo, error) {
 	}
 	changed := false
 	for i := range repos {
+		normalizedKind := sourcedomain.NormalizeStarRepoKind(repos[i].Kind)
+		if repos[i].Kind != normalizedKind {
+			repos[i].Kind = normalizedKind
+			changed = true
+		}
 		if repos[i].Source != "" {
 			continue
 		}
@@ -194,8 +223,26 @@ func (s *Service) ListStarRepos() ([]sourcedomain.StarRepo, error) {
 	return repos, err
 }
 
-func (s *Service) ListAllSourceCandidates(maxDepth int) ([]sourcedomain.SourceSkillCandidate, error) {
+func (s *Service) ListStarReposByKind(kind sourcedomain.StarRepoKind) ([]sourcedomain.StarRepo, error) {
+	normalizedKind, err := sourcedomain.ParseStarRepoKind(string(kind))
+	if err != nil {
+		return nil, err
+	}
 	repos, err := s.ListStarRepos()
+	if err != nil {
+		return nil, err
+	}
+	filtered := make([]sourcedomain.StarRepo, 0, len(repos))
+	for _, repo := range repos {
+		if sourcedomain.NormalizeStarRepoKind(repo.Kind) == normalizedKind {
+			filtered = append(filtered, repo)
+		}
+	}
+	return filtered, nil
+}
+
+func (s *Service) ListAllSourceCandidates(maxDepth int) ([]sourcedomain.SourceSkillCandidate, error) {
+	repos, err := s.ListStarReposByKind(sourcedomain.StarRepoKindSkill)
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +261,7 @@ func (s *Service) ListAllSourceCandidates(maxDepth int) ([]sourcedomain.SourceSk
 }
 
 func (s *Service) ListSourceCandidatesByRepo(repoURL string, maxDepth int) ([]sourcedomain.SourceSkillCandidate, error) {
-	repos, err := s.ListStarRepos()
+	repos, err := s.ListStarReposByKind(sourcedomain.StarRepoKindSkill)
 	if err != nil {
 		return nil, err
 	}
@@ -239,46 +286,130 @@ func (s *Service) RefreshStarRepo(ctx context.Context, repoURL, proxyURL string)
 	if err != nil {
 		return nil, err
 	}
+	firstMatch := -1
 	for i, repo := range repos {
-		if !s.git.SameRepo(repo.URL, repoURL) {
+		if s.git.SameRepo(repo.URL, repoURL) {
+			firstMatch = i
+			break
+		}
+	}
+	if firstMatch < 0 {
+		return nil, nil
+	}
+	syncErr := s.git.CloneOrUpdate(ctx, repos[firstMatch].URL, repos[firstMatch].LocalDir, proxyURL)
+	now := s.now()
+	for i := range repos {
+		if !s.git.SameRepo(repos[i].URL, repoURL) {
 			continue
 		}
-		if syncErr := s.git.CloneOrUpdate(ctx, repo.URL, repo.LocalDir, proxyURL); syncErr != nil {
+		if syncErr != nil {
 			repos[i].SyncError = syncErr.Error()
 		} else {
 			repos[i].SyncError = ""
-			repos[i].LastSync = s.now()
+			repos[i].LastSync = now
 		}
-		if err := s.store.Save(repos); err != nil {
-			return nil, err
-		}
-		return &repos[i], nil
-	}
-	return nil, nil
-}
-
-func (s *Service) RefreshAllStarRepos(ctx context.Context, proxyURL string) ([]RefreshResult, error) {
-	repos, err := s.store.Load()
-	if err != nil {
-		return nil, err
-	}
-	results := make([]RefreshResult, 0, len(repos))
-	for i := range repos {
-		if syncErr := s.git.CloneOrUpdate(ctx, repos[i].URL, repos[i].LocalDir, proxyURL); syncErr != nil {
-			repos[i].SyncError = syncErr.Error()
-		} else {
-			repos[i].SyncError = ""
-			repos[i].LastSync = s.now()
-		}
-		results = append(results, RefreshResult{Repo: repos[i]})
 	}
 	if err := s.store.Save(repos); err != nil {
 		return nil, err
 	}
+	return &repos[firstMatch], nil
+}
+
+func (s *Service) RefreshAllStarRepos(ctx context.Context, proxyURL string) ([]RefreshResult, error) {
+	return s.refreshMatchingStarRepos(ctx, proxyURL, func(sourcedomain.StarRepo) bool { return true })
+}
+
+func (s *Service) RefreshStarReposByKind(ctx context.Context, kind sourcedomain.StarRepoKind, proxyURL string) ([]RefreshResult, error) {
+	normalizedKind, err := sourcedomain.ParseStarRepoKind(string(kind))
+	if err != nil {
+		return nil, err
+	}
+	return s.refreshMatchingStarRepos(ctx, proxyURL, func(repo sourcedomain.StarRepo) bool {
+		return sourcedomain.NormalizeStarRepoKind(repo.Kind) == normalizedKind
+	})
+}
+
+func (s *Service) sameStarRepo(a, b sourcedomain.StarRepo) bool {
+	srcA := strings.TrimSpace(a.Source)
+	srcB := strings.TrimSpace(b.Source)
+	if srcA != "" && srcB != "" {
+		return strings.EqualFold(srcA, srcB)
+	}
+	if strings.EqualFold(strings.TrimSpace(a.URL), strings.TrimSpace(b.URL)) {
+		return true
+	}
+	return s.git.SameRepo(a.URL, b.URL)
+}
+
+func (s *Service) refreshMatchingStarRepos(ctx context.Context, proxyURL string, match func(sourcedomain.StarRepo) bool) ([]RefreshResult, error) {
+	repos, err := s.store.Load()
+	if err != nil {
+		return nil, err
+	}
+	type syncOutcome struct {
+		err      error
+		syncedAt time.Time
+	}
+	outcomes := make([]syncOutcome, 0)
+	outcomeIndices := make([]int, 0)
+	results := make([]RefreshResult, 0, len(repos))
+	changed := false
+
+	for i := range repos {
+		if !match(repos[i]) {
+			continue
+		}
+		var outcome syncOutcome
+		reused := false
+		for j, prevIdx := range outcomeIndices {
+			if s.sameStarRepo(repos[prevIdx], repos[i]) {
+				outcome = outcomes[j]
+				reused = true
+				break
+			}
+		}
+		if !reused {
+			syncErr := s.git.CloneOrUpdate(ctx, repos[i].URL, repos[i].LocalDir, proxyURL)
+			outcome = syncOutcome{err: syncErr, syncedAt: s.now()}
+			outcomes = append(outcomes, outcome)
+			outcomeIndices = append(outcomeIndices, i)
+		}
+		if outcome.err != nil {
+			repos[i].SyncError = outcome.err.Error()
+		} else {
+			repos[i].SyncError = ""
+			repos[i].LastSync = outcome.syncedAt
+		}
+		changed = true
+		results = append(results, RefreshResult{Repo: repos[i]})
+	}
+
+	// Propagate sync outcome to any other kind entry sharing the same underlying repo.
+	if changed {
+		for i := range repos {
+			if match(repos[i]) {
+				continue
+			}
+			for j, prevIdx := range outcomeIndices {
+				if s.sameStarRepo(repos[prevIdx], repos[i]) {
+					if outcomes[j].err != nil {
+						repos[i].SyncError = outcomes[j].err.Error()
+					} else {
+						repos[i].SyncError = ""
+						repos[i].LastSync = outcomes[j].syncedAt
+					}
+					break
+				}
+			}
+		}
+		if err := s.store.Save(repos); err != nil {
+			return nil, err
+		}
+	}
 	return results, nil
 }
 
-func (s *Service) newRepo(dataDir, repoURL string) (sourcedomain.StarRepo, error) {
+func (s *Service) newRepo(dataDir string, kind sourcedomain.StarRepoKind, repoURL string) (sourcedomain.StarRepo, error) {
 	name, err := s.git.ParseRepoName(repoURL)
 	if err != nil {
 		return sourcedomain.StarRepo{}, err
@@ -292,6 +423,7 @@ func (s *Service) newRepo(dataDir, repoURL string) (sourcedomain.StarRepo, error
 		return sourcedomain.StarRepo{}, err
 	}
 	return sourcedomain.StarRepo{
+		Kind:     sourcedomain.NormalizeStarRepoKind(kind),
 		URL:      strings.TrimSpace(repoURL),
 		Name:     name,
 		Source:   source,

@@ -190,6 +190,24 @@ export namespace app {
 	        this.credentials = source["credentials"];
 	    }
 	}
+	export class ImportFilesResult {
+	    imported: number;
+	    updated: number;
+	    skipped: number;
+	    names?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportFilesResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.imported = source["imported"];
+	        this.updated = source["updated"];
+	        this.skipped = source["skipped"];
+	        this.names = source["names"];
+	    }
+	}
 	export class ImportFromAgentItem {
 	    agentName: string;
 	    serverName: string;
@@ -1159,6 +1177,7 @@ export namespace domain {
 	    }
 	}
 	export class StarRepo {
+	    kind: string;
 	    url: string;
 	    name: string;
 	    source: string;
@@ -1173,6 +1192,7 @@ export namespace domain {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
 	        this.url = source["url"];
 	        this.name = source["name"];
 	        this.source = source["source"];
@@ -1357,6 +1377,20 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.baseUrl = source["baseUrl"];
 	        this.token = source["token"];
+	    }
+	}
+	export class ImportStarMCPItem {
+	    repoUrl: string;
+	    candidateId: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportStarMCPItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.repoUrl = source["repoUrl"];
+	        this.candidateId = source["candidateId"];
 	    }
 	}
 	export class MCPDistributionResultDTO {
@@ -1551,6 +1585,90 @@ export namespace main {
 	        this.agentName = source["agentName"];
 	        this.dir = source["dir"];
 	        this.dirExists = source["dirExists"];
+	    }
+	}
+	export class StarMCPEntry {
+	    id: string;
+	    name: string;
+	    description?: string;
+	    transport: string;
+	    command?: string;
+	    args?: string[];
+	    env?: Record<string, string>;
+	    secretEnvKeys?: string[];
+	    url?: string;
+	    headers?: Record<string, string>;
+	    secretHeaderKeys?: string[];
+	    path: string;
+	    subPath: string;
+	    repoUrl: string;
+	    repoName: string;
+	    source: string;
+	    imported: boolean;
+	    pushedAgents?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new StarMCPEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.transport = source["transport"];
+	        this.command = source["command"];
+	        this.args = source["args"];
+	        this.env = source["env"];
+	        this.secretEnvKeys = source["secretEnvKeys"];
+	        this.url = source["url"];
+	        this.headers = source["headers"];
+	        this.secretHeaderKeys = source["secretHeaderKeys"];
+	        this.path = source["path"];
+	        this.subPath = source["subPath"];
+	        this.repoUrl = source["repoUrl"];
+	        this.repoName = source["repoName"];
+	        this.source = source["source"];
+	        this.imported = source["imported"];
+	        this.pushedAgents = source["pushedAgents"];
+	    }
+	}
+	export class StarSubagentEntry {
+	    name: string;
+	    displayName?: string;
+	    description?: string;
+	    category: string;
+	    color?: string;
+	    emoji?: string;
+	    vibe?: string;
+	    path: string;
+	    subPath: string;
+	    repoUrl: string;
+	    repoName: string;
+	    source: string;
+	    imported: boolean;
+	    installedAgents?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new StarSubagentEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.displayName = source["displayName"];
+	        this.description = source["description"];
+	        this.category = source["category"];
+	        this.color = source["color"];
+	        this.emoji = source["emoji"];
+	        this.vibe = source["vibe"];
+	        this.path = source["path"];
+	        this.subPath = source["subPath"];
+	        this.repoUrl = source["repoUrl"];
+	        this.repoName = source["repoName"];
+	        this.source = source["source"];
+	        this.imported = source["imported"];
+	        this.installedAgents = source["installedAgents"];
 	    }
 	}
 	export class SubagentInstallTarget {

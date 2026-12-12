@@ -155,6 +155,18 @@ func migrateStarReposFile(path string) error {
 			delete(repo, "localDir")
 			changed = true
 		}
+		rawKind, _ := repo["kind"].(string)
+		switch strings.ToLower(strings.TrimSpace(rawKind)) {
+		case "skill", "subagent", "mcp":
+			normalized := strings.ToLower(strings.TrimSpace(rawKind))
+			if rawKind != normalized {
+				repo["kind"] = normalized
+				changed = true
+			}
+		default:
+			repo["kind"] = "skill"
+			changed = true
+		}
 	}
 	if !changed {
 		return nil

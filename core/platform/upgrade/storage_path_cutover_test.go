@@ -44,4 +44,38 @@ func TestRunRemovesLegacyStarRepoLocalDir(t *testing.T) {
 	starData, err := os.ReadFile(filepath.Join(dir, "star_repos.json"))
 	require.NoError(t, err)
 	assert.False(t, strings.Contains(string(starData), "localDir"), "unexpected localDir in upgraded star_repos.json: %s", string(starData))
+	assert.Contains(t, string(starData), `"kind": "skill"`)
+}
+
+func TestRunBackfillsStarRepoKindAndPreservesSubagentAndMCPKinds(t *testing.T) {
+	dir := t.TempDir()
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "star_repos.json"), []byte(`[
+  {
+    "url": "https://github.com/example/skills",
+    "name": "example/skills",
+    "source": "github.com/example/skills"
+  },
+  {
+    "kind": "subagent",
+    "url": "https://github.com/example/agents",
+    "name": "example/agents",
+    "source": "github.com/example/agents"
+  },
+  {
+    "kind": "MCP",
+    "url": "https://github.com/example/mcps",
+    "name": "example/mcps",
+    "source": "github.com/example/mcps"
+  }
+]`), 0o644))
+
+	require.NoError(t, upgrade.Run(dir))
+
+	starData, err := os.ReadFile(filepath.Join(dir, "star_repos.json"))
+	require.NoError(t, err)
+	text := string(starData)
+	assert.Contains(t, text, `"kind": "skill"`)
+	assert.Contains(t, text, `"kind": "subagent"`)
+	assert.Contains(t, text, `"kind": "mcp"`)
 }

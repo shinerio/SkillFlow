@@ -135,3 +135,58 @@ func writeTestAgentFile(t *testing.T, path string) {
 		t.Fatal(err)
 	}
 }
+
+func TestImportFromFilesPreservesCategoryAndRespectsOverwrite(t *testing.T) {
+	service, _ := newTestService(t)
+	repoDir := t.TempDir()
+	agentFile := filepath.Join(repoDir, "engineering", "backend-architect.md")
+	writeTestAgentFile(t, agentFile)
+
+	// 1. First import preserves repo-detected category ("engineering")
+	res, err := service.ImportFromFiles([]string{agentFile}, repoDir, "", "github.com/octo/agents", "https://github.com/octo/agents", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Imported != 1 || res.Updated != 0 || res.Skipped != 0 {
+		t.Fatalf("unexpected import result: %+v", res)
+	}
+	item, err := service.GetSubagent("backend-architect")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item.Category != "engineering" || item.Source != "github.com/octo/agents" {
+		t.Fatalf("unexpected subagent: %+v", item)
+	}
+
+	// 2. Duplicate without overwrite is skipped
+	res, err = service.ImportFromFiles([]string{agentFile}, repoDir, "Custom", "github.com/octo/agents", "https://github.com/octo/agents", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Imported != 0 || res.Updated != 0 || res.Skipped != 1 {
+		t.Fatalf("expected skip on duplicate, got %+v", res)
+	}
+
+	// 3. Duplicate with overwrite updates category
+	res, err = service.ImportFromFiles([]string{agentFile}, repoDir, "Custom", "github.com/octo/agents", "https://github.com/octo/agents", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Updated != 1 || res.Skipped != 0 {
+		t.Fatalf("expected overwrite update, got %+v", res)
+	}
+	item, err = service.GetSubagent("backend-architect")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item.Category != "Custom" {
+		t.Fatalf("expected category Custom after overwrite, got %q", item.Category)
+	}
+
+	// 4. Rejects paths outside repoDir
+	outside := filepath.Join(t.TempDir(), "evil.md")
+	writeTestAgentFile(t, outside)
+	if _, err := service.ImportFromFiles([]string{outside}, repoDir, "", "", "", false); err == nil {
+		t.Fatal("expected error for file path outside repoDir")
+	}
+}

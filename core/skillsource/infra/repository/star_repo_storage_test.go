@@ -30,7 +30,7 @@ func TestStarRepoStorageSaveLoad(t *testing.T) {
 	s := NewStarRepoStorage(path)
 	localDir := filepath.Join(dir, "cache", "repos", "github.com", "a", "b")
 	want := []sourcedomain.StarRepo{
-		{URL: "https://github.com/a/b", Name: "a/b", LocalDir: localDir, LastSync: time.Time{}},
+		{Kind: sourcedomain.StarRepoKindSkill, URL: "https://github.com/a/b", Name: "a/b", LocalDir: localDir, LastSync: time.Time{}},
 	}
 	if err := s.Save(want); err != nil {
 		t.Fatal(err)
@@ -277,5 +277,32 @@ func TestStarRepoStorageLoadDoesNotSeedWhenBuiltinsEmpty(t *testing.T) {
 	}
 	if repos != nil {
 		t.Fatalf("expected nil repos without builtins, got %+v", repos)
+	}
+}
+
+func TestStarRepoStoragePersistsAndRestoresKinds(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "star_repos.json")
+	s := NewStarRepoStorage(path)
+	want := []sourcedomain.StarRepo{
+		{Kind: sourcedomain.StarRepoKindSkill, URL: "https://github.com/a/shared", Name: "a/shared", Source: "github.com/a/shared"},
+		{Kind: sourcedomain.StarRepoKindSubagent, URL: "https://github.com/a/shared", Name: "a/shared", Source: "github.com/a/shared"},
+		{Kind: sourcedomain.StarRepoKindMCP, URL: "https://github.com/a/mcps", Name: "a/mcps", Source: "github.com/a/mcps"},
+	}
+	if err := s.Save(want); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("expected 3 repos, got %+v", got)
+	}
+	if got[0].Kind != sourcedomain.StarRepoKindSkill || got[1].Kind != sourcedomain.StarRepoKindSubagent || got[2].Kind != sourcedomain.StarRepoKindMCP {
+		t.Fatalf("unexpected kinds: %+v", got)
+	}
+	if got[0].LocalDir != got[1].LocalDir || got[0].LocalDir == "" {
+		t.Fatalf("expected shared cache localDir across kinds for same repo, got %q vs %q", got[0].LocalDir, got[1].LocalDir)
 	}
 }

@@ -302,9 +302,22 @@ Path: `<AppDataDir>/star_repos.json`
 ```json
 [
   {
+    "kind": "skill",
     "url": "https://github.com/example/awesome-skills.git",
     "name": "example/awesome-skills",
     "source": "github.com/example/awesome-skills"
+  },
+  {
+    "kind": "subagent",
+    "url": "https://github.com/msitarzewski/agency-agents.git",
+    "name": "msitarzewski/agency-agents",
+    "source": "github.com/msitarzewski/agency-agents"
+  },
+  {
+    "kind": "mcp",
+    "url": "https://github.com/modelcontextprotocol/servers.git",
+    "name": "modelcontextprotocol/servers",
+    "source": "github.com/modelcontextprotocol/servers"
   }
 ]
 ```
@@ -313,6 +326,7 @@ Path: `<AppDataDir>/star_repos.json`
 
 | Key | Type | Meaning |
 |-----|------|---------|
+| `kind` | string | Starred repository panel kind: `"skill"`, `"subagent"`, or `"mcp"`. Legacy entries without `kind` are backfilled to `"skill"` during startup upgrade cutover. |
 | `url` | string | Original Git clone URL entered or seeded for the repository. |
 | `name` | string | Human-friendly repo name, usually `<owner>/<repo>` or `<group>/<subgroup>/<repo>`. |
 | `source` | string | Canonical repo source key used for matching across modules, usually `<host>/<repo-path>`. |

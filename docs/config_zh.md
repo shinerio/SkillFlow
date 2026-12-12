@@ -300,9 +300,22 @@
 ```json
 [
   {
+    "kind": "skill",
     "url": "https://github.com/example/awesome-skills.git",
     "name": "example/awesome-skills",
     "source": "github.com/example/awesome-skills"
+  },
+  {
+    "kind": "subagent",
+    "url": "https://github.com/msitarzewski/agency-agents.git",
+    "name": "msitarzewski/agency-agents",
+    "source": "github.com/msitarzewski/agency-agents"
+  },
+  {
+    "kind": "mcp",
+    "url": "https://github.com/modelcontextprotocol/servers.git",
+    "name": "modelcontextprotocol/servers",
+    "source": "github.com/modelcontextprotocol/servers"
   }
 ]
 ```
@@ -311,6 +324,7 @@
 
 | 键 | 类型 | 作用 |
 |----|------|------|
+| `kind` | string | 收藏仓库所属的功能面板类型：`"skill"`、`"subagent"` 或 `"mcp"`。旧版缺少 `kind` 字段的记录会在启动升级迁移时自动补写为 `"skill"`。 |
 | `url` | string | 用户输入或系统内置的原始 Git 克隆地址。 |
 | `name` | string | 便于展示的仓库名，通常是 `<owner>/<repo>` 或 `<group>/<subgroup>/<repo>`。 |
 | `source` | string | 跨模块关联使用的规范化仓库源键，通常形如 `<host>/<repo-path>`。 |
