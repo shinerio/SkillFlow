@@ -34,6 +34,7 @@
     "src/lib/promptRichContent.ts",
     "src/lib/proxyConnection.ts",
     "src/lib/settingsPaths.ts",
+    "src/lib/sharedElementTransition.ts",
     "src/lib/skillStatusStrip.ts",
     "src/lib/starredRepoListState.ts",
     "src/lib/toolSkillsPanels.ts",

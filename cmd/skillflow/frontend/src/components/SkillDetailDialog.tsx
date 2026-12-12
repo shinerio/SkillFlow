@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, FolderOpenDot } from 'lucide-react'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { shell } from '../lib/shell'
@@ -6,6 +6,7 @@ import { ReadSkillFileContent } from '../lib/backend'
 import { useLanguage } from '../contexts/LanguageContext'
 import { copyTextToClipboard } from '../lib/clipboard'
 import { buildSkillDetailInfo, formatSkillTimestamp } from '../lib/skillDetail'
+import { useSharedElementTransition } from '../hooks/useSharedElementTransition'
 
 interface Props {
   skill: any | null
@@ -20,18 +21,38 @@ export default function SkillDetailDialog({ skill, onClose, onManage }: Props) {
   const [content, setContent] = useState('')
   const [loading, setLoading] = useState(false)
   const [copied, setCopied] = useState(false)
+  const paneRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
 
   const skillId = skill?.id ?? null
   const skillPath = skill?.path ?? ''
 
-  useEffect(() => {
-    if (!skillId || !skillPath) {
-      setContent('')
-      return
-    }
-    let active = true
-    setLoading(true)
+  // Render-phase reset: a newly opened skill starts loading synchronously,
+  // so the shared element morph waits for the pane's settled height instead
+  // of racing the content fetch.
+  const [loadedSkillId, setLoadedSkillId] = useState<string | null>(null)
+  if (skillId !== loadedSkillId) {
+    setLoadedSkillId(skillId)
     setContent('')
+    setLoading(Boolean(skillId && skillPath))
+  }
+
+  // Shared element transition: the pane morphs from the clicked card's
+  // position/size/corner radius and returns along the same path on close.
+  const { requestClose } = useSharedElementTransition({
+    open: skill !== null,
+    ready: !loading,
+    paneRef,
+    contentRef,
+    getSource: () => skillId
+      ? document.querySelector<HTMLElement>(`[data-skill-card-id="${CSS.escape(String(skillId))}"]`)
+      : null,
+    onClosed: onClose,
+  })
+
+  useEffect(() => {
+    if (!skillId || !skillPath) return
+    let active = true
     ReadSkillFileContent(skillPath)
       .then(text => { if (active) setContent(text ?? '') })
       .catch(() => { if (active) setContent('') })
@@ -54,10 +75,10 @@ export default function SkillDetailDialog({ skill, onClose, onManage }: Props) {
   }
 
   return (
-    <GlassDialog open={skill !== null} onOpenChange={next => { if (!next) onClose() }}>
-      <GlassDialogContent className="w-[min(560px,calc(100%-2rem))]">
+    <GlassDialog open={skill !== null} onOpenChange={next => { if (!next) requestClose() }}>
+      <GlassDialogContent ref={paneRef} className="w-[min(560px,calc(100%-2rem))]">
         {skill && info && (
-        <>
+        <div ref={contentRef} className="flex min-h-0 flex-col gap-4">
         <GlassDialogTitle>{info.name}</GlassDialogTitle>
         <GlassDialogDescription>
           {info.category}{info.category ? ' · ' : ''}{sourceLabel}
@@ -128,12 +149,12 @@ export default function SkillDetailDialog({ skill, onClose, onManage }: Props) {
         </div>
 
         <GlassDialogFooter>
-          <GlassDialogClose onClick={onClose}>{t('common.close')}</GlassDialogClose>
+          <GlassDialogClose onClick={requestClose}>{t('common.close')}</GlassDialogClose>
           <GlassDialogClose variant="solid" onClick={() => onManage(skill)}>
             {t('common.manageInstall')}
           </GlassDialogClose>
         </GlassDialogFooter>
-        </>
+        </div>
         )}
       </GlassDialogContent>
     </GlassDialog>
