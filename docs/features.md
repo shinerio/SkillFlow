@@ -40,8 +40,8 @@ A fixed left sidebar (w-56) provides navigation throughout the app.
 | `/` | Layers | Skills |
 | `/memory` | BrainCircuit | Memory |
 | `/mcp` | PlugZap | MCP |
-| `/personas` | UserRoundCog | Personas |
 | `/subagents` | Bot | Subagents |
+| `/personas` | UserRoundCog | Personas |
 | `/prompts` | TerminalSquare | Prompts |
 | `/starred` | Star | Starred Repos |
 | `/backup` | Cloud | Cloud Backup |
@@ -1025,8 +1025,9 @@ Manage and two-way sync stateful AI agent personas (such as **Orca** bots under 
 
 ### Master Password Vault (In-Memory Only)
 
-- Available from the status bar at the top of both **Personas** and **Cloud Backup**.
-- Supports **Set Password**, **Unlock**, **Lock**, and **Change Password**.
+- Configured under **Settings → Cloud Storage** (**Master Password Encryption**), supporting **Set Password**, **Unlock**, **Lock**, and **Change Password**.
+- **Cloud Sync Gate**: Enabling cloud sync (`Enable auto-sync`) is blocked in both UI and backend (`SaveConfig`) until a master password is configured.
+- When locked on the **Personas** page, an inline banner lets you unlock in place (or jump straight to **Settings → Cloud Storage** if uninitialized).
 - Uses **Argon2id + AES-256-GCM envelope encryption**: `<AppDataDir>/vault.json` stores only the KDF parameters/salt and the KEK-wrapped DEK so it syncs safely via Git or cloud backup; the master password and plaintext DEK are kept strictly in daemon/server memory and are **never written to disk**.
 - Starts locked after daemon/server restart. Sensitive files (such as Orca `.orca/bot-tools.json` and Hermes `config.yaml`) are encrypted as `*.sfenc` in the mirror when unlocked and safely skipped (never written in plaintext) when locked.
 

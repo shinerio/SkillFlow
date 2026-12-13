@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { isWeb, shell } from '../lib/shell'
 import { backendClient } from '../lib/backendClient'
 import { Plus, Trash2, Settings, Globe, FolderOpen, RefreshCw, Cpu, Flame, Radar, Compass, Check } from 'lucide-react'
@@ -17,7 +18,8 @@ import { DEFAULT_PROXY_TEST_URL, buildProxyConnectionPayload } from '../lib/prox
 import { buildSettingsPathRows } from '../lib/settingsPaths'
 import { buildCustomAgentProfile, createEmptyCustomAgentDraft, validateCustomAgentDraft } from '../lib/agentSettings'
 import { normalizeSkillInstallMode } from '../lib/skillInstall'
-import { GetConfig, SaveConfig, ListCloudProviders, CheckAppUpdateAndNotify, TestProxyConnection } from '../lib/backend'
+import { GetConfig, SaveConfig, ListCloudProviders, CheckAppUpdateAndNotify, TestProxyConnection, GetVaultStatus, type VaultStatus } from '../lib/backend'
+import { VaultDialog, VaultStatusBar, type VaultDialogMode } from '../components/VaultDialog'
 
 type WebAccessInfo = { source: string; configured: boolean; loopbackOnly: boolean; tls: boolean }
 
@@ -372,9 +374,20 @@ function ThemeOptionCard({ option, active, onSelect }: { option: ThemeOption; ac
 export default function SettingsPage() {
   const { theme, setTheme } = useThemeContext()
   const { t, lang, setLang } = useLanguage()
-  const [tab, setTab] = useState<Tab>('agents')
+  const [searchParams] = useSearchParams()
+  const initialTab = (() => {
+    const requested = searchParams.get('tab')
+    if (requested === 'agents' || requested === 'cloud' || requested === 'general' || requested === 'network') {
+      return requested
+    }
+    return 'agents'
+  })()
+  const [tab, setTab] = useState<Tab>(initialTab)
   const [cfg, setCfg] = useState<any>(null)
   const [providers, setProviders] = useState<any[]>([])
+  const [vaultStatus, setVaultStatus] = useState<VaultStatus>({ initialized: false, unlocked: false })
+  const [vaultDialogOpen, setVaultDialogOpen] = useState(false)
+  const [vaultDialogMode, setVaultDialogMode] = useState<VaultDialogMode>('init')
   const [saving, setSaving] = useState(false)
   const [newScanDirs, setNewScanDirs] = useState<Record<string, string>>({})
   const [showAddCustomToolDialog, setShowAddCustomToolDialog] = useState(false)
@@ -473,7 +486,7 @@ export default function SettingsPage() {
   const repoCacheDirRow = settingsPathRows.find(row => row.key === 'repoCacheDir')
 
   useEffect(() => {
-    Promise.all([GetConfig(), ListCloudProviders(), shell.GetAppVersion(), shell.GetLogDir(), shell.GetAppDataDir()]).then(([c, p, v, logPath, dataPath]) => {
+    Promise.all([GetConfig(), ListCloudProviders(), shell.GetAppVersion(), shell.GetLogDir(), shell.GetAppDataDir(), GetVaultStatus()]).then(([c, p, v, logPath, dataPath, vStatus]) => {
       const orderedProviders = orderCloudProviders(p ?? [])
       const synced = syncActiveCloudProfile(c)
       const currentProvider = synced?.cloud?.provider
@@ -489,6 +502,7 @@ export default function SettingsPage() {
       setAppVersion(v as string)
       setLogDir(logPath as string)
       setAppDataDir(dataPath as string)
+      setVaultStatus(vStatus)
     })
   }, [])
 
@@ -1244,6 +1258,18 @@ export default function SettingsPage() {
       {/* Cloud tab */}
       {tab === 'cloud' && (
         <div className="space-y-4">
+          <div className="space-y-2">
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{t('settings.vaultSectionTitle')}</p>
+            <VaultStatusBar
+              status={vaultStatus}
+              onStatusChange={setVaultStatus}
+              onOpenDialog={(mode: VaultDialogMode) => {
+                setVaultDialogMode(mode)
+                setVaultDialogOpen(true)
+              }}
+            />
+          </div>
+
           <div>
             <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.cloudProvider')}</p>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
@@ -1306,13 +1332,34 @@ export default function SettingsPage() {
                   className="w-32"
                 />
               </div>
-              <Checkbox
-                label={t('settings.enableAutoBackup')}
-                checked={!!cfg.cloud?.enabled}
-                onChange={checked => updateActiveCloud({ enabled: checked })}
-              />
+              <div className="space-y-1.5">
+                <Checkbox
+                  label={t('settings.enableAutoBackup')}
+                  checked={!!cfg.cloud?.enabled}
+                  disabled={!vaultStatus.initialized && !cfg.cloud?.enabled}
+                  onChange={checked => {
+                    if (checked && !vaultStatus.initialized) {
+                      toast.error(t('settings.cloudSyncRequiresMasterPassword'))
+                      return
+                    }
+                    updateActiveCloud({ enabled: checked })
+                  }}
+                />
+                {!vaultStatus.initialized && (
+                  <p className="text-xs" style={{ color: 'var(--color-warning)' }}>
+                    {t('settings.cloudSyncRequiresMasterPassword')}
+                  </p>
+                )}
+              </div>
             </>
           )}
+
+          <VaultDialog
+            open={vaultDialogOpen}
+            mode={vaultDialogMode}
+            onOpenChange={setVaultDialogOpen}
+            onStatusChange={setVaultStatus}
+          />
         </div>
       )}
 

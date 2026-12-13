@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
   BookOpen,
@@ -28,7 +29,7 @@ import {
   GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { VaultDialog, VaultStatusBar, type VaultDialogMode } from '../components/VaultDialog'
+import { VaultDialog, type VaultDialogMode } from '../components/VaultDialog'
 import { useLanguage } from '../contexts/LanguageContext'
 import {
   AddLibrarySkillsToPersona,
@@ -69,6 +70,7 @@ let cachedPersonas: PersonaSummary[] | null = null
 
 export default function Personas() {
   const { t } = useLanguage()
+  const navigate = useNavigate()
 
   const [personas, setPersonas] = useState<PersonaSummary[]>(cachedPersonas ?? [])
   const [loading, setLoading] = useState(cachedPersonas === null)
@@ -660,12 +662,41 @@ export default function Personas() {
         </div>
       </div>
 
-      {/* Master Password Vault Status Bar */}
-      <VaultStatusBar
-        status={vaultStatus}
-        onStatusChange={handleVaultStatusChange}
-        onOpenDialog={openVaultDialog}
-      />
+      {/* Master Password Vault Action Banner (only shown when locked or secrets need setup) */}
+      {vaultStatus.initialized && !vaultStatus.unlocked && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-2.5"
+          style={{
+            background: 'rgba(251,191,36,0.08)',
+            border: '1px solid rgba(251,191,36,0.28)',
+          }}
+        >
+          <span className="inline-flex items-center gap-2 text-xs" style={{ color: 'var(--color-warning)' }}>
+            <Lock size={14} />
+            {t('vault.statusLocked')} — {t('personas.secretLockedBanner')}
+          </span>
+          <GlassButton size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" onClick={() => openVaultDialog('unlock')}>
+            {t('vault.actionUnlock')}
+          </GlassButton>
+        </div>
+      )}
+      {!vaultStatus.initialized && personas.some(p => p.secretCount > 0) && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-2.5"
+          style={{
+            background: 'rgba(251,191,36,0.08)',
+            border: '1px solid rgba(251,191,36,0.28)',
+          }}
+        >
+          <span className="inline-flex items-center gap-2 text-xs" style={{ color: 'var(--color-warning)' }}>
+            <Lock size={14} />
+            {t('personas.vaultNotInitHint')}
+          </span>
+          <GlassButton size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" onClick={() => navigate('/settings?tab=cloud')}>
+            {t('personas.goToVaultSettings')}
+          </GlassButton>
+        </div>
+      )}
 
       {/* Platform Filter Tabs */}
       <div className="flex flex-wrap items-center gap-1.5">
@@ -1221,9 +1252,16 @@ export default function Personas() {
                               <GlassButton
                                 size="sm"
                                 material="tinted" className="bg-[var(--btn-primary-bg)] text-white"
-                                onClick={() => openVaultDialog(vaultStatus.initialized ? 'unlock' : 'init')}
+                                onClick={() => {
+                                  if (vaultStatus.initialized) {
+                                    openVaultDialog('unlock')
+                                  } else {
+                                    setDetail(null)
+                                    navigate('/settings?tab=cloud')
+                                  }
+                                }}
                               >
-                                {vaultStatus.initialized ? t('vault.actionUnlock') : t('vault.actionInit')}
+                                {vaultStatus.initialized ? t('vault.actionUnlock') : t('personas.goToVaultSettings')}
                               </GlassButton>
                             )}
                           </div>
@@ -1328,8 +1366,20 @@ export default function Personas() {
                           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-xs" style={{ color: 'var(--color-warning)' }}>
                             <Lock size={22} />
                             <p>{t('personas.secretLockedBanner')}</p>
-                            <GlassButton size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" onClick={() => openVaultDialog(vaultStatus.initialized ? 'unlock' : 'init')}>
-                              {vaultStatus.initialized ? t('vault.actionUnlock') : t('vault.actionInit')}
+                            <GlassButton
+                              size="sm"
+                              material="tinted"
+                              className="bg-[var(--btn-primary-bg)] text-white"
+                              onClick={() => {
+                                if (vaultStatus.initialized) {
+                                  openVaultDialog('unlock')
+                                } else {
+                                  setDetail(null)
+                                  navigate('/settings?tab=cloud')
+                                }
+                              }}
+                            >
+                              {vaultStatus.initialized ? t('vault.actionUnlock') : t('personas.goToVaultSettings')}
                             </GlassButton>
                           </div>
                         ) : (

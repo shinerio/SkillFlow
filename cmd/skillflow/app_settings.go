@@ -1,6 +1,11 @@
 package main
 
-import "github.com/shinerio/skillflow/core/config"
+import (
+	"fmt"
+
+	"github.com/shinerio/skillflow/core/config"
+	"github.com/shinerio/skillflow/core/platform/vault"
+)
 
 func (a *App) GetConfig() (config.AppConfig, error) {
 	var (
@@ -58,6 +63,11 @@ func (c *settingsSaveCoordinator) Save(cfg config.AppConfig) error {
 	cfg.DefaultCategory = defaultCategoryName
 	cfg.LogLevel = config.NormalizeLogLevel(cfg.LogLevel)
 	cfg.RepoScanMaxDepth = config.NormalizeRepoScanMaxDepth(cfg.RepoScanMaxDepth)
+	if cfg.Cloud.Enabled && !prevCfg.Cloud.Enabled && !c.app.ensureVault().Status().Initialized {
+		err := fmt.Errorf("master password must be set before enabling cloud sync: %w", vault.ErrVaultNotInitialized)
+		c.app.logErrorf("save config failed: %v", err)
+		return err
+	}
 	if !launchAtLoginSupported() && c.app.autostartFactory == nil {
 		if cfg.LaunchAtLogin != prevCfg.LaunchAtLogin {
 			c.app.logInfof("save config preserving desktop launch-at-login: prev=%t requested=%t reason=headless-server", prevCfg.LaunchAtLogin, cfg.LaunchAtLogin)

@@ -392,8 +392,8 @@ function AppContent() {
           <NavItem to="/" icon={<Layers size={16} strokeWidth={1.75} />} label={t('nav.mySkills')} pageKey="dashboard" />
           <NavItem to="/memory" icon={<BrainCircuit size={16} strokeWidth={1.75} />} label={t('nav.myMemory')} pageKey="memory" />
           <NavItem to="/mcp" icon={<PlugZap size={16} strokeWidth={1.75} />} label={t('nav.myMCP')} end={false} pageKey="mcp" />
-          <NavItem to="/personas" icon={<UserRoundCog size={16} strokeWidth={1.75} />} label={t('nav.myPersonas')} end={false} pageKey="personas" />
           <NavItem to="/subagents" icon={<Bot size={16} strokeWidth={1.75} />} label={t('nav.mySubagents')} end={false} pageKey="subagents" />
+          <NavItem to="/personas" icon={<UserRoundCog size={16} strokeWidth={1.75} />} label={t('nav.myPersonas')} end={false} pageKey="personas" />
           <NavItem to="/prompts" icon={<TerminalSquare size={16} strokeWidth={1.75} />} label={t('nav.myPrompts')} pageKey="prompts" />
           <NavItem to="/starred" icon={<Star size={16} strokeWidth={1.75} />} label={t('nav.starred')} end={false} pageKey="starred" />
           <div className="flex-1" />
