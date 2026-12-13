@@ -57,6 +57,7 @@ import {
   type ToolSkillsPanel,
 } from '../lib/toolSkillsPanels'
 import { subscribeToEvents } from '../lib/wailsEvents'
+import { readListCache, writeListCache, loadListData } from '../lib/listDataCache'
 import {
   AlertCircle,
   ArrowDownToLine,
@@ -144,13 +145,30 @@ type AgentSubagentsPreviewItem = {
 
 const defaultCategory = 'Default'
 
+type ToolsBaseData = {
+  agents: any[]
+  categories: string[]
+}
+
+const TOOLS_BASE_CACHE_KEY = 'tools.base'
+const toolAgentSkillsCacheKey = (agentName: string) => `tools.agent.${agentName}`
+
+function mergeToolsBaseCache(patch: Partial<ToolsBaseData>) {
+  const current = readListCache<ToolsBaseData>(TOOLS_BASE_CACHE_KEY) ?? { agents: [], categories: [] }
+  writeListCache(TOOLS_BASE_CACHE_KEY, { ...current, ...patch })
+}
+
 export default function ToolSkills() {
   const { t } = useLanguage()
   const visibility = useSkillStatusVisibility('myAgents')
-  const [agents, setAgents] = useState<any[]>([])
-  const [categories, setCategories] = useState<string[]>([])
-  const [selectedTarget, setSelectedTarget] = useState<string>('')
-  const [agentSkills, setAgentSkills] = useState<AgentSkillEntry[]>([])
+  const cachedBase = readListCache<ToolsBaseData>(TOOLS_BASE_CACHE_KEY)
+  const initialCachedTarget = resolveSelectedAgentTarget('', cachedBase?.agents ?? [])
+  const [agents, setAgents] = useState<any[]>(cachedBase?.agents ?? [])
+  const [categories, setCategories] = useState<string[]>(cachedBase?.categories ?? [])
+  const [selectedTarget, setSelectedTarget] = useState<string>(initialCachedTarget)
+  const [agentSkills, setAgentSkills] = useState<AgentSkillEntry[]>(
+    (initialCachedTarget ? readListCache<AgentSkillEntry[]>(toolAgentSkillsCacheKey(initialCachedTarget)) : undefined) ?? [],
+  )
   const [memoryPreview, setMemoryPreview] = useState<AgentMemoryPreviewItem | null>(null)
   const [memoryLoading, setMemoryLoading] = useState(false)
   const [memoryError, setMemoryError] = useState('')
@@ -165,7 +183,7 @@ export default function ToolSkills() {
   const [subagentDetailTarget, setSubagentDetailTarget] = useState<AgentSubagentItem | null>(null)
   const [subagentRemoveTarget, setSubagentRemoveTarget] = useState<AgentSubagentItem | null>(null)
   const [subagentActionBusy, setSubagentActionBusy] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!cachedBase)
   const [search, setSearch] = useState('')
   const [sortOrder, setSortOrder] = useState<SkillSortOrder>('asc')
   const [activePanel, setActivePanel] = useState<ToolSkillsPanel>(getDefaultToolSkillsPanel())
@@ -196,19 +214,30 @@ export default function ToolSkills() {
 
   const loadCategories = useCallback(async () => {
     const listedCategories = await ListCategories()
-    setCategories((listedCategories ?? []).filter(Boolean))
+    const nextCategories = (listedCategories ?? []).filter(Boolean)
+    setCategories(nextCategories)
+    mergeToolsBaseCache({ categories: nextCategories })
   }, [])
 
   const loadAgentView = useCallback(async (agentName: string) => {
-    setLoading(true)
+    const cachedSkills = readListCache<AgentSkillEntry[]>(toolAgentSkillsCacheKey(agentName))
+    if (cachedSkills) setAgentSkills(cachedSkills)
+    setLoading(!cachedSkills)
     try {
       const [enabledAgentsResult, detailedEntriesResult] = await Promise.allSettled([
         GetEnabledAgents(),
-        ListAgentSkills(agentName),
+        loadListData(toolAgentSkillsCacheKey(agentName), () => ListAgentSkills(agentName)),
       ])
       const enabledAgents = getSettledValue(enabledAgentsResult, []) ?? []
       setAgents(enabledAgents)
-      setAgentSkills(getSettledValue(detailedEntriesResult, []) ?? [])
+      mergeToolsBaseCache({ agents: enabledAgents })
+      if (detailedEntriesResult.status === 'fulfilled') {
+        if (!detailedEntriesResult.value.stale) {
+          setAgentSkills((detailedEntriesResult.value.data ?? []) as AgentSkillEntry[])
+        }
+      } else if (!cachedSkills) {
+        setAgentSkills([])
+      }
       return enabledAgents
     } finally {
       setLoading(false)
@@ -296,7 +325,8 @@ export default function ToolSkills() {
 
   useEffect(() => {
     void (async () => {
-      setLoading(true)
+      const hasCachedBase = Boolean(readListCache<ToolsBaseData>(TOOLS_BASE_CACHE_KEY))
+      if (!hasCachedBase) setLoading(true)
       try {
         const [enabledAgentsResult, categoriesResult] = await Promise.allSettled([
           GetEnabledAgents(),
@@ -306,11 +336,20 @@ export default function ToolSkills() {
         const listedCategories = (getSettledValue(categoriesResult, []) ?? []).filter(Boolean)
         setAgents(enabledAgents)
         setCategories(listedCategories)
+        if (enabledAgentsResult.status === 'fulfilled' && categoriesResult.status === 'fulfilled') {
+          writeListCache(TOOLS_BASE_CACHE_KEY, { agents: enabledAgents, categories: listedCategories })
+        }
         const initialTarget = resolveSelectedAgentTarget('', enabledAgents)
         setSelectedTarget(initialTarget)
         if (initialTarget) {
-          const skills = (await ListAgentSkills(initialTarget)) ?? []
-          setAgentSkills(skills)
+          const cachedSkills = readListCache<AgentSkillEntry[]>(toolAgentSkillsCacheKey(initialTarget))
+          if (cachedSkills) setAgentSkills(cachedSkills)
+          try {
+            const { data, stale } = await loadListData(toolAgentSkillsCacheKey(initialTarget), () => ListAgentSkills(initialTarget))
+            if (!stale) setAgentSkills((data ?? []) as AgentSkillEntry[])
+          } catch {
+            if (!cachedSkills) setAgentSkills([])
+          }
         } else {
           setAgentSkills([])
         }

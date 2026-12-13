@@ -20,6 +20,7 @@
     "src/lib/skillDetail.ts",
     "src/lib/skillInstall.ts",
     "src/lib/skillUpdateNotice.ts",
+    "src/lib/listDataCache.ts",
     "src/lib/listLoadState.ts",
     "src/lib/mcpState.ts",
     "src/lib/memoryEventSubscriptions.ts",

@@ -59,6 +59,7 @@ import {
   type MCPServerCardItem,
 } from '../lib/mcpState'
 import type { SkillSortOrder } from '../lib/skillList'
+import { readListCache, loadListData } from '../lib/listDataCache'
 
 type KeyValueRow = {
   key: string
@@ -153,11 +154,19 @@ function isLikelySecretKeyName(key: string): boolean {
   return words.some(w => secretWords.has(w))
 }
 
+type MCPListData = {
+  servers: MCPServerCardItem[]
+  targets: TargetStatusItem[]
+}
+
+const MCP_LIST_CACHE_KEY = 'mcp.list'
+
 export default function MCP() {
   const { t } = useLanguage()
-  const [servers, setServers] = useState<MCPServerCardItem[]>([])
-  const [targets, setTargets] = useState<TargetStatusItem[]>([])
-  const [loading, setLoading] = useState(true)
+  const cachedList = readListCache<MCPListData>(MCP_LIST_CACHE_KEY)
+  const [servers, setServers] = useState<MCPServerCardItem[]>(cachedList?.servers ?? [])
+  const [targets, setTargets] = useState<TargetStatusItem[]>(cachedList?.targets ?? [])
+  const [loading, setLoading] = useState(!cachedList)
   const [search, setSearch] = useState('')
   const [sortOrder, setSortOrder] = useState<SkillSortOrder>('asc')
 
@@ -218,24 +227,33 @@ export default function MCP() {
     }
   }, [])
 
-  const reloadAll = useCallback(async () => {
-    setLoading(true)
+  const reloadAll = useCallback(async (options?: { silent?: boolean }) => {
+    if (!options?.silent) setLoading(true)
     try {
-      const [srvList, targetList] = await Promise.all([
-        ListMCPServers(),
-        ListMCPPushTargets(),
-      ])
-      setServers((srvList ?? []) as MCPServerCardItem[])
-      setTargets((targetList ?? []) as TargetStatusItem[])
+      const { data, stale } = await loadListData(MCP_LIST_CACHE_KEY, async () => {
+        const [srvList, targetList] = await Promise.all([
+          ListMCPServers(),
+          ListMCPPushTargets(),
+        ])
+        return {
+          servers: (srvList ?? []) as MCPServerCardItem[],
+          targets: (targetList ?? []) as TargetStatusItem[],
+        }
+      })
+      if (!stale) {
+        setServers(data.servers)
+        setTargets(data.targets)
+      }
     } catch (err: any) {
       showBanner('error', String(err?.message ?? err))
     } finally {
-      setLoading(false)
+      if (!options?.silent) setLoading(false)
     }
   }, [showBanner])
 
   useEffect(() => {
-    void reloadAll()
+    void reloadAll(cachedList ? { silent: true } : undefined)
+    // cachedList is read once at mount to pick silent vs. full load
   }, [reloadAll])
 
   const visibleServers = useMemo(

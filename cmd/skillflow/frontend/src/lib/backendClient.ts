@@ -19,7 +19,16 @@ type FetchFn = typeof fetch
 type CreateBackendClientOptions = {
   getConfig?: GetConfigFn
   fetchImpl?: FetchFn
+  /** Retry backoff for the initial config resolution; injectable for tests. */
+  configRetryDelaysMs?: number[]
 }
+
+// The daemon may still be starting when the UI makes its first call
+// (endpoint file not written yet). Retry briefly instead of failing the
+// page permanently.
+const DEFAULT_CONFIG_RETRY_DELAYS_MS = [150, 300, 600, 1200, 2400]
+
+const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
 function normalizeClientConfig(input: BackendClientConfig): BackendClientConfig {
   const baseUrl = typeof input?.baseUrl === 'string' ? input.baseUrl.trim().replace(/\/+$/, '') : ''
@@ -42,29 +51,58 @@ function defaultGetConfig(): Promise<BackendClientConfig> {
 export function createBackendClient(options: CreateBackendClientOptions = {}) {
   const getConfig = options.getConfig ?? defaultGetConfig
   const fetchImpl = options.fetchImpl ?? fetch
+  const configRetryDelaysMs = options.configRetryDelaysMs ?? DEFAULT_CONFIG_RETRY_DELAYS_MS
   let configPromise: Promise<BackendClientConfig> | null = null
+
+  async function resolveConfigWithRetry(): Promise<BackendClientConfig> {
+    let lastError: unknown
+    for (let attempt = 0; attempt <= configRetryDelaysMs.length; attempt++) {
+      try {
+        return normalizeClientConfig(await getConfig())
+      } catch (error) {
+        lastError = error
+        if (attempt < configRetryDelaysMs.length) {
+          await delay(configRetryDelaysMs[attempt])
+        }
+      }
+    }
+    throw lastError
+  }
 
   async function loadConfig(): Promise<BackendClientConfig> {
     if (!configPromise) {
-      configPromise = Promise.resolve(getConfig()).then(normalizeClientConfig)
+      configPromise = resolveConfigWithRetry().catch(error => {
+        // Never cache a rejection: a transient startup failure must not
+        // poison every later invoke until the webview reloads.
+        configPromise = null
+        throw error
+      })
     }
     return configPromise
   }
 
   async function invoke<T>(method: string, ...params: unknown[]): Promise<T> {
     const config = await loadConfig()
-    const response = await fetchImpl(`${config.baseUrl}/invoke`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(config.token ? { 'X-SkillFlow-Token': config.token } : {}),
-      },
-      body: JSON.stringify({
-        method,
-        params,
-      }),
-    })
+    let response: Response
+    try {
+      response = await fetchImpl(`${config.baseUrl}/invoke`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(config.token ? { 'X-SkillFlow-Token': config.token } : {}),
+        },
+        body: JSON.stringify({
+          method,
+          params,
+        }),
+      })
+    } catch (error) {
+      // The daemon may have restarted with a new endpoint; drop the cached
+      // config so the next invoke re-resolves it.
+      configPromise = null
+      throw error
+    }
 
     const rawText = await response.text()
     let payload: { ok?: boolean; result?: T; error?: string } | null = null

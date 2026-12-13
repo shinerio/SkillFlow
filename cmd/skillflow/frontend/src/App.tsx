@@ -27,15 +27,38 @@ type GitConflictInfo = {
 }
 
 const feedbackIssueURL = 'https://github.com/shinerio/skillflow/issues/new/choose'
-const Dashboard = lazy(() => import('./pages/Dashboard'))
-const Backup = lazy(() => import('./pages/Backup'))
-const SettingsPage = lazy(() => import('./pages/Settings'))
-const StarredRepos = lazy(() => import('./pages/StarredRepos'))
-const ToolSkills = lazy(() => import('./pages/ToolSkills'))
-const Prompts = lazy(() => import('./pages/Prompts'))
-const Memory = lazy(() => import('./pages/Memory'))
-const Subagents = lazy(() => import('./pages/Subagents'))
-const MCP = lazy(() => import('./pages/MCP'))
+
+// Shared importers so navigation can prefetch a page's chunk before the
+// route actually renders it (no Suspense "loading" flash on first visit).
+const pageImporters = {
+  dashboard: () => import('./pages/Dashboard'),
+  backup: () => import('./pages/Backup'),
+  settings: () => import('./pages/Settings'),
+  starred: () => import('./pages/StarredRepos'),
+  tools: () => import('./pages/ToolSkills'),
+  prompts: () => import('./pages/Prompts'),
+  memory: () => import('./pages/Memory'),
+  subagents: () => import('./pages/Subagents'),
+  mcp: () => import('./pages/MCP'),
+}
+type PageKey = keyof typeof pageImporters
+
+const Dashboard = lazy(pageImporters.dashboard)
+const Backup = lazy(pageImporters.backup)
+const SettingsPage = lazy(pageImporters.settings)
+const StarredRepos = lazy(pageImporters.starred)
+const ToolSkills = lazy(pageImporters.tools)
+const Prompts = lazy(pageImporters.prompts)
+const Memory = lazy(pageImporters.memory)
+const Subagents = lazy(pageImporters.subagents)
+const MCP = lazy(pageImporters.mcp)
+
+const prefetchedPages = new Set<PageKey>()
+function prefetchPage(key: PageKey) {
+  if (prefetchedPages.has(key)) return
+  prefetchedPages.add(key)
+  void pageImporters[key]().catch(() => { prefetchedPages.delete(key) })
+}
 
 function parseConflictPayload(data: string): GitConflictInfo {
   try {
@@ -129,6 +152,21 @@ function AppContent() {
     GetGitConflictPending().then(pending => { if (pending) setConflictOpen(true) })
 
     return cleanup
+  }, [])
+
+  // Warm the remaining page chunks while the app is idle so the first
+  // navigation to any tab does not wait on a cold import.
+  useEffect(() => {
+    const prefetchAll = () => { (Object.keys(pageImporters) as PageKey[]).forEach(prefetchPage) }
+    const idle = (window as any).requestIdleCallback as
+      | ((cb: () => void, opts?: { timeout: number }) => number)
+      | undefined
+    if (idle) {
+      const handle = idle(prefetchAll, { timeout: 3000 })
+      return () => { (window as any).cancelIdleCallback?.(handle) }
+    }
+    const timer = setTimeout(prefetchAll, 1500)
+    return () => clearTimeout(timer)
   }, [])
 
   const handleDownload = () => {
@@ -286,17 +324,17 @@ function AppContent() {
               />
             </div>
           </div>
-          <NavItem to="/tools" icon={<Wrench size={16} />} label={t('nav.myTools')} end={false} />
-          <NavItem to="/" icon={<Package size={16} />} label={t('nav.mySkills')} />
-          <NavItem to="/memory" icon={<Brain size={16} />} label={t('nav.myMemory')} />
-          <NavItem to="/mcp" icon={<Plug size={16} />} label={t('nav.myMCP')} end={false} />
-          <NavItem to="/subagents" icon={<Bot size={16} />} label={t('nav.mySubagents')} end={false} />
-          <NavItem to="/prompts" icon={<FileText size={16} />} label={t('nav.myPrompts')} />
-          <NavItem to="/starred" icon={<Star size={16} />} label={t('nav.starred')} end={false} />
+          <NavItem to="/tools" icon={<Wrench size={16} />} label={t('nav.myTools')} end={false} pageKey="tools" />
+          <NavItem to="/" icon={<Package size={16} />} label={t('nav.mySkills')} pageKey="dashboard" />
+          <NavItem to="/memory" icon={<Brain size={16} />} label={t('nav.myMemory')} pageKey="memory" />
+          <NavItem to="/mcp" icon={<Plug size={16} />} label={t('nav.myMCP')} end={false} pageKey="mcp" />
+          <NavItem to="/subagents" icon={<Bot size={16} />} label={t('nav.mySubagents')} end={false} pageKey="subagents" />
+          <NavItem to="/prompts" icon={<FileText size={16} />} label={t('nav.myPrompts')} pageKey="prompts" />
+          <NavItem to="/starred" icon={<Star size={16} />} label={t('nav.starred')} end={false} pageKey="starred" />
           <div className="flex-1" />
           <div className="flex flex-col gap-1">
-            <NavItem to="/backup" icon={<Cloud size={16} />} label={t('nav.backup')} />
-            <NavItem to="/settings" icon={<Settings size={16} />} label={t('nav.settings')} />
+            <NavItem to="/backup" icon={<Cloud size={16} />} label={t('nav.backup')} pageKey="backup" />
+            <NavItem to="/settings" icon={<Settings size={16} />} label={t('nav.settings')} pageKey="settings" />
             <button
               onClick={() => { void shell.OpenURL(feedbackIssueURL) }}
               className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors"
@@ -473,7 +511,7 @@ function UpdateDialogContent({ state, info, onDownload, onRestart, onOpenRelease
   )
 }
 
-function NavItem({ to, icon, label, end = true }: { to: string; icon: React.ReactNode; label: string; end?: boolean }) {
+function NavItem({ to, icon, label, end = true, pageKey }: { to: string; icon: React.ReactNode; label: string; end?: boolean; pageKey?: PageKey }) {
   return (
     <NavLink
       to={to}
@@ -493,6 +531,7 @@ function NavItem({ to, icon, label, end = true }: { to: string; icon: React.Reac
         border: '1px solid transparent',
       }}
       onMouseEnter={e => {
+        if (pageKey) prefetchPage(pageKey)
         const el = e.currentTarget
         if (!el.classList.contains('nav-active')) {
           el.style.backgroundColor = 'var(--bg-hover)'

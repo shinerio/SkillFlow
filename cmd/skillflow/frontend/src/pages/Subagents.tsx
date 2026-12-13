@@ -8,6 +8,7 @@ import SkillListControls from '../components/SkillListControls'
 import { useLanguage } from '../contexts/LanguageContext'
 import { matchesKeywordExpression } from '../lib/search'
 import { SkillSortOrder } from '../lib/skillList'
+import { readListCache, loadListData } from '../lib/listDataCache'
 import { ToolIcon } from '../config/toolIcons'
 import {
   DeleteSubagent,
@@ -62,21 +63,35 @@ const agentDisplayName: Record<string, string> = {
   'deepseek-harness': 'DeepSeek Harness',
 }
 
+type SubagentSourceInfo = { configLang: string; effectiveLang: string; repoName: string; repoUrl: string } | null
+
+type SubagentsListData = {
+  subagents: SubagentItem[]
+  categories: string[]
+  installTargets: InstallTarget[]
+  installStatus: Record<string, string[]>
+  sourceInfo: SubagentSourceInfo
+}
+
+const SUBAGENTS_LIST_CACHE_KEY = 'subagents.list'
+
 export default function Subagents() {
   const { t, lang } = useLanguage()
-  const [subagents, setSubagents] = useState<SubagentItem[]>([])
-  const [categories, setCategories] = useState<string[]>([])
-  const [installTargets, setInstallTargets] = useState<InstallTarget[]>([])
-  const [installStatus, setInstallStatus] = useState<Record<string, string[]>>({})
+  const cachedList = readListCache<SubagentsListData>(SUBAGENTS_LIST_CACHE_KEY)
+  const [subagents, setSubagents] = useState<SubagentItem[]>(cachedList?.subagents ?? [])
+  const [categories, setCategories] = useState<string[]>(cachedList?.categories ?? [])
+  const [installTargets, setInstallTargets] = useState<InstallTarget[]>(cachedList?.installTargets ?? [])
+  const [installStatus, setInstallStatus] = useState<Record<string, string[]>>(cachedList?.installStatus ?? {})
   const [selectedCat, setSelectedCat] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [sortOrder, setSortOrder] = useState<SkillSortOrder>('asc')
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!cachedList)
+  const [loadError, setLoadError] = useState('')
   const [importing, setImporting] = useState(false)
   const [status, setStatus] = useState<StatusState>(null)
   const [syncing, setSyncing] = useState(false)
   const [syncInfo, setSyncInfo] = useState<{ added: number; updated: number; unchanged: number; total: number; error?: string; lang?: string } | null>(null)
-  const [sourceInfo, setSourceInfo] = useState<{ configLang: string; effectiveLang: string; repoName: string; repoUrl: string } | null>(null)
+  const [sourceInfo, setSourceInfo] = useState<SubagentSourceInfo>(cachedList?.sourceInfo ?? null)
   const [switching, setSwitching] = useState(false)
 
   const [manageTarget, setManageTarget] = useState<SubagentItem | null>(null)
@@ -90,32 +105,45 @@ export default function Subagents() {
   const [deleteTarget, setDeleteTarget] = useState<SubagentItem | null>(null)
   const [deleting, setDeleting] = useState(false)
 
-  const load = async () => {
-    setLoading(true)
+  const load = async (options?: { silent?: boolean }) => {
+    if (!options?.silent) setLoading(true)
     try {
-      const [items, cats, targets, installMap, info] = await Promise.all([
-        ListSubagents(),
-        ListSubagentCategories(),
-        ListSubagentInstallTargets(),
-        GetSubagentInstallStatus(),
-        GetSubagentSourceInfo(lang),
-      ])
-      const nextItems = (items ?? []) as SubagentItem[]
-      const nextCategories = Array.from(new Set([defaultCategoryName, ...((cats ?? []) as string[])]))
-      setSubagents(nextItems)
-      setCategories(nextCategories)
-      setInstallTargets((targets ?? []) as InstallTarget[])
-      setInstallStatus((installMap ?? {}) as Record<string, string[]>)
-      setSourceInfo((info ?? null) as { configLang: string; effectiveLang: string; repoName: string; repoUrl: string } | null)
-      setSelectedCat(current => current && !nextCategories.includes(current) ? null : current)
+      const { data, stale } = await loadListData(SUBAGENTS_LIST_CACHE_KEY, async () => {
+        const [items, cats, targets, installMap, info] = await Promise.all([
+          ListSubagents(),
+          ListSubagentCategories(),
+          ListSubagentInstallTargets(),
+          GetSubagentInstallStatus(),
+          GetSubagentSourceInfo(lang),
+        ])
+        return {
+          subagents: (items ?? []) as SubagentItem[],
+          categories: Array.from(new Set([defaultCategoryName, ...((cats ?? []) as string[])])),
+          installTargets: (targets ?? []) as InstallTarget[],
+          installStatus: (installMap ?? {}) as Record<string, string[]>,
+          sourceInfo: (info ?? null) as SubagentSourceInfo,
+        }
+      })
+      if (!stale) {
+        setSubagents(data.subagents)
+        setCategories(data.categories)
+        setInstallTargets(data.installTargets)
+        setInstallStatus(data.installStatus)
+        setSourceInfo(data.sourceInfo)
+        setSelectedCat(current => current && !data.categories.includes(current) ? null : current)
+        setLoadError('')
+      }
+    } catch (e: any) {
+      setLoadError(String(e?.message ?? e ?? ''))
     } finally {
-      setLoading(false)
+      if (!options?.silent) setLoading(false)
     }
   }
 
   useEffect(() => {
-    load()
+    load(cachedList ? { silent: true } : undefined)
     void syncBuiltin(false)
+    // cachedList is read once at mount to pick silent vs. full load
   }, [])
 
   const refreshStatus = async () => {
@@ -408,7 +436,12 @@ export default function Subagents() {
         </div>
 
         <div className="flex-1 overflow-y-auto p-6">
-          {loading ? (
+          {loadError && subagents.length === 0 && !loading ? (
+            <div className="flex flex-col items-center justify-center h-48 gap-3" style={{ color: 'var(--text-muted)' }}>
+              <p className="text-sm">{t('common.loadFailed')}{loadError ? `: ${loadError}` : ''}</p>
+              <GlassButton size="sm" onClick={() => { void load() }}>{t('common.retry')}</GlassButton>
+            </div>
+          ) : loading ? (
             <div className="flex items-center justify-center h-32 text-sm" style={{ color: 'var(--text-muted)' }}>{t('common.loading')}</div>
           ) : filteredSubagents.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-48" style={{ color: 'var(--text-muted)' }}>
