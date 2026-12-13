@@ -19,6 +19,8 @@
 
 **SkillFlow** is a cross-platform desktop app (plus a single-binary headless Linux Web server) for managing reusable **Skills**, **Prompts**, **Memories**, **Subagents**, and **MCP Servers** across AI coding tools. Instead of scattering configs across `~/.claude`, `~/.codex`, `~/.gemini/config`, and cloud notes, you curate your AI workflow assets once and keep every agent and every machine in sync.
 
+![SkillFlow Overview](docs/screenshots/social-preview.png)
+
 ## Table of Contents
 
 - [Why SkillFlow?](#why-skillflow)
