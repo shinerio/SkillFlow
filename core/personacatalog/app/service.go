@@ -261,7 +261,23 @@ func (s *Service) BindRestoredPersona(cmd BindPersonaCommand) (*domain.PersonaSu
 			return nil, nil, domain.ErrPersonaAlreadyBound
 		}
 	}
-	if err := os.MkdirAll(localPath, 0755); err != nil {
+	if persona.Platform == domain.PlatformOrca {
+		// Orca registers bots in host-local profile-state.db and refuses to reuse
+		// pre-existing folders. Never create an empty Orca folder on disk before
+		// the user creates the Bot in Orca (which writes bot.json).
+		if _, err := os.Stat(filepath.Join(localPath, "bot.json")); err != nil {
+			return nil, nil, domain.ErrOrcaBotNotRegistered
+		}
+	} else {
+		if err := os.MkdirAll(localPath, 0755); err != nil {
+			return nil, nil, err
+		}
+	}
+
+	// Reset any stale local sync base before binding/restoring so a fresh or
+	// recreated local directory is never mistaken for local file deletions that
+	// would wipe the cloud mirror.
+	if err := s.repo.DeleteSyncBase(persona.ID); err != nil {
 		return nil, nil, err
 	}
 
@@ -299,6 +315,7 @@ func (s *Service) DeletePersona(personaID string, deleteMirror, deleteLocal bool
 	if err := s.repo.SaveLocalState(state); err != nil {
 		return err
 	}
+	_ = s.repo.DeleteSyncBase(personaID)
 	if deleteMirror {
 		if err := s.repo.DeletePersonaMirror(personaID); err != nil {
 			return err
@@ -895,8 +912,16 @@ func (s *Service) syncPersonaLocked(personaID string) (*domain.SyncReport, error
 		return nil, domain.ErrPersonaNotBound
 	}
 	localRoot := adapters.ExpandPath(binding.LocalPath)
-	if err := os.MkdirAll(localRoot, 0755); err != nil {
-		return nil, err
+	info, err := os.Stat(localRoot)
+	if err != nil || !info.IsDir() {
+		// Never recreate a deleted local directory and propagate missing files as
+		// mirror deletions. Require explicit re-bind/restore instead.
+		return nil, domain.ErrLocalDirMissing
+	}
+	if persona.Platform == domain.PlatformOrca {
+		if _, err := os.Stat(filepath.Join(localRoot, "bot.json")); err != nil {
+			return nil, domain.ErrOrcaBotNotRegistered
+		}
 	}
 
 	policy := domain.EffectivePolicy(persona.Platform, persona.SyncRules)
@@ -1149,7 +1174,18 @@ func (s *Service) buildSummary(persona *domain.Persona, state *domain.LocalState
 func (s *Service) inspectPersona(persona *domain.Persona, state *domain.LocalState) (*domain.PersonaSummary, []domain.PersonaFileEntry, []domain.ConflictView, error) {
 	binding, hasBinding := state.Bindings[persona.ID]
 	localRoot := adapters.ExpandPath(binding.LocalPath)
-	bound := hasBinding && localRoot != ""
+	bound := false
+	if hasBinding && localRoot != "" {
+		if info, serr := os.Stat(localRoot); serr == nil && info.IsDir() {
+			if persona.Platform == domain.PlatformOrca {
+				if _, berr := os.Stat(filepath.Join(localRoot, "bot.json")); berr == nil {
+					bound = true
+				}
+			} else {
+				bound = true
+			}
+		}
+	}
 
 	policy := domain.EffectivePolicy(persona.Platform, persona.SyncRules)
 	mirrorFiles, err := s.repo.ListMirrorFiles(persona.ID)

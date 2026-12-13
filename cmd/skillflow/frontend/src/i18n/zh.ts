@@ -344,6 +344,8 @@ export const zh = {
   'backup.cloudChanges': '本次云备份变更',
   'backup.lastSyncAt': '上次同步完成时间：{time}',
   'backup.noChanges': '本次备份没有包含文件变更。',
+  'backup.unboundPersonasHint': '已从云端拉取 {count} 个尚未绑定本机目录的数字分身。请前往「数字分身」页面按引导恢复（Orca 需先在 Orca 中新建 Bot 后再绑定恢复）。',
+  'backup.goToPersonas': '前往数字分身恢复',
   'backup.deleted': '已删除',
   'backup.action.added': '新增',
   'backup.action.modified': '修改',

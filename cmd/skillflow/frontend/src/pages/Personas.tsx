@@ -90,6 +90,8 @@ export default function Personas() {
   // Restore unbound persona dialog
   const [restoreTarget, setRestoreTarget] = useState<PersonaSummary | null>(null)
   const [restorePath, setRestorePath] = useState('')
+  const [restoreDefaultPath, setRestoreDefaultPath] = useState('')
+  const [restoreError, setRestoreError] = useState('')
   const [restoring, setRestoring] = useState(false)
   const [restoreLocalOrcaBots, setRestoreLocalOrcaBots] = useState<DiscoveredPersona[]>([])
   const [restoreCheckingLocal, setRestoreCheckingLocal] = useState(false)
@@ -279,9 +281,15 @@ export default function Personas() {
 
   const refreshLocalOrcaBotsForRestore = async (p: PersonaSummary, fallbackPath?: string) => {
     setRestoreCheckingLocal(true)
+    setRestoreError('')
     try {
       const items = await DiscoverPersonas()
-      const unmanagedOrca = (items ?? []).filter(item => item.platform === 'orca' && !item.alreadyManaged)
+      const selfPath = p.localPath ? normalizePathForMatch(p.localPath) : ''
+      const unmanagedOrca = (items ?? []).filter(
+        item =>
+          item.platform === 'orca' &&
+          (!item.alreadyManaged || (selfPath !== '' && normalizePathForMatch(item.localPath) === selfPath)),
+      )
       setRestoreLocalOrcaBots(unmanagedOrca)
       if (fallbackPath !== undefined) {
         const normFallback = normalizePathForMatch(fallbackPath)
@@ -303,6 +311,7 @@ export default function Personas() {
 
   const handleOpenRestore = async (p: PersonaSummary) => {
     setRestoreTarget(p)
+    setRestoreError('')
     setRestoreLocalOrcaBots([])
     let defPath = ''
     try {
@@ -310,6 +319,7 @@ export default function Personas() {
     } catch {
       defPath = ''
     }
+    setRestoreDefaultPath(defPath)
     setRestorePath(defPath)
     if (p.platform === 'orca') {
       await refreshLocalOrcaBotsForRestore(p, defPath)
@@ -321,6 +331,12 @@ export default function Personas() {
     const norm = normalizePathForMatch(restorePath)
     return restoreLocalOrcaBots.find(item => normalizePathForMatch(item.localPath) === norm) ?? null
   }, [restoreTarget, restorePath, restoreLocalOrcaBots])
+
+  const orcaRestoreBlockedByDefault =
+    restoreTarget?.platform === 'orca' &&
+    !matchedLocalOrcaBot &&
+    restoreDefaultPath.trim() !== '' &&
+    normalizePathForMatch(restorePath) === normalizePathForMatch(restoreDefaultPath)
 
   const handleCopyOrcaName = async (name: string) => {
     try {
@@ -335,6 +351,7 @@ export default function Personas() {
     e.preventDefault()
     if (!restoreTarget) return
     setRestoring(true)
+    setRestoreError('')
     try {
       const res = await BindRestoredPersona({
         personaId: restoreTarget.id,
@@ -344,7 +361,9 @@ export default function Personas() {
       setRestoreTarget(null)
       await loadList(true)
     } catch (err: any) {
-      toast.error(String(err?.message ?? err))
+      const msg = String(err?.message ?? err)
+      setRestoreError(msg)
+      toast.error(msg)
     } finally {
       setRestoring(false)
     }
@@ -1103,13 +1122,21 @@ export default function Personas() {
               {t('personas.restoreVaultHint')}
             </div>
           )}
+          {restoreError && (
+            <div
+              className="rounded-lg px-3 py-2 text-xs"
+              style={{ color: 'var(--color-error)', background: 'rgba(248,113,113,0.1)', border: '1px solid rgba(248,113,113,0.3)' }}
+            >
+              {restoreError}
+            </div>
+          )}
           <form onSubmit={handleConfirmRestore} className="flex flex-col gap-3">
             <label className="flex flex-col gap-1 text-xs">
               <span style={{ color: 'var(--text-secondary)' }}>{t('personas.fieldLocalPath')}</span>
               <div className="flex gap-2">
                 <input
                   value={restorePath}
-                  onChange={e => setRestorePath(e.target.value)}
+                  onChange={e => { setRestorePath(e.target.value); setRestoreError('') }}
                   required
                   className="flex-1 rounded-lg px-3 py-2 font-mono text-xs outline-none"
                   style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
@@ -1121,7 +1148,13 @@ export default function Personas() {
             </label>
             <GlassDialogFooter>
               <GlassButton type="button" size="sm" onClick={() => setRestoreTarget(null)}>{t('common.cancel')}</GlassButton>
-              <GlassButton type="submit" size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" disabled={restoring}>
+              <GlassButton
+                type="submit"
+                size="sm"
+                material="tinted"
+                className="bg-[var(--btn-primary-bg)] text-white"
+                disabled={restoring || orcaRestoreBlockedByDefault}
+              >
                 {restoring ? t('common.saving') : t('personas.restoreToLocal')}
               </GlassButton>
             </GlassDialogFooter>

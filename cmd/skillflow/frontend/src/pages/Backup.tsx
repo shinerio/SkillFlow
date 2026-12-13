@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { register } from '../lib/shell'
-import { Cloud, Download, RefreshCw, Upload } from 'lucide-react'
+import { Cloud, Download, RefreshCw, Upload, UserRoundCog } from 'lucide-react'
 import { GlassButton } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { useLanguage } from '../contexts/LanguageContext'
 import { subscribeToEvents } from '../lib/wailsEvents'
-import { BackupNow, GetConfig, GetLastBackupChanges, GetLastBackupCompletedAt, RestoreFromCloud } from '../lib/backend'
+import { BackupNow, GetConfig, GetLastBackupChanges, GetLastBackupCompletedAt, ListPersonas, RestoreFromCloud } from '../lib/backend'
 
 type BackupChange = {
   path: string
@@ -58,6 +59,7 @@ function actionTone(action: string) {
 
 export default function Backup() {
   const { t, lang } = useLanguage()
+  const navigate = useNavigate()
   const [files, setFiles] = useState<BackupChange[]>([])
   const [resultStatus, setResultStatus] = useState<'idle' | 'done' | 'error'>('idle')
   const [pushing, setPushing] = useState(false)
@@ -66,6 +68,7 @@ export default function Backup() {
   const [cloudEnabled, setCloudEnabled] = useState(false)
   const [isGit, setIsGit] = useState(false)
   const [lastCompletedAt, setLastCompletedAt] = useState('')
+  const [unboundPersonasCount, setUnboundPersonasCount] = useState(0)
   const [loading, setLoading] = useState(true)
 
   // Latest provider/language for the event handlers, which subscribe once on mount.
@@ -96,21 +99,27 @@ export default function Backup() {
   }
 
   const loadLastChanges = async () => {
-    const [result, completedAt] = await Promise.all([GetLastBackupChanges(), GetLastBackupCompletedAt()])
+    const [result, completedAt, personas] = await Promise.all([
+      GetLastBackupChanges(),
+      GetLastBackupCompletedAt(),
+      ListPersonas().catch(() => []),
+    ])
     setFiles(normalizeChanges(result))
     setLastCompletedAt(completedAt ?? '')
+    setUnboundPersonasCount((personas ?? []).filter(p => !p.bound).length)
   }
 
   useEffect(() => {
     let active = true
 
-    Promise.all([GetConfig(), GetLastBackupChanges(), GetLastBackupCompletedAt()])
-      .then(([cfg, changes, completedAt]) => {
+    Promise.all([GetConfig(), GetLastBackupChanges(), GetLastBackupCompletedAt(), ListPersonas().catch(() => [])])
+      .then(([cfg, changes, completedAt, personas]) => {
         if (!active) return
         setCloudEnabled(cfg?.cloud?.enabled ?? false)
         setIsGit(cfg?.cloud?.provider === 'git')
         setFiles(normalizeChanges(changes))
         setLastCompletedAt(completedAt ?? '')
+        setUnboundPersonasCount((personas ?? []).filter(p => !p.bound).length)
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -239,6 +248,30 @@ export default function Backup() {
           {t('backup.refresh')}
         </GlassButton>
       </div>
+
+      {unboundPersonasCount > 0 && (
+        <div
+          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 text-xs"
+          style={{
+            background: 'rgba(99,102,241,0.08)',
+            border: '1px solid var(--border-accent)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          <span className="inline-flex items-center gap-2 leading-relaxed">
+            <UserRoundCog size={15} className="shrink-0" style={{ color: 'var(--accent-primary)' }} />
+            <span>{t('backup.unboundPersonasHint', { count: unboundPersonasCount })}</span>
+          </span>
+          <GlassButton
+            size="sm"
+            material="tinted"
+            className="bg-[var(--btn-primary-bg)] text-white"
+            onClick={() => navigate('/personas')}
+          >
+            {t('backup.goToPersonas')}
+          </GlassButton>
+        </div>
+      )}
 
       {lastCompletedAt && (
         <p className="mb-4 text-sm" style={{ color: 'var(--text-muted)' }}>

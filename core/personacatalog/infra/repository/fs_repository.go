@@ -198,6 +198,14 @@ func (r *FilesystemRepository) SaveSyncBase(personaID string, base *domain.SyncB
 	return writeJSONAtomic(p, base, 0600)
 }
 
+func (r *FilesystemRepository) DeleteSyncBase(personaID string) error {
+	p := filepath.Join(r.PersonaDir(personaID), syncStateFileName)
+	if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
 // --- Mirror file tree enumeration ---
 
 type MirrorFileRef struct {
