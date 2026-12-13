@@ -35,3 +35,22 @@ func TestWatchMemoryFileChangesInvokesCallbackWhenFileChanges(t *testing.T) {
 		t.Fatal("expected file watcher callback after file content changed")
 	}
 }
+
+func TestWatchExternalMemoryChangesDeduplicatesActiveWatcherForSamePath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "main.md")
+	require.NoError(t, os.WriteFile(path, []byte("before"), 0o644))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	app := NewApp()
+	app.ctx = ctx
+
+	app.watchExternalMemoryChanges("main", "", path)
+	app.watchExternalMemoryChanges("main", "", path)
+
+	externalMemoryWatchMu.Lock()
+	_, exists := externalMemoryWatchCancel[filepath.Clean(path)]
+	externalMemoryWatchMu.Unlock()
+	require.True(t, exists)
+}

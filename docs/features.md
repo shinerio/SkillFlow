@@ -337,7 +337,7 @@ Older versions supported **pushing directly to agents** from Starred Repos witho
 
 ## 6. Cloud Backup
 
-Mirror your skill library to cloud storage. Two backend types are supported: **Object Storage** (Aliyun OSS, AWS S3, Azure Blob Storage, Google Cloud Storage, Tencent COS, Huawei OBS) and **Git Repository**.
+Mirror your skill library, prompts, memories, subagents, MCP configs, and sync-safe settings to a **Git Repository** (GitHub, GitLab, Gitee, or self-hosted Git).
 
 ### Status
 
@@ -345,39 +345,32 @@ Mirror your skill library to cloud storage. Two backend types are supported: **O
 
 ### Actions
 
-| Button | Object Storage label | Git label |
-|--------|---------------------|-----------|
-| **Backup Now** (Upload icon) | Backup Now | Backup Now |
-| **Restore / Pull** (Download icon) | Restore from Cloud | Pull Remote |
-| **Refresh** (RefreshCw) | Reloads the latest backup change result | Same |
+| Button | Label |
+|--------|-------|
+| **Backup Now** (Upload icon) | Backup Now |
+| **Pull Remote** (Download icon) | Pull Remote |
+| **Refresh** (RefreshCw) | Reloads the latest backup change result |
 
-- Backup Now and Restore are disabled when cloud is not configured.
-- **"Backup complete / Git sync complete"** (green) / **"Backup/sync failed"** (red) status messages.
+- Backup Now and Pull Remote are disabled when Git backup is not configured.
+- **"Git sync complete"** (green) / **"Git sync failed"** (red) status messages.
 
 ### Backup Change List
 
-- After each successful backup or restore, the page shows only the files involved in that operation, not the full remote file set.
-- Backup page also shows **Last sync completed at** based on the most recent successful backup/restore event in the current app session.
-- Both object storage and Git render the same per-run list with action badges: `Added`, `Modified`, `Deleted`.
+- After each successful backup or pull, the page shows only the files involved in that operation, not the full remote file set.
+- Backup page also shows **Last sync completed at** based on the most recent successful sync event in the current app session.
+- Renders a per-run change list with action badges: `Added`, `Modified`, `Deleted`.
 - Deleted entries show a deletion label instead of a file size.
 - Refresh reloads the latest in-memory backup result for the current app session.
 - Scrollable, max-height container.
-- **Unified backup scope (all providers)** — backup always uses `AppDataDir` as the Git/cloud working root. Synced content lives there under `skills/`, `meta/`, and `prompts/`, while the local-only directories `cache/`, `runtime/`, `logs/`, `meta_local/`, `skill_update_backups/`, and `.git/`, plus every `*local.json` file such as `config_local.json`, `star_repos_local.json`, and `agent_installs_local.json`, are excluded. The starred-repo clone cache at `repoCacheDir` is local-only and never part of backup scope.
-- **Custom object-storage prefix** — object storage providers let the user choose a parent `remotePath`; SkillFlow always writes under `<bucket>/<remotePath>/skillflow/` (or `<bucket>/skillflow/` when the parent path is empty).
-- **Provider-specific cloud profiles** — each cloud provider keeps its own bucket/path/credential set; switching providers in Settings restores that provider's saved values instead of overwriting another provider's form state.
-- **Portable synced paths** — local paths persisted inside synced metadata (such as `meta/*.json`) are stored as forward-slash relative paths under `AppDataDir`, so restores continue to work across macOS and Windows.
-- **Local-only volatile skill metadata** — high-churn per-skill check timestamps (`LastCheckedAt`) are stored in local-only `meta_local/*.local.json` overlays, so they do not create cross-device git/cloud merge churn.
+- **Unified backup scope** — backup always uses `AppDataDir` as the Git working root. Synced content lives there under `skills/`, `meta/`, `prompts/`, `memory/`, `subagents/`, and `mcp/`, while the local-only directories `cache/`, `runtime/`, `logs/`, `meta_local/`, `skill_update_backups/`, and `.git/`, plus every `*local.json` file such as `config_local.json`, `star_repos_local.json`, and `agent_installs_local.json`, are excluded. The starred-repo clone cache at `repoCacheDir` is local-only and never part of backup scope.
+- **Portable synced paths** — local paths persisted inside synced metadata (such as `meta/*.json`) are stored as forward-slash relative paths under `AppDataDir`, so restores continue to work across macOS, Windows, and Linux.
+- **Local-only volatile skill metadata** — high-churn per-skill check timestamps (`LastCheckedAt`) are stored in local-only `meta_local/*.local.json` overlays, so they do not create cross-device git merge churn.
 - **Local-only starred-repo sync runtime state** — per-repo `lastSync` and `syncError` are stored in local-only `star_repos_local.json`, so background sync attempts on one device do not churn synced repo metadata on other devices.
 - **Local-only path config** — `config_local.json` stores machine-specific filesystem paths such as `repoCacheDir`, agent `ScanDirs` / `PushDir` / `MemoryPath` / `RulesDir`, and proxy settings; it is excluded from backup and git sync.
 - **Other local-only device state** — per-device choices and runtime shell state such as launch-at-login registration and the last saved window size remain in `config_local.json`; skill install records (`agent_installs_local.json`, tracking which agents a skill is installed to and with which mode) are likewise device-local. Restoring on one machine therefore does not overwrite another machine's local behavior; skills restored onto a new device show as not installed and need to be reinstalled via **Manage install**.
-- **Local-only cloud secrets** — sensitive cloud credentials (for example access key IDs, secret keys, and access tokens) are stored only in per-provider entries inside `config_local.json`; synced `config.json` keeps only non-sensitive cloud settings such as provider, bucket name, remote path, endpoint, repo URL, or branch.
+- **Local-only cloud secrets** — sensitive credentials (such as Git HTTPS `token`) are stored only in `config_local.json`; synced `config.json` keeps only non-sensitive settings (`repo_url`, `branch`, `username`).
 - **Git backup compatibility** — when Git backup uses a parent directory as the working tree, SkillFlow automatically moves any legacy nested `skills/.git` metadata aside so actual skill files remain trackable.
-- **Post-restore device compensation** — after a successful cloud restore, newly restored starred repos are cloned locally right away; newly restored library skills are **not** auto-installed to agents (install records are device-local). They show as not installed in **My Skills** and can be reinstalled via **Manage install**.
-
-### Provider Coverage
-
-- Object storage now also supports AWS S3 (bucket + region), Azure Blob Storage (container + account name + optional service URL), and Google Cloud Storage (bucket + service-account JSON or local key file path), in addition to Aliyun OSS, Tencent COS, and Huawei OBS.
-- Sync-safe connection fields now include `region`, `account_name`, and `service_url` alongside existing endpoint / repo URL / branch settings. Sensitive values such as account keys and service-account JSON remain local-only in `config_local.json`.
+- **Post-restore device compensation** — after a successful pull/restore, newly restored starred repos are cloned locally right away; newly restored library skills are **not** auto-installed to agents (install records are device-local). They show as not installed in **My Skills** and can be reinstalled via **Manage install**.
 
 ### Auto-Backup
 
@@ -392,16 +385,14 @@ Triggered automatically after any of these mutations (when cloud is enabled):
 
 Progress events surface in the UI via the Wails event system (`backup.progress`, `backup.completed`, `backup.failed`).
 
-### Git Sync (Git provider only)
+### Git Sync
 
-When the **git** provider is selected:
-
-- **Repository bootstrap** — if the Skills directory is not a git repo, SkillFlow auto-initializes it and configures `origin` from the configured repo URL.
+- **Repository bootstrap** — if the backup root is not a git repo, SkillFlow auto-initializes it and configures `origin` from the configured repo URL.
 - **Remote binding self-heal** — if `origin` is missing or changed, SkillFlow auto-adds/updates it before pull/push.
 - **Startup pull** — on every app launch, SkillFlow runs `git pull` on the Git backup root directory to fetch the latest remote changes.
 - **Staggered startup background work** — the startup pull is still automatic, but it no longer starts in the same burst as every other startup check; SkillFlow spreads those jobs out after the UI becomes interactive.
 - **Default branch detection & missing branch handling** — when the Branch field is left empty, SkillFlow detects the remote repository's default branch (`HEAD`, falling back to `main` for empty repositories). If the remote repository is completely empty (first-time setup), pull is skipped without failing; if the remote has other branches while the configured branch does not exist, pull returns an error listing the available remote branches and surfaces the error details on the Backup page (on both desktop and Web).
-- **Auto-push after mutations** — same post-mutation trigger as object storage; runs `git add -A && git commit && git push`.
+- **Auto-push after mutations** — automatically runs `git add -A && git commit && git push` after mutating operations when enabled.
 - **Excluded-path cleanup** — on every Git backup push, local-only excluded directories such as `cache/` and `runtime/` are removed from the Git index if an older version ever tracked them.
 - **Periodic auto-sync** — controlled by the "Auto-sync interval" setting (in minutes, 0 = disabled). A background timer fires `autoBackup()` on the configured interval.
 - **Manual actions with conflict detection** — both **Backup Now** and **Restore / Pull** detect git conflicts/divergence and emit `git.conflict` when user action is required.
@@ -455,13 +446,8 @@ For each built-in or custom agent:
 
 | Control | Description |
 |---------|-------------|
-| **Provider buttons** | Responsive provider cards shown in a wrapping grid. **Git Repo** is always pinned first; the remaining providers keep the backend-returned order. Each provider restores its own saved bucket/path/credential draft when selected |
-| **Bucket name** | Object storage bucket name (hidden when git provider is selected) |
-| **Remote path** | Object storage parent path (optional). Users enter the parent folder only; SkillFlow always appends `/skillflow/` to build the final backup prefix |
-| **Final backup path preview** | Real-time rendered object-storage destination shown as `<bucket>/<remotePath>/skillflow/` so users can verify the exact remote backup location before saving |
-| **Credential fields** | Dynamically rendered from `RequiredCredentials()` — text or password inputs per provider. Sync-safe connection fields such as endpoint / repo URL / branch remain in `config.json`, while sensitive credentials such as access keys and tokens are stored only in `config_local.json`. Git fields: repo URL, branch, username, access token |
-| **Input normalization** | Aliyun OSS and Huawei OBS bucket fields accept either a plain bucket name or a common full bucket host/URL and normalize it automatically. Tencent COS uses the same bucket + endpoint model as the other object-storage providers. The bucket value always comes from the dedicated bucket field, while the endpoint field may contain either a plain endpoint host or a full bucket host/URL and is preserved as entered for display |
-| **Additional provider details** | AWS S3 trims the region field before saving. Azure Blob Storage uses the bucket field as the container name, stores account name and optional service URL as sync-safe fields, and defaults the service URL to `https://<account>.blob.core.windows.net/` when empty. Google Cloud Storage accepts either an inline service-account JSON string or a local key file path, and keeps that credential local-only in `config_local.json`. |
+| **Backup provider** | Displays **Git Repo** and selects it automatically on load |
+| **Credential fields** | Dynamically rendered from `RequiredCredentials()`: repo URL, branch (optional), username (optional), and access token (optional, secret). Sync-safe fields (`repo_url`, `branch`, `username`) remain in `config.json`, while `token` is stored only in `config_local.json` |
 | **Auto-sync interval** | Number input (minutes); 0 = sync only after mutations; positive value starts a background periodic timer |
 | **Enable auto backup toggle** | Turns on/off automatic post-mutation backups and the periodic timer |
 

@@ -10,22 +10,16 @@ endif
 APP_DIR := cmd/skillflow
 APP_DIR_WIN := $(subst /,\,$(APP_DIR))
 NODE ?= node
-EMPTY :=
-SPACE := $(EMPTY) $(EMPTY)
-COMMA := ,
-
 WAILS_BUILD_TAGS ?=
 WAILS_BUILD_LDFLAGS ?= -s -w
 BUILD_PLAN_CMD = $(NODE) $(APP_DIR)/tools/build-plan.mjs
-NORMALIZE_PROVIDERS = $(strip $(subst $(COMMA),$(SPACE),$(1)))
-PROVIDER_BUILD_TAGS = $(strip provider_select $(foreach provider,$(call NORMALIZE_PROVIDERS,$(1)),backup_$(provider)))
 WAILS_SKIP_FLAGS = $(shell $(BUILD_PLAN_CMD) plan)
 WAILS_BUILD_FLAGS = -trimpath -m -nosyncgomod $(WAILS_SKIP_FLAGS) $(if $(strip $(WAILS_BUILD_TAGS)),-tags "$(WAILS_BUILD_TAGS)") $(if $(strip $(WAILS_BUILD_LDFLAGS)),-ldflags "$(WAILS_BUILD_LDFLAGS)")
 
 SERVER_BUILD_CMD = $(NODE) $(APP_DIR)/tools/build-server.mjs
 SERVER_TEST_TAGS = $(strip server $(WAILS_BUILD_TAGS))
 
-.PHONY: all dev build build-version build-cloud build-server test test-cloud test-server tidy generate install-frontend clean help
+.PHONY: all dev build build-version build-server test test-server tidy generate install-frontend clean help
 
 all: build
 
@@ -60,26 +54,10 @@ build-version:
 	mv "$$backup" $(APP_DIR)/wails.json; \
 	exit $$status
 
-## build-cloud: Build with only selected cloud providers, e.g. make build-cloud PROVIDERS="aws,google"
-build-cloud:
-	$(if $(strip $(PROVIDERS)),,$(error Usage: make build-cloud PROVIDERS="aws,google"))
-	cd $(APP_DIR) && $(WAILS) build -trimpath -m -nosyncgomod $(WAILS_SKIP_FLAGS) -tags "$(strip $(WAILS_BUILD_TAGS) $(call PROVIDER_BUILD_TAGS,$(PROVIDERS)))" $(if $(strip $(WAILS_BUILD_LDFLAGS)),-ldflags "$(WAILS_BUILD_LDFLAGS)")
-	$(BUILD_PLAN_CMD) mark
-ifneq ($(OS),Windows_NT)
-	@if [ -f $(APP_DIR)/build/darwin/iconfile.icns ] && [ -d $(APP_DIR)/build/bin/SkillFlow.app ]; then \
-		cp $(APP_DIR)/build/darwin/iconfile.icns $(APP_DIR)/build/bin/SkillFlow.app/Contents/Resources/iconfile.icns; \
-	fi
-endif
-
 ## test: Run Go tests and frontend unit tests
 test:
 	go test ./core/... ./cmd/skillflow
 	cd $(APP_DIR)/frontend && npm run test:unit
-
-## test-cloud: Run Go tests with only selected cloud providers, e.g. make test-cloud PROVIDERS="aws,google"
-test-cloud:
-	$(if $(strip $(PROVIDERS)),,$(error Usage: make test-cloud PROVIDERS="aws,google"))
-	go test -tags "$(strip $(WAILS_BUILD_TAGS) $(call PROVIDER_BUILD_TAGS,$(PROVIDERS)))" ./core/...
 
 ## test-server: Run Go tests for the headless server build (-tags server)
 test-server:

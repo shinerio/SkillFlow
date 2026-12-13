@@ -48,7 +48,7 @@
 - **🔌 Central MCP hub with secret gating**: Paste README JSON snippets or adopt existing local configs in one click; sync server structures safely via cloud backup while keeping secrets strictly local and gated before surgical merge into JSON, JSON5, and TOML agent configs.
 - **🧠 Modular memory system**: Maintain one shared **Main Memory** plus toggleable **Module Memories**, automatically synced to each agent in **Merge** (non-destructive) or **Takeover** mode.
 - **⚡ Stay fresh automatically**: Track Git skill repositories and let upstream updates apply themselves — library copies and every managed agent install are force-updated hands-free, with your local edits backed up first.
-- **☁️ Consistent across devices**: Back up all sync-safe assets to **Git** or **Object Storage** (S3, OSS, COS, OBS, Azure Blob, GCS) while keeping machine paths and credentials strictly local.
+- **☁️ Consistent across devices**: Back up all sync-safe assets to a **Git repository** while keeping machine paths and credentials strictly local.
 - **🖥️ Desktop & Headless Linux parity**: Native desktop experience on macOS and Windows with tray residency, plus a single static HTTP server binary for remote Linux workstations and servers.
 
 ---
@@ -191,11 +191,9 @@ Keep your skills, prompts, memories, subagents, and sync-safe settings mirrored 
 ![Cloud Backup](docs/screenshots/en/backup.png)
 
 **How to use:**
-1. **Choose your backend** in **Settings → Cloud Storage**:
-   - **Git Repository** (GitHub, GitLab, Gitee, self-hosted Git)
-   - **Object Storage**: AWS S3, Aliyun OSS, Azure Blob Storage, Google Cloud Storage, Tencent COS, Huawei OBS
+1. **Configure your Git repository** in **Settings → Cloud Storage** (GitHub, GitLab, Gitee, or any self-hosted Git service).
 2. **Hands-free synchronization**: Enable **Auto Backup** to automatically sync after every create/edit/delete action and optionally on a periodic interval.
-3. **Transparent diffs & conflict recovery**: Click **Backup Now** or **Pull Remote / Restore from Cloud** anytime to inspect the exact per-run change list (`Added` / `Modified` / `Deleted`). If a Git conflict occurs, resolve it interactively with **Keep Local**, **Keep Remote**, or **Resolve Manually**.
+3. **Transparent diffs & conflict recovery**: Click **Backup Now** or **Pull Remote** anytime to inspect the exact per-run change list (`Added` / `Modified` / `Deleted`). If a Git conflict occurs, resolve it interactively with **Keep Local**, **Keep Remote**, or **Resolve Manually**.
 4. **Device-safe by design**: Machine-specific paths, proxy configs, and cloud secrets stay strictly in local-only `config_local.json` and are never uploaded.
 
 ---

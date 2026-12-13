@@ -2,8 +2,6 @@ package config
 
 import (
 	"encoding/json"
-	"net"
-	"net/url"
 	"os"
 	"strings"
 
@@ -622,151 +620,16 @@ func cloudProviderConfigFromCloud(cloud CloudConfig) CloudProviderConfig {
 	})
 }
 
-func normalizeCloudProviderConfig(provider string, profile CloudProviderConfig) CloudProviderConfig {
+func normalizeCloudProviderConfig(_ string, profile CloudProviderConfig) CloudProviderConfig {
 	normalized := CloudProviderConfig{
 		BucketName:  strings.TrimSpace(profile.BucketName),
 		RemotePath:  NormalizeCloudRemotePath(profile.RemotePath),
 		Credentials: cloneStringMap(profile.Credentials),
 	}
-	switch strings.TrimSpace(provider) {
-	case "aws":
-		normalized = normalizeAWSCloudProviderConfig(normalized)
-	case "azure":
-		normalized = normalizeAzureCloudProviderConfig(normalized)
-	case "tencent":
-		normalized = normalizeTencentCloudProviderConfig(normalized)
-	}
 	if len(normalized.Credentials) == 0 {
 		normalized.Credentials = nil
 	}
 	return normalized
-}
-
-func normalizeTencentCloudProviderConfig(profile CloudProviderConfig) CloudProviderConfig {
-	profile.BucketName = normalizeTencentBucketNameValue(profile.BucketName)
-	credentials := cloneStringMap(profile.Credentials)
-
-	if endpoint := normalizeTencentEndpointValue(credentials["endpoint"]); endpoint != "" {
-		credentials["endpoint"] = endpoint
-	} else {
-		delete(credentials, "endpoint")
-	}
-	delete(credentials, "bucket_url")
-
-	if len(credentials) == 0 {
-		profile.Credentials = nil
-		return profile
-	}
-	profile.Credentials = credentials
-	return profile
-}
-
-func normalizeAWSCloudProviderConfig(profile CloudProviderConfig) CloudProviderConfig {
-	credentials := cloneStringMap(profile.Credentials)
-
-	if region := strings.TrimSpace(credentials["region"]); region != "" {
-		credentials["region"] = region
-	} else {
-		delete(credentials, "region")
-	}
-
-	if len(credentials) == 0 {
-		profile.Credentials = nil
-		return profile
-	}
-	profile.Credentials = credentials
-	return profile
-}
-
-func normalizeAzureCloudProviderConfig(profile CloudProviderConfig) CloudProviderConfig {
-	credentials := cloneStringMap(profile.Credentials)
-
-	if accountName := strings.TrimSpace(credentials["account_name"]); accountName != "" {
-		credentials["account_name"] = accountName
-	} else {
-		delete(credentials, "account_name")
-	}
-
-	if serviceURL := normalizeConfigHostLikeValue(credentials["service_url"]); serviceURL != "" {
-		credentials["service_url"] = serviceURL
-	} else {
-		delete(credentials, "service_url")
-	}
-
-	if len(credentials) == 0 {
-		profile.Credentials = nil
-		return profile
-	}
-	profile.Credentials = credentials
-	return profile
-}
-
-func normalizeTencentBucketNameValue(raw string) string {
-	bucket := strings.TrimSpace(raw)
-	if bucket == "" {
-		return ""
-	}
-	if isValidTencentBucketNameForConfig(bucket) {
-		return bucket
-	}
-	if bucketName := splitTencentBucketName(bucket); bucketName != "" {
-		return bucketName
-	}
-	return bucket
-}
-
-func normalizeTencentEndpointValue(raw string) string {
-	return normalizeConfigHostLikeValue(raw)
-}
-
-func splitTencentBucketName(raw string) string {
-	host := normalizeConfigHostLikeValue(raw)
-	if host == "" {
-		return ""
-	}
-	parts := strings.Split(host, ".")
-	if len(parts) >= 5 && parts[1] == "cos" && isValidTencentBucketNameForConfig(parts[0]) {
-		return parts[0]
-	}
-	return ""
-}
-
-func normalizeConfigHostLikeValue(raw string) string {
-	value := strings.TrimSpace(raw)
-	if value == "" {
-		return ""
-	}
-	if strings.Contains(value, "://") {
-		if parsed, err := url.Parse(value); err == nil && parsed.Host != "" {
-			value = parsed.Host
-		}
-	}
-	value = strings.TrimPrefix(value, "//")
-	if slash := strings.Index(value, "/"); slash >= 0 {
-		value = value[:slash]
-	}
-	if host, _, err := net.SplitHostPort(value); err == nil {
-		value = host
-	}
-	return strings.TrimSuffix(strings.TrimSpace(value), ".")
-}
-
-func isValidTencentBucketNameForConfig(name string) bool {
-	if len(name) < 3 || len(name) > 63 {
-		return false
-	}
-	for i, r := range name {
-		isLower := r >= 'a' && r <= 'z'
-		isDigit := r >= '0' && r <= '9'
-		isHyphen := r == '-'
-		if !isLower && !isDigit && !isHyphen {
-			return false
-		}
-		if (i == 0 || i == len(name)-1) && !isLower && !isDigit {
-			return false
-		}
-	}
-	return true
 }
 
 func mergeRuntimeCloudProfiles(existing map[string]CloudProviderConfig, incoming map[string]CloudProviderConfig, active CloudConfig) map[string]CloudProviderConfig {

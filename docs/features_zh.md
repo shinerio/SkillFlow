@@ -335,7 +335,7 @@ UpdateStarredRepo(url) / UpdateStarredReposByKind(kind)
 
 ## 6. 云端备份
 
-将技能库镜像备份至云端。支持两种后端：**对象存储**（阿里云 OSS、AWS S3、Azure Blob Storage、Google Cloud Storage、腾讯云 COS、华为云 OBS）和 **Git 仓库**。
+将技能库、提示词、记忆、子代理、MCP 配置与同步安全配置镜像备份至 **Git 仓库**（GitHub、GitLab、Gitee 或自建 Git 服务）。
 
 ### 状态提示
 
@@ -343,39 +343,32 @@ UpdateStarredRepo(url) / UpdateStarredReposByKind(kind)
 
 ### 操作
 
-| 按钮 | 对象存储标签 | Git 标签 |
-|------|------------|---------|
-| **立即备份**（Upload 图标） | 立即备份 | 立即备份 |
-| **恢复 / 拉取**（Download 图标） | 从云端恢复 | 拉取远端 |
-| **刷新**（RefreshCw） | 重新加载最近一次备份的变更结果 | 同左 |
+| 按钮 | 标签 |
+|------|------|
+| **立即备份**（Upload 图标） | 立即备份 |
+| **拉取远端**（Download 图标） | 拉取远端 |
+| **刷新**（RefreshCw） | 重新加载最近一次备份的变更结果 |
 
-- 云备份未配置时，两个操作按钮均禁用。
-- **"备份完成 / Git 同步完成"**（绿色）/ **"备份/同步失败"**（红色）状态消息。
+- Git 备份未配置时，操作按钮禁用。
+- **"Git 同步完成"**（绿色）/ **"Git 同步失败"**（红色）状态消息。
 
 ### 本次备份变更列表
 
-- 每次备份或恢复成功后，页面只显示本次操作涉及的文件，不再展示远端全量文件集合。
-- 备份页会显示当前应用会话中最近一次成功备份/恢复的**上次同步完成时间**。
-- 对象存储与 Git 共用同一种结果列表，按 `新增`、`修改`、`删除` 三种动作展示。
+- 每次备份或拉取成功后，页面只显示本次操作涉及的文件，不再展示远端全量文件集合。
+- 备份页会显示当前应用会话中最近一次成功同步的**上次同步完成时间**。
+- 变更列表按 `新增`、`修改`、`删除` 三种动作展示。
 - 已删除文件显示删除标记，不显示文件大小。
 - 点击刷新会重新读取当前应用会话里最近一次备份结果。
 - 可滚动容器（最大高度限制）。
-- **统一备份范围（所有服务商）** — 备份始终以 `AppDataDir` 作为 Git/cloud 工作根目录。会参与同步的内容固定位于其中的 `skills/`、`meta/`、`prompts/` 等目录；本地专属的 `cache/`、`runtime/`、`logs/`、`meta_local/`、`skill_update_backups/`、`.git/` 目录，以及 `config_local.json`、`star_repos_local.json`、`agent_installs_local.json` 等所有 `*local.json` 文件会被排除。收藏仓库的 clone cache 位于 `repoCacheDir`，也不会进入备份范围。
-- **对象存储自定义前缀** — 对象存储服务商允许用户填写父级 `remotePath`；SkillFlow 最终总是写入 `<存储桶>/<remotePath>/skillflow/`（若父级路径为空，则为 `<存储桶>/skillflow/`）。
-- **云服务商独立配置档案** — 每个云服务商都会保留自己独立的存储桶、路径和凭据配置；在设置中切换服务商时，会恢复该服务商上次保存的表单值，而不会覆盖其他服务商的配置。
-- **同步路径可移植** — `meta/*.json` 等同步元数据中的本地路径会以 `AppDataDir` 下的正斜杠相对路径保存，确保 macOS 与 Windows 间恢复后仍能正确定位。
-- **技能易变检查时间仅本地保存** — 变化频繁的 `LastCheckedAt` 会写入本地 `meta_local/*.local.json`，不参与 git/云端同步，降低多机并行时的冲突概率。
+- **统一备份范围** — 备份始终以 `AppDataDir` 作为 Git 工作根目录。会参与同步的内容固定位于其中的 `skills/`、`meta/`、`prompts/`、`memory/`、`subagents/`、`mcp/` 等目录；本地专属的 `cache/`、`runtime/`、`logs/`、`meta_local/`、`skill_update_backups/`、`.git/` 目录，以及 `config_local.json`、`star_repos_local.json`、`agent_installs_local.json` 等所有 `*local.json` 文件会被排除。收藏仓库的 clone cache 位于 `repoCacheDir`，也不会进入备份范围。
+- **同步路径可移植** — `meta/*.json` 等同步元数据中的本地路径会以 `AppDataDir` 下的正斜杠相对路径保存，确保 macOS、Windows 与 Linux 间恢复后仍能正确定位。
+- **技能易变检查时间仅本地保存** — 变化频繁的 `LastCheckedAt` 会写入本地 `meta_local/*.local.json`，不参与 git 同步，降低多机并行时的冲突概率。
 - **收藏仓库同步运行态仅本地保存** — 每个仓库的 `lastSync` 与 `syncError` 会写入本地 `star_repos_local.json`，避免某台设备后台同步导致其他设备的同步元数据频繁抖动与冲突。
 - **本地路径配置隔离** — `config_local.json` 保存机器相关的文件系统路径与代理设置，例如 `repoCacheDir`、智能体 `ScanDirs` / `PushDir` / `MemoryPath` / `RulesDir` 以及代理配置；该文件不参与备份和 git 同步。
 - **其他设备本地状态仅本地保存** — 开机自启注册状态、最近一次窗口尺寸等设备级状态会继续保存在 `config_local.json` 中；技能安装记录（`agent_installs_local.json`，记录技能安装到了哪些智能体及安装方式）同样仅存本机。因此某一台机器执行恢复时不会覆盖另一台机器的本地使用习惯；恢复到新设备的技能显示为未安装，需重新执行管理安装。
-- **云端敏感凭据仅本地保存** — Access Key ID、Secret Key、访问令牌等敏感云凭据只会写入 `config_local.json` 中按服务商分组的本地配置；可同步的 `config.json` 仅保留云服务商、存储桶、远端路径、Endpoint、仓库地址、分支等非敏感配置。
+- **云端敏感凭据仅本地保存** — 访问令牌（`token`）等敏感凭据只会写入 `config_local.json`；可同步的 `config.json` 仅保留仓库地址、分支、用户名等非敏感配置。
 - **Git 备份兼容处理** — 当 Git 备份以父目录作为工作树时，SkillFlow 会自动迁移旧的 `skills/.git` 嵌套元数据，避免真实技能文件被当作嵌套仓库而无法跟踪。
-- **恢复后的本机补偿动作** — 云端恢复成功后，新恢复出来的收藏仓库会立刻在本地完成克隆；新恢复的库内技能 **不会** 自动安装到智能体（安装记录仅存本机），在 **我的技能** 中显示为未安装，可通过 **管理安装** 重新安装。
-
-### 服务商覆盖范围
-
-- 对象存储除阿里云 OSS、腾讯云 COS、华为云 OBS 外，还支持 AWS S3（bucket + region）、Azure Blob Storage（container + account name + 可选 service URL）以及 Google Cloud Storage（bucket + service-account JSON 或本地 key file path）。
-- 可同步的连接字段现在除既有的 endpoint / repo URL / branch 外，还包括 `region`、`account_name`、`service_url`。Account key、service-account JSON 等敏感值仍只保存在本地 `config_local.json`。
+- **恢复后的本机补偿动作** — 拉取恢复成功后，新恢复出来的收藏仓库会立刻在本地完成克隆；新恢复的库内技能 **不会** 自动安装到智能体（安装记录仅存本机），在 **我的技能** 中显示为未安装，可通过 **管理安装** 重新安装。
 
 ### 自动备份
 
@@ -390,16 +383,14 @@ UpdateStarredRepo(url) / UpdateStarredReposByKind(kind)
 
 通过 Wails 事件系统向前端推送进度事件：`backup.progress`、`backup.completed`、`backup.failed`。
 
-### Git 同步（仅 git 服务商）
+### Git 同步
 
-选择 **git** 服务商后：
-
-- **仓库自举初始化** — 若技能目录还不是 Git 仓库，SkillFlow 会自动执行初始化，并按配置仓库地址设置 `origin`。
+- **仓库自举初始化** — 若备份根目录还不是 Git 仓库，SkillFlow 会自动执行初始化，并按配置仓库地址设置 `origin`。
 - **远端绑定自动修复** — 若 `origin` 缺失或地址变更，拉取/推送前会自动补齐或更新。
 - **启动时自动拉取** — 每次 App 启动时，自动对 Git 备份根目录执行 `git pull`，拉取远端最新内容。
 - **启动后台任务错峰** — 启动拉取依然会自动执行，但不会再和其他所有启动检查在同一时间爆发；SkillFlow 会在界面可交互后分批启动这些后台任务。
 - **默认分支自动检测与分支缺失提示** — 当「分支」字段留空时，SkillFlow 会自动检测远端仓库的默认分支（`HEAD`），仅在远端为空仓库时回退到 `main`。首次配置遇到完全空的远端仓库时，拉取会跳过而不报错；若远端已有其他分支但配置的分支不存在，拉取会直接返回错误并列出远端可用分支，同时在备份页展示具体错误详情（桌面端与 Web 端行为一致）。
-- **变更后自动推送** — 与对象存储相同的触发时机；执行 `git add -A && git commit && git push`。
+- **变更后自动推送** — 启用自动备份后，每次变更都会自动执行 `git add -A && git commit && git push`。
 - **排除路径自动清理** — 每次 Git 备份推送前，像 `cache/`、`runtime/` 这样的本地专属排除目录，如果曾被旧版本错误跟踪，会自动从 Git 索引中移除。
 - **定时自动同步** — 由"定时自动同步间隔"设置控制（单位：分钟；0 表示禁用）。后台定时器按配置间隔调用 `autoBackup()`。
 - **手动操作冲突检测** — 点击 **立即备份** 与 **拉取远端** 时都会检测 Git 冲突/分叉，若需要用户决策会触发 `git.conflict` 事件。
@@ -453,13 +444,8 @@ UpdateStarredRepo(url) / UpdateStarredReposByKind(kind)
 
 | 控件 | 说明 |
 |------|------|
-| **云服务商按钮** | 以可自动换行的卡片网格展示。**Git 仓库** 会始终固定在第一位，其余服务商保持后端返回顺序；切换时会自动恢复该服务商各自保存的存储桶 / 路径 / 凭据草稿 |
-| **存储桶名称** | 对象存储桶名称（选择 git 服务商时隐藏） |
-| **远程路径** | 对象存储的父级路径（可选）。用户只需填写父目录，SkillFlow 会自动在末尾追加 `/skillflow/` 作为最终备份前缀 |
-| **最终备份路径预览** | 实时渲染对象存储的最终目标路径，显示为 `<存储桶>/<remotePath>/skillflow/`，方便用户在保存前确认真实备份位置 |
-| **凭据字段** | 根据 `RequiredCredentials()` 动态渲染 — 文本或密码输入框，因服务商而异。Endpoint / 仓库地址 / 分支等非敏感连接信息保存在 `config.json`，Access Key / Secret / Token 等敏感凭据仅保存在 `config_local.json`。Git 字段：仓库地址、分支、用户名、访问令牌 |
-| **输入规范化** | 阿里云 OSS 和华为云 OBS 的存储桶字段既可填写纯桶名，也可填写常见的完整桶域名/URL，保存时会自动提取桶名。腾讯云 COS 与其他对象存储一样使用独立的存储桶 + Endpoint 模型。存储桶始终来自单独的存储桶输入框，而 Endpoint 字段既可填写纯 Endpoint host，也可填写完整桶域名/URL，并会按用户输入形式保留用于展示 |
-| **附加服务商细节** | AWS S3 在保存前会去除 region 字段首尾空白。Azure Blob Storage 使用存储桶字段作为 container 名称，将 account name 和可选 service URL 作为可同步字段保存，并在 service URL 为空时默认使用 `https://<account>.blob.core.windows.net/`。Google Cloud Storage 支持填写内联 service-account JSON 或本地 key file path，并且该凭据始终只保存在本地 `config_local.json`。 |
+| **备份方式** | 展示 **Git 仓库** 并在加载时自动选中 |
+| **凭据字段** | 根据 `RequiredCredentials()` 动态渲染：仓库地址、分支（可选）、用户名（可选）、访问令牌（可选，脱敏输入）。仓库地址、分支、用户名保存在 `config.json`，访问令牌仅保存在 `config_local.json` |
 | **定时自动同步间隔** | 数字输入框（分钟）；0 表示仅在变更后同步；正数启动后台定时器 |
 | **启用自动云备份开关** | 控制每次写操作后是否自动触发备份，同时控制定时器 |
 
@@ -782,7 +768,7 @@ wails build -ldflags "-X main.Version=${{ github.ref_name }}"
 ### 导航与存储
 
 - 左侧边栏在 **我的智能体** 下方新增 **我的提示词** 入口。
-- 每条提示词都会在备份根目录下保存 `prompts/<category>/<name>/system.md`，并配套保存 sidecar 元数据文件 `prompts/<category>/<name>/prompt.json`，因此对象存储服务商与 Git 服务商都会自动同步同一批提示词文件。
+- 每条提示词都会在备份根目录下保存 `prompts/<category>/<name>/system.md`，并配套保存 sidecar 元数据文件 `prompts/<category>/<name>/prompt.json`，并由 Git 备份自动同步。
 - 提示词名称为必填项，在整个提示词库内全局唯一，并作为文件夹键名使用。
 
 ### 页面布局
@@ -933,7 +919,7 @@ SkillFlow 提供统一的记忆管理工作台，支持在一处编写、组织�
 ### 导航与存储
 
 - 侧边栏在 **我的记忆** 下方新增 **我的子代理**（Bot 图标），路由为 `/subagents`。
-- 每个子代理存储为备份根目录下的 `subagents/<分类>/<slug>/agent.md` 和 `subagents/<分类>/<slug>/subagent.json`，对象存储与 Git 备份通道会像提示词一样自动同步这些文件。
+- 每个子代理存储为备份根目录下的 `subagents/<分类>/<slug>/agent.md` 和 `subagents/<分类>/<slug>/subagent.json`，Git 备份通道会像提示词一样自动同步这些文件。
 - slug 取自导入的 Markdown 文件基名（例如 `engineering-backend-architect`），在库内全局唯一。
 
 ### 内置源

@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestRegisterProvidersIncludesGitProvider(t *testing.T) {
+func TestRegisterProvidersIncludesOnlyGitProvider(t *testing.T) {
 	registerProviders()
 
 	provider, ok := cloudProvider(backupdomain.GitProviderName)
@@ -16,12 +16,7 @@ func TestRegisterProvidersIncludesGitProvider(t *testing.T) {
 	require.NotNil(t, provider)
 	assert.Equal(t, backupdomain.GitProviderName, provider.Name())
 
-	found := false
-	for _, registered := range allCloudProviders() {
-		if registered.Name() == backupdomain.GitProviderName {
-			found = true
-			break
-		}
-	}
-	assert.True(t, found)
+	registered := allCloudProviders()
+	require.Len(t, registered, 1)
+	assert.Equal(t, backupdomain.GitProviderName, registered[0].Name())
 }

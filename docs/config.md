@@ -96,18 +96,11 @@ Before config is loaded, SkillFlow runs the one-time terminology cutover in `cor
   "cloudProfiles": {
     "git": {
       "bucketName": "",
-      "remotePath": "team-a/backup/skillflow/",
+      "remotePath": "skillflow/",
       "credentials": {
         "repo_url": "https://github.com/example/skillflow-backup.git",
         "branch": "main",
         "username": "alice"
-      }
-    },
-    "aws": {
-      "bucketName": "skillflow-backup",
-      "remotePath": "nightly/skillflow/",
-      "credentials": {
-        "region": "us-east-1"
       }
     }
   },
@@ -128,13 +121,13 @@ Before config is loaded, SkillFlow runs the one-time terminology cutover in `cor
 | `agents[].name` | string | Built-in agent name such as `claude-code`, `codex`, `copilot`, `antigravity`, `opencode`, `openclaw`, `pi`, or `deepseek-harness`. |
 | `agents[].enabled` | boolean | Whether this built-in agent is enabled in the UI and scanning/push flows. |
 | `cloud` | object | Active cloud-backup selection and scheduling state. |
-| `cloud.provider` | string | Active provider name, such as `git`, `aws`, `aliyun`, `azure`, `google`, `huawei`, or `tencent`. |
+| `cloud.provider` | string | Active provider name (`git`). Legacy non-Git object-storage providers are pruned on startup cutover. |
 | `cloud.enabled` | boolean | Whether cloud backup is enabled. |
 | `cloud.syncIntervalMinutes` | number | Automatic backup interval in minutes. `0` means "only back up on mutations". |
-| `cloudProfiles` | object | Provider-specific sync-safe settings keyed by provider name. |
-| `cloudProfiles.<provider>.bucketName` | string | Bucket/container name for object-storage providers. Usually empty for `git`. |
-| `cloudProfiles.<provider>.remotePath` | string | Remote prefix under the provider root. It is normalized to always end in `skillflow/`. |
-| `cloudProfiles.<provider>.credentials` | object | Provider settings that are safe to sync, such as endpoints or repo URLs. Secrets are split into `config_local.json`. |
+| `cloudProfiles` | object | Provider-specific sync-safe settings keyed by provider name (`git`). |
+| `cloudProfiles.<provider>.bucketName` | string | Reserved/empty for `git`. |
+| `cloudProfiles.<provider>.remotePath` | string | Normalized backup prefix (`skillflow/`). |
+| `cloudProfiles.<provider>.credentials` | object | Sync-safe Git repository settings (`repo_url`, `branch`, `username`). Secrets such as `token` are split into `config_local.json`. |
 | `skippedUpdateVersion` | string | App version tag the user chose to skip in the startup update prompt. |
 | `subagentSourceLang` | string | Built-in subagent source language for **My Subagents**. `""` (default) means auto-follow the UI language, `"en"` pins the English repo (`msitarzewski/agency-agents`), `"zh"` pins the Chinese repo (`jnMetaCode/agency-agents-zh`). Persisted and covered by cloud backup. |
 
@@ -146,13 +139,9 @@ Only the following credential keys are persisted in `config.json`:
 
 | Provider | Keys stored in `config.json` | Meaning |
 |----------|------------------------------|---------|
-| `aliyun` | `endpoint` | OSS endpoint host. |
-| `aws` | `region` | AWS S3 region. |
-| `azure` | `account_name`, `service_url` | Azure Storage account identity and service endpoint. |
 | `git` | `repo_url`, `branch`, `username` | Remote Git repo address, branch, and optional HTTPS username. |
-| `google` | none | Google credentials are always local-only. |
-| `huawei` | `endpoint` | OBS endpoint host. |
-| `tencent` | `endpoint` | COS endpoint host. |
+
+On startup, `core/platform/upgrade` prunes any retired object-storage entries (`aliyun`, `aws`, `azure`, `google`, `huawei`, `tencent`) from `cloudProfiles` and `cloudCredentialsByProvider`. If `cloud.provider` pointed to a retired provider, it is disabled and switched to `git` (when a `git` profile exists) or cleared.
 
 ## `config_local.json`
 
@@ -226,13 +215,6 @@ The same startup cutover also rewrites legacy `tools` to `agents` and deletes th
   "cloudCredentialsByProvider": {
     "git": {
       "token": "ghp_xxx"
-    },
-    "aws": {
-      "access_key_id": "AKIA...",
-      "secret_access_key": "secret"
-    },
-    "google": {
-      "service_account_json": "{\"type\":\"service_account\",\"project_id\":\"demo\"}"
     }
   },
   "proxy": {
@@ -277,13 +259,7 @@ These keys are intentionally kept out of `config.json`:
 
 | Provider | Keys stored in `config_local.json` | Meaning |
 |----------|------------------------------------|---------|
-| `aliyun` | `access_key_id`, `access_key_secret` | OSS access key pair. |
-| `aws` | `access_key_id`, `secret_access_key` | AWS access key pair. |
-| `azure` | `account_key` | Azure Storage account secret. |
 | `git` | `token` | HTTPS access token. |
-| `google` | `service_account_json` | Inline service-account JSON or a local key-file path. |
-| `huawei` | `access_key_id`, `secret_access_key` | OBS access key pair. |
-| `tencent` | `secret_id`, `secret_key` | COS credential pair. |
 
 ## `star_repos.json`
 

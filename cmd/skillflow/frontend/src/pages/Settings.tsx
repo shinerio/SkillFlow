@@ -138,44 +138,10 @@ type ThemeOption = {
 }
 
 const CLOUD_PROVIDER_LABEL_KEYS: Record<string, TranslationKey> = {
-  aliyun: 'settings.cloudProviderAliyun',
-  aws: 'settings.cloudProviderAws',
-  google: 'settings.cloudProviderGoogle',
-  azure: 'settings.cloudProviderAzure',
-  tencent: 'settings.cloudProviderTencent',
-  huawei: 'settings.cloudProviderHuawei',
   git: 'settings.cloudProviderGit',
 }
 
 const CLOUD_FIELD_LABEL_KEYS: Record<string, Record<string, TranslationKey>> = {
-  aliyun: {
-    access_key_id: 'settings.cloudFieldAccessKeyId',
-    access_key_secret: 'settings.cloudFieldAccessKeySecret',
-    endpoint: 'settings.cloudFieldEndpoint',
-  },
-  aws: {
-    access_key_id: 'settings.cloudFieldAccessKeyId',
-    secret_access_key: 'settings.cloudFieldSecretAccessKey',
-    region: 'settings.cloudFieldRegion',
-  },
-  google: {
-    service_account_json: 'settings.cloudFieldServiceAccountJson',
-  },
-  azure: {
-    account_name: 'settings.cloudFieldAccountName',
-    account_key: 'settings.cloudFieldAccountKey',
-    service_url: 'settings.cloudFieldServiceUrl',
-  },
-  tencent: {
-    secret_id: 'settings.cloudFieldSecretId',
-    secret_key: 'settings.cloudFieldSecretKey',
-    endpoint: 'settings.cloudFieldEndpoint',
-  },
-  huawei: {
-    access_key_id: 'settings.cloudFieldAccessKeyId',
-    secret_access_key: 'settings.cloudFieldSecretAccessKey',
-    endpoint: 'settings.cloudFieldEndpoint',
-  },
   git: {
     repo_url: 'settings.cloudFieldRepoUrl',
     branch: 'settings.cloudFieldBranch',
@@ -208,33 +174,16 @@ function getCloudFieldLabel(providerName: string | undefined, fieldKey: string, 
   return key ? t(key) : fallback
 }
 
-function splitCloudRemoteSegments(value: string | undefined) {
-  return (value ?? '')
+function buildStoredCloudRemotePath(inputValue: string | undefined) {
+  const parts = (inputValue ?? '')
     .replace(/\\/g, '/')
     .split('/')
     .map(part => part.trim())
     .filter(part => part && part !== '.')
-}
-
-function getCloudRemotePathInputValue(storedRemotePath: string | undefined) {
-  const parts = splitCloudRemoteSegments(storedRemotePath)
-  if (parts[parts.length - 1] === CLOUD_REMOTE_ROOT_DIR) {
-    return parts.slice(0, -1).join('/')
-  }
-  return parts.join('/')
-}
-
-function buildStoredCloudRemotePath(inputValue: string | undefined) {
-  const parts = splitCloudRemoteSegments(inputValue)
   if (parts[parts.length - 1] !== CLOUD_REMOTE_ROOT_DIR) {
     parts.push(CLOUD_REMOTE_ROOT_DIR)
   }
   return `${parts.join('/')}/`
-}
-
-function buildCloudBackupPreviewPath(bucketName: string | undefined, storedRemotePath: string | undefined, bucketPlaceholder: string) {
-  const bucket = (bucketName ?? '').trim() || bucketPlaceholder
-  return `${bucket}/${buildStoredCloudRemotePath(getCloudRemotePathInputValue(storedRemotePath))}`
 }
 
 function buildEmptyCloudProfile() {
@@ -522,8 +471,18 @@ export default function SettingsPage() {
 
   useEffect(() => {
     Promise.all([GetConfig(), ListCloudProviders(), shell.GetAppVersion(), shell.GetLogDir(), shell.GetAppDataDir()]).then(([c, p, v, logPath, dataPath]) => {
-      setCfg(syncActiveCloudProfile(c))
-      setProviders(orderCloudProviders(p ?? []))
+      const orderedProviders = orderCloudProviders(p ?? [])
+      const synced = syncActiveCloudProfile(c)
+      const currentProvider = synced?.cloud?.provider
+      const hasCurrentProvider = orderedProviders.some((item: any) => item.name === currentProvider)
+      const nextCfg = !hasCurrentProvider && orderedProviders.length > 0
+        ? syncActiveCloudProfile({
+          ...synced,
+          cloud: buildCloudFromProfile(synced, orderedProviders[0].name),
+        })
+        : synced
+      setCfg(nextCfg)
+      setProviders(orderedProviders)
       setAppVersion(v as string)
       setLogDir(logPath as string)
       setAppDataDir(dataPath as string)
@@ -750,8 +709,6 @@ export default function SettingsPage() {
 
   const selectedProvider = providers.find((p: any) => p.name === cfg?.cloud?.provider)
   const proxyMode: ProxyMode = (cfg?.proxy?.mode as ProxyMode) || 'none'
-  const cloudRemotePathInput = getCloudRemotePathInputValue(cfg?.cloud?.remotePath)
-  const cloudBackupPreviewPath = buildCloudBackupPreviewPath(cfg?.cloud?.bucketName, cfg?.cloud?.remotePath, t('settings.remotePathBucketPlaceholder'))
   if (!cfg) return <div className="p-8" style={{ color: 'var(--text-muted)' }}>{t('common.loading')}</div>
 
   return (
@@ -1317,59 +1274,6 @@ export default function SettingsPage() {
 
           {selectedProvider && (
             <>
-              {cfg.cloud?.provider !== 'git' && (
-                <>
-                  <div>
-                    <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.bucket')}</p>
-                    <GlassInput
-                      size="md"
-                      value={cfg.cloud?.bucketName ?? ''}
-                      onValueChange={value => updateActiveCloud({ bucketName: value })}
-                      clearLabel={t('common.clear')}
-                      className="w-full"
-                    />
-                  </div>
-
-                  <div>
-                    <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.remotePath')}</p>
-                    <GlassInput
-                      size="md"
-                      value={cloudRemotePathInput}
-                      onValueChange={value => updateActiveCloud({ remotePath: buildStoredCloudRemotePath(value) })}
-                      placeholder="team-a/nightly"
-                      clearLabel={t('common.clear')}
-                      className="w-full"
-                      inputClassName="font-mono"
-                    />
-                    <p className="mt-2 text-xs leading-5" style={{ color: 'var(--text-muted)' }}>
-                      {t('settings.remotePathHint')}
-                    </p>
-                  </div>
-
-                  <div
-                    className="relative overflow-hidden rounded-2xl px-4 py-3"
-                    style={{
-                      background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent-glow) 58%, transparent) 0%, color-mix(in srgb, var(--bg-elevated) 92%, transparent) 100%)',
-                      border: '1px solid color-mix(in srgb, var(--border-accent) 68%, var(--border-base) 32%)',
-                      boxShadow: 'var(--shadow-card)',
-                    }}
-                  >
-                    <div
-                      className="pointer-events-none absolute inset-y-0 right-0 w-28"
-                      style={{
-                        background: 'radial-gradient(circle at top right, color-mix(in srgb, var(--accent-primary) 28%, transparent) 0%, transparent 72%)',
-                        opacity: 0.8,
-                      }}
-                    />
-                    <p className="text-xs uppercase tracking-[0.18em]" style={{ color: 'var(--text-muted)' }}>
-                      {t('settings.remotePathPreview')}
-                    </p>
-                    <p className="mt-2 text-sm font-mono break-all" style={{ color: 'var(--text-primary)' }}>
-                      {cloudBackupPreviewPath}
-                    </p>
-                  </div>
-                </>
-              )}
               {selectedProvider.fields.map((f: any) => (
                 <div key={f.key}>
                   <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{getCloudFieldLabel(cfg.cloud?.provider, f.key, f.label, t)}</p>
