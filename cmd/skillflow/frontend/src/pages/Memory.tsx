@@ -37,6 +37,7 @@ import {
   type MemoryPushStatus,
 } from '../lib/memoryUi'
 import { subscribeToEvents } from '../lib/wailsEvents'
+import { readListCache, loadListData } from '../lib/listDataCache'
 import {
   CreateModuleMemory,
   DeleteModuleMemory,
@@ -69,13 +70,24 @@ function statusColor(status: PushStatus): string {
   return 'var(--text-muted)'
 }
 
+type MemoryListData = {
+  mainMemory: MainMemoryItem | null
+  modules: ModuleItem[]
+  agents: domain.AgentProfile[]
+  pushStatuses: PushStatusMap
+  pushConfigs: PushConfigMap
+}
+
+const MEMORY_LIST_CACHE_KEY = 'memory.list'
+
 export default function Memory() {
   const { t } = useLanguage()
-  const [mainMemory, setMainMemory] = useState<MainMemoryItem | null>(null)
-  const [modules, setModules] = useState<ModuleItem[]>([])
-  const [agents, setAgents] = useState<domain.AgentProfile[]>([])
-  const [pushStatuses, setPushStatuses] = useState<PushStatusMap>({})
-  const [pushConfigs, setPushConfigs] = useState<PushConfigMap>({})
+  const cachedList = readListCache<MemoryListData>(MEMORY_LIST_CACHE_KEY)
+  const [mainMemory, setMainMemory] = useState<MainMemoryItem | null>(cachedList?.mainMemory ?? null)
+  const [modules, setModules] = useState<ModuleItem[]>(cachedList?.modules ?? [])
+  const [agents, setAgents] = useState<domain.AgentProfile[]>(cachedList?.agents ?? [])
+  const [pushStatuses, setPushStatuses] = useState<PushStatusMap>(cachedList?.pushStatuses ?? {})
+  const [pushConfigs, setPushConfigs] = useState<PushConfigMap>(cachedList?.pushConfigs ?? {})
   const [drawerState, setDrawerState] = useState<DrawerState>({ type: 'none' })
   const [drawerContent, setDrawerContent] = useState('')
   const [drawerInitialContent, setDrawerInitialContent] = useState('')
@@ -136,38 +148,42 @@ export default function Memory() {
 
   const loadAll = async () => {
     try {
-      const [mm, mods, statuses, configs, enabledAgents] = await Promise.all([
-        GetMainMemory(),
-        ListModuleMemories(),
-        GetAllMemoryPushStatuses(),
-        GetAllMemoryPushConfigs(),
-        GetEnabledAgents(),
-      ])
+      const { data, stale } = await loadListData(MEMORY_LIST_CACHE_KEY, async () => {
+        const [mm, mods, statuses, configs, enabledAgents] = await Promise.all([
+          GetMainMemory(),
+          ListModuleMemories(),
+          GetAllMemoryPushStatuses(),
+          GetAllMemoryPushConfigs(),
+          GetEnabledAgents(),
+        ])
+        const statusMap: PushStatusMap = {}
+        for (const status of (statuses ?? []) as main.PushStatusDTO[]) {
+          statusMap[status.agentType] = status.status as PushStatus
+        }
+        const configMap: PushConfigMap = {}
+        for (const config of (configs ?? []) as main.MemoryPushConfigDTO[]) {
+          configMap[config.agentType] = { mode: config.mode, autoPush: config.autoPush }
+        }
+        return {
+          mainMemory: mm as MainMemoryItem,
+          modules: (mods ?? []) as ModuleItem[],
+          agents: (enabledAgents ?? []) as domain.AgentProfile[],
+          pushStatuses: statusMap,
+          pushConfigs: configMap,
+        }
+      })
+      if (stale) return
 
-      const nextMainMemory = mm as MainMemoryItem
-      const nextModules = (mods ?? []) as ModuleItem[]
-      const nextAgents = (enabledAgents ?? []) as domain.AgentProfile[]
-
-      setMainMemory(nextMainMemory)
-      setModules(nextModules)
-      setAgents(nextAgents)
-
-      const statusMap: PushStatusMap = {}
-      for (const status of (statuses ?? []) as main.PushStatusDTO[]) {
-        statusMap[status.agentType] = status.status as PushStatus
-      }
-      setPushStatuses(statusMap)
-
-      const configMap: PushConfigMap = {}
-      for (const config of (configs ?? []) as main.MemoryPushConfigDTO[]) {
-        configMap[config.agentType] = { mode: config.mode, autoPush: config.autoPush }
-      }
-      setPushConfigs(configMap)
+      setMainMemory(data.mainMemory)
+      setModules(data.modules)
+      setAgents(data.agents)
+      setPushStatuses(data.pushStatuses)
+      setPushConfigs(data.pushConfigs)
 
       if (!drawerDirty && drawerState.type !== 'none') {
         const nextDrawerContent = drawerState.type === 'main'
-          ? nextMainMemory?.content ?? ''
-          : nextModules.find(module => module.name === drawerState.name)?.content ?? ''
+          ? data.mainMemory?.content ?? ''
+          : data.modules.find(module => module.name === drawerState.name)?.content ?? ''
         setDrawerContent(nextDrawerContent)
         setDrawerInitialContent(nextDrawerContent)
       }
