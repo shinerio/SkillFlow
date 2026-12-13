@@ -20,7 +20,7 @@
 **SkillFlow** is a cross-platform desktop app (plus a single-binary headless Linux Web server) for managing reusable **Skills**, **Prompts**, **Memories**, **Subagents**, **Personas**, and **MCP Servers** across AI coding tools. Instead of scattering configs across `~/.claude`, `~/.codex`, `~/.gemini/config`, `~/.orca/bots`, and cloud notes, you curate your AI workflow assets once and keep every agent and every machine in sync.
 
 <p align="center">
-  <a href="https://github.com/shinerio/SkillFlow/raw/refs/heads/main/docs/videos/SkillFlow-1080p.mp4">
+  <a href="docs/videos/SkillFlow-1080p.mp4?raw=true">
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/social-preview.png">
       <img src="docs/videos/SkillFlow.webp" alt="A 30-second tour of SkillFlow's skills, MCP servers, memories, prompts, subagents, and personas" width="800">
@@ -30,8 +30,8 @@
 
 <p align="center">
   <strong>SkillFlow in 30 seconds</strong> · Download with sound (Chinese captions) ·
-  <a href="https://github.com/shinerio/SkillFlow/raw/refs/heads/main/docs/videos/SkillFlow-1080p.mp4">1080p</a> ·
-  <a href="https://github.com/shinerio/SkillFlow/raw/refs/heads/main/docs/videos/SkillFlow-4K.mp4">4K</a>
+  <a href="docs/videos/SkillFlow-1080p.mp4?raw=true">1080p</a> ·
+  <a href="docs/videos/SkillFlow-4K.mp4?raw=true">4K</a>
 </p>
 
 <details>
