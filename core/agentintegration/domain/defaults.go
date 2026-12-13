@@ -107,15 +107,15 @@ func defaultMemoryPaths(agentName string) (memoryPath, rulesDir string) {
 		},
 		"copilot": {
 			filepath.Join(home, ".copilot", "copilot-instructions.md"),
-			"",
+			filepath.Join(home, ".copilot", "rules"),
 		},
 		"pi": {
 			filepath.Join(home, ".pi", "agent", "AGENTS.md"),
-			"",
+			filepath.Join(home, ".pi", "agent", "rules"),
 		},
 		"deepseek-harness": {
 			filepath.Join(home, ".dsh", "AGENTS.md"),
-			"",
+			filepath.Join(home, ".dsh", "rules"),
 		},
 	}
 	if p, ok := paths[agentName]; ok {

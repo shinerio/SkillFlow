@@ -42,7 +42,7 @@ func TestLoadDefaultConfig(t *testing.T) {
 	assert.Contains(t, copilot.ScanDirs, filepath.Join(home, ".agents", "skills"))
 	assert.NotContains(t, copilot.ScanDirs, copilot.PushDir)
 	assert.NotEmpty(t, copilot.MemoryPath)
-	assert.Empty(t, copilot.RulesDir)
+	assert.Equal(t, filepath.Join(home, ".copilot", "rules"), copilot.RulesDir)
 }
 
 func TestSaveAndLoadConfig(t *testing.T) {

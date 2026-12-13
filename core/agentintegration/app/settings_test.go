@@ -19,13 +19,8 @@ func TestDefaultSettingsIncludeBuiltinAgentMemoryPaths(t *testing.T) {
 	settings := DefaultSettings()
 	assert.NotEmpty(t, settings.Local.Agents)
 
-	noRulesDirAgents := map[string]bool{"copilot": true, "pi": true, "deepseek-harness": true}
 	for _, agent := range settings.Local.Agents {
 		assert.NotEmpty(t, agent.MemoryPath)
-		if noRulesDirAgents[agent.Name] {
-			assert.Empty(t, agent.RulesDir)
-			continue
-		}
 		assert.NotEmpty(t, agent.RulesDir)
 	}
 }

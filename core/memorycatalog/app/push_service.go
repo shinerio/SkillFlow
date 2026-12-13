@@ -96,25 +96,28 @@ func (s *PushService) pushModulesToAgent(agentType string, moduleNames []string,
 		}
 	}
 
-	managedNames, err := pusher.ListManagedModuleNames(agentCfg.RulesDir)
-	if err != nil {
-		return fmt.Errorf("list managed modules for %q: %w", agentType, err)
-	}
-	removedNames := findRemovedManagedModules(managedNames, selectedModules)
-
-	for _, m := range selectedModules {
-		if err := pusher.PushModuleMemory(m, agentCfg.RulesDir); err != nil {
-			return fmt.Errorf("push module %q to agent %q: %w", m.Name, agentType, err)
+	var rulesIndex gatewayport.RulesIndex
+	if strings.TrimSpace(agentCfg.RulesDir) != "" {
+		managedNames, err := pusher.ListManagedModuleNames(agentCfg.RulesDir)
+		if err != nil {
+			return fmt.Errorf("list managed modules for %q: %w", agentType, err)
 		}
-	}
+		removedNames := findRemovedManagedModules(managedNames, selectedModules)
 
-	for _, name := range removedNames {
-		if err := pusher.RemoveModuleMemory(name, agentCfg.RulesDir); err != nil {
-			return fmt.Errorf("remove module %q from agent %q: %w", name, agentType, err)
+		for _, m := range selectedModules {
+			if err := pusher.PushModuleMemory(m, agentCfg.RulesDir); err != nil {
+				return fmt.Errorf("push module %q to agent %q: %w", m.Name, agentType, err)
+			}
 		}
-	}
 
-	rulesIndex := pusher.BuildRulesIndex(selectedModules, agentCfg.RulesDir)
+		for _, name := range removedNames {
+			if err := pusher.RemoveModuleMemory(name, agentCfg.RulesDir); err != nil {
+				return fmt.Errorf("remove module %q from agent %q: %w", name, agentType, err)
+			}
+		}
+
+		rulesIndex = pusher.BuildRulesIndex(selectedModules, agentCfg.RulesDir)
+	}
 	composedContent := composeManagedMemory(mainMemory.Content, rulesIndex)
 
 	if err := pusher.PushMainMemory(composedContent, mode, agentCfg.MemoryPath); err != nil {

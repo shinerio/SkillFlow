@@ -192,7 +192,7 @@ func (a *App) SaveMemoryPushConfig(agentType, mode string, autoPush bool) error 
 	if !autoPush {
 		return nil
 	}
-	if _, err := a.pushMemoryToAgent(agentType); err != nil {
+	if err := a.memoryPushService.PushToAgent(agentType); err != nil {
 		return err
 	}
 	return nil
@@ -216,21 +216,6 @@ func (a *App) GetAllMemoryPushConfigs() ([]*MemoryPushConfigDTO, error) {
 }
 
 // ── Push operations ───────────────────────────────────────────────────────────
-
-// pushMemoryToAgent pushes memory content to a single agent.
-func (a *App) pushMemoryToAgent(agentType string) (*PushResultDTO, error) {
-	err := a.memoryPushService.PushToAgent(agentType)
-	success := err == nil
-	errStr := ""
-	if err != nil {
-		errStr = err.Error()
-	}
-	return &PushResultDTO{
-		AgentType: agentType,
-		Success:   success,
-		Error:     errStr,
-	}, nil
-}
 
 // PushSelectedMemory pushes main memory plus the selected modules to target agents.
 func (a *App) PushSelectedMemory(agentTypes []string, moduleNames []string, mode string) ([]*PushResultDTO, error) {
