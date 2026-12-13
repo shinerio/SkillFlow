@@ -115,8 +115,21 @@ func TestOrcaAdoptEncryptedSyncCrossDeviceRestoreAndSymlinks(t *testing.T) {
 	assert.False(t, listB[0].Bound)
 	assert.Equal(t, domain.SyncStatusUnbound, listB[0].SyncStatus)
 
-	// Unlock Device B with the same master password and bind/restore to Orca root!
+	// Unlock Device B with the same master password.
 	require.NoError(t, vaultB.Unlock("my-master-secret"))
+
+	// Restoring an Orca persona before creating the Bot in Orca (no bot.json) must fail
+	// without creating an empty directory.
+	_, _, err = svcB.BindRestoredPersona(personaapp.BindPersonaCommand{
+		PersonaID: summary.ID,
+	})
+	assert.ErrorIs(t, err, domain.ErrOrcaBotNotRegistered)
+	restoredBotDir := filepath.Join(orcaRootB, "bug-investigation")
+	_, statErr := os.Stat(restoredBotDir)
+	assert.True(t, os.IsNotExist(statErr), "must not create an empty Orca dir before Orca creates the bot")
+
+	// Simulate creating the Bot in Orca on Device B first (writes bot.json), then restore!
+	writeTestFile(t, filepath.Join(restoredBotDir, "bot.json"), `{"id":"host-b-bot","name":"Bug 调查","agent":"antigravity"}`)
 	restoredSummary, restoredReport, err := svcB.BindRestoredPersona(personaapp.BindPersonaCommand{
 		PersonaID: summary.ID,
 	})
@@ -126,7 +139,6 @@ func TestOrcaAdoptEncryptedSyncCrossDeviceRestoreAndSymlinks(t *testing.T) {
 	assert.Contains(t, restoredReport.MirrorToLocal, ".orca/bot-tools.json")
 	assert.Contains(t, restoredReport.MirrorToLocal, "skills/bug-reproduction/SKILL.md")
 
-	restoredBotDir := filepath.Join(orcaRootB, "bug-investigation")
 	gotTools, err := os.ReadFile(filepath.Join(restoredBotDir, ".orca", "bot-tools.json"))
 	require.NoError(t, err)
 	assert.Contains(t, string(gotTools), "top-secret-token")
@@ -455,6 +467,70 @@ func TestPersonaLocalAutoSyncToggleAndManualSyncIndependence(t *testing.T) {
 	restoredA2, _, err := svc2.BindRestoredPersona(personaapp.BindPersonaCommand{PersonaID: sumA.ID, LocalPath: botDirA2})
 	require.NoError(t, err)
 	assert.True(t, restoredA2.AutoSync, "second host maintains its own local auto-sync setting")
+}
+
+func TestDeletingLocalDirOrRebindingNeverWipesMirrorOrLeavesEmptyFolder(t *testing.T) {
+	dataDir := t.TempDir()
+	botDir := filepath.Join(t.TempDir(), "orca", "review")
+	writeTestFile(t, filepath.Join(botDir, "bot.json"), `{"id":"r1","name":"Review","agent":"claude"}`)
+	writeTestFile(t, filepath.Join(botDir, "SOUL.md"), "# Review\n\nReal prompt content.\n")
+	writeTestFile(t, filepath.Join(botDir, "MEMORY.md"), "# Memory\n\n- Important fact.\n")
+
+	repo := repository.NewFilesystemRepository(dataDir, filepath.Join(dataDir, "runtime", "persona-backups"))
+	svc := personaapp.NewService(repo, vault.NewManager(dataDir), nil)
+
+	sum, _, err := svc.AdoptPersona(personaapp.AdoptPersonaCommand{Platform: domain.PlatformOrca, LocalPath: botDir})
+	require.NoError(t, err)
+
+	// 1. Delete the local bot directory directly on disk -> SyncPersona must NOT recreate an empty
+	//    folder or delete mirror files, and ListPersonas must report Unbound!
+	require.NoError(t, os.RemoveAll(botDir))
+
+	_, err = svc.SyncPersona(sum.ID)
+	assert.ErrorIs(t, err, domain.ErrLocalDirMissing)
+	_, statErr := os.Stat(botDir)
+	assert.True(t, os.IsNotExist(statErr), "SyncPersona must not create an empty folder when local dir was deleted")
+
+	// Mirror files must still be completely intact!
+	mirrorSoul, err := os.ReadFile(repo.MirrorFilePath(sum.ID, "SOUL.md", false))
+	require.NoError(t, err)
+	assert.Equal(t, "# Review\n\nReal prompt content.\n", string(mirrorSoul))
+
+	list, err := svc.ListPersonas()
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.False(t, list[0].Bound)
+	assert.Equal(t, domain.SyncStatusUnbound, list[0].SyncStatus)
+
+	// 2. Recreate the Bot in Orca (bot.json + starter files) and re-bind via BindRestoredPersona:
+	//    stale sync_state_local.json must be cleared so all mirror files restore cleanly instead of wiping mirror!
+	writeTestFile(t, filepath.Join(botDir, "bot.json"), `{"id":"r2","name":"Review","agent":"claude"}`)
+	writeTestFile(t, filepath.Join(botDir, "SOUL.md"), "# Review\n\nDescribe Review here: what it is for, how it talks, and what it must never do.\n")
+	writeTestFile(t, filepath.Join(botDir, "MEMORY.md"), "# Memory\n\nOne line per fact, newest first. Longer notes go in memory/<topic>.md.\n")
+
+	rebound, rep, err := svc.BindRestoredPersona(personaapp.BindPersonaCommand{PersonaID: sum.ID, LocalPath: botDir})
+	require.NoError(t, err)
+	assert.True(t, rebound.Bound)
+	assert.Equal(t, domain.SyncStatusSynced, rebound.SyncStatus)
+	assert.Empty(t, rep.DeletedFromMirror)
+	assert.Contains(t, rep.MirrorToLocal, "SOUL.md")
+	assert.Contains(t, rep.MirrorToLocal, "MEMORY.md")
+
+	gotSoul, err := os.ReadFile(filepath.Join(botDir, "SOUL.md"))
+	require.NoError(t, err)
+	assert.Equal(t, "# Review\n\nReal prompt content.\n", string(gotSoul))
+
+	// 3. Unbind with DeletePersona(deleteMirror=false, deleteLocal=true) then recreate Orca bot & re-restore:
+	require.NoError(t, svc.DeletePersona(sum.ID, false, true))
+	writeTestFile(t, filepath.Join(botDir, "bot.json"), `{"id":"r3","name":"Review","agent":"claude"}`)
+	rebound2, rep2, err := svc.BindRestoredPersona(personaapp.BindPersonaCommand{PersonaID: sum.ID, LocalPath: botDir})
+	require.NoError(t, err)
+	assert.True(t, rebound2.Bound)
+	assert.Empty(t, rep2.DeletedFromMirror)
+	assert.Contains(t, rep2.MirrorToLocal, "SOUL.md")
+	gotSoul2, err := os.ReadFile(filepath.Join(botDir, "SOUL.md"))
+	require.NoError(t, err)
+	assert.Equal(t, "# Review\n\nReal prompt content.\n", string(gotSoul2))
 }
 
 func copySyncedOnly(srcRoot, dstRoot string) error {

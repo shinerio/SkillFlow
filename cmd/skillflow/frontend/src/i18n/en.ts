@@ -344,6 +344,8 @@ export const en = {
   'backup.cloudChanges': 'Cloud Changes This Backup',
   'backup.lastSyncAt': 'Last sync completed at: {time}',
   'backup.noChanges': 'No file changes were included in this backup.',
+  'backup.unboundPersonasHint': '{count} backed-up persona(s) are not yet bound on this device. Open Personas to restore them (for Orca, create the Bot in Orca first following the restore guide).',
+  'backup.goToPersonas': 'Restore in Personas',
   'backup.deleted': 'Deleted',
   'backup.action.added': 'Added',
   'backup.action.modified': 'Modified',

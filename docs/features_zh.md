@@ -1034,7 +1034,7 @@ SkillFlow 提供统一的记忆管理工作台，支持在一处编写、组织�
 - **扫描发现**：在 **数字分身** 页面点击 **扫描发现**，按配置的平台扫描根目录自动发现未纳管的 Orca / OpenClaw / Hermes 分身并一键纳管同步。
 - **平台根目录与手动添加目录**：统一位于 **设置 → 数字分身**（仅存本机 `personas_local.json`），支持调整 Orca / OpenClaw / Hermes 默认扫描根目录，以及手动选择并纳管任意本机分身目录（桌面端调用系统文件夹选择器，Linux Web 调用服务器目录选择器）。
 - **恢复到本机**：跨设备通过 Git / 云恢复拉回的分身默认显示为 **已备份 · 未绑定本机**；点击 **恢复到本机** 可一键还原到默认或指定目录、解锁后还原 `0600` 敏感配置，并自动重建 Orca 的 `.agents/skills/*` 与 `.claude/skills/*` 本地软链（Windows 自动以 junction/拷贝兜底）。
-- **Orca 跨主机新建与恢复引导**：由于 Orca 的 Bot 列表注册在宿主机 `profile-state.db` 中而不扫描 `~/.orca/bots/`，且 `bot.json`、`AGENTS.md`、`CLAUDE.md` 均由 Orca 按宿主机自动生成并强覆盖，SkillFlow 会将这三个 Orca 生成文件排除在跨机镜像之外（同时通过 `persona.json` 保留名称、Agent、头像与原目录名）。在新主机恢复 Orca 分身时，恢复弹窗会提供两步引导（展示建议名称/Agent/原目录名并支持一键复制名称），实时检测目标路径是否已有 Orca 注册生成的 `bot.json`、支持快速点选本机未纳管的 Orca Bot 目录，并在首次恢复时自动替换新建 Bot 的空白 `SOUL.md` / `MEMORY.md` 初始模板，避免产生虚假冲突。
+- **Orca 跨主机新建与恢复引导**：由于 Orca 的 Bot 列表注册在宿主机 `profile-state.db` 中而不扫描 `~/.orca/bots/`，且 `bot.json`、`AGENTS.md`、`CLAUDE.md` 均由 Orca 按宿主机自动生成并强覆盖，SkillFlow 会将这三个 Orca 生成文件排除在跨机镜像之外（同时通过 `persona.json` 保留名称、Agent、头像与原目录名）。云恢复完成后，**云备份** 页会提示存在待绑定的数字分身；在 **数字分身** 页点击恢复时，弹窗提供两步引导（展示建议名称/Agent/原目录名并支持一键复制），强制校验目标目录已存在 Orca 生成的 `bot.json`（绝不在 Orca 未建 Bot 时创建空目录，也不会因本机目录被删而误删云端镜像），支持快速点选本机未纳管的 Orca Bot，并在首次恢复时自动替换新建 Bot 的空白 `SOUL.md` / `MEMORY.md` 初始模板。
 
 ### 三方双向同步与冲突解决
 

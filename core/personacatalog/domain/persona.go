@@ -67,6 +67,8 @@ var (
 	ErrConflictNotFound     = errors.New("conflict not found")
 	ErrPersonaNotBound      = errors.New("persona is not bound to a local directory")
 	ErrInvalidLocalPath     = errors.New("invalid local directory path")
+	ErrLocalDirMissing      = errors.New("local persona directory does not exist; restore or re-bind it first")
+	ErrOrcaBotNotRegistered = errors.New("orca bot is not registered at target path (bot.json not found); create the bot in Orca first")
 	ErrSkillNotFound        = errors.New("persona skill not found")
 	ErrUnsupportedOperation = errors.New("unsupported operation")
 )
