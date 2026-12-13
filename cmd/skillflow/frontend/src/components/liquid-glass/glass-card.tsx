@@ -18,8 +18,8 @@ const DEFAULT_BLUR = 14
 
 const materials: Record<GlassMaterial, string> = {
   clear:
-    'border border-black/10 bg-white/(--glass-card-tint) text-neutral-900 shadow-[0_18px_44px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,0.7)] backdrop-blur-(--glass-card-blur) backdrop-saturate-150 dark:border-white/16 dark:bg-[#1a202c]/(--glass-card-tint-dark) dark:text-white dark:shadow-[0_24px_56px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.12)]',
-  tinted: 'border border-black/10 shadow-[0_18px_44px_rgba(0,0,0,0.12)] dark:border-white/14',
+    'border border-[var(--border-base)] bg-white/(--glass-card-tint) text-neutral-900 shadow-[0_18px_44px_rgba(15,23,42,0.12),inset_0_1px_0_rgba(255,255,255,0.8)] backdrop-blur-(--glass-card-blur) backdrop-saturate-150 dark:border-white/14 dark:bg-[#11161f]/(--glass-card-tint-dark) dark:text-slate-100 dark:shadow-[0_24px_56px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.1)]',
+  tinted: 'border border-[var(--border-base)] shadow-[0_18px_44px_rgba(0,0,0,0.16)] dark:border-white/14',
 }
 
 export function GlassCard({
@@ -33,7 +33,7 @@ export function GlassCard({
   style,
   ...rest
 }: GlassCardProps) {
-  const corners = /(^|\s)!?rounded-/.test(className) ? '' : 'rounded-[28px]'
+  const corners = /(^|\s)!?rounded-/.test(className) ? '' : 'rounded-2xl'
   const look = {
     '--glass-card-tint': `${Math.min(1, Math.max(0.65, tint ?? DEFAULT_TINT)) * 100}%`,
     '--glass-card-tint-dark': `${Math.min(1, Math.max(0.7, tint ?? DEFAULT_DARK_TINT)) * 100}%`,

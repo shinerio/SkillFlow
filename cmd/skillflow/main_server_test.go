@@ -151,6 +151,7 @@ func stubDaemonHostRoutes(t *testing.T) (*daemonruntime.Runtime, *App) {
 	})
 
 	dataDir := t.TempDir()
+	t.Setenv(appdata.EnvDataDir, dataDir)
 	rt := &daemonruntime.Runtime{
 		DataDir:        dataDir,
 		ConfigService:  config.NewService(dataDir),
@@ -178,7 +179,6 @@ func stubDaemonHostRoutes(t *testing.T) (*daemonruntime.Runtime, *App) {
 }
 
 func TestStartServerLoopbackWithoutTokenWritesRandomTokenToStateFile(t *testing.T) {
-	t.Setenv(appdata.EnvDataDir, "")
 	stubDaemonHostRoutes(t)
 
 	instance, err := startServer(serverConfig{listen: "127.0.0.1:0"})
@@ -209,7 +209,6 @@ func TestStartServerLoopbackWithoutTokenWritesRandomTokenToStateFile(t *testing.
 }
 
 func TestStartServerHonoursConfiguredTokenAndDataDir(t *testing.T) {
-	t.Setenv(appdata.EnvDataDir, "")
 	stubDaemonHostRoutes(t)
 
 	instance, err := startServer(serverConfig{listen: "127.0.0.1:0", token: "fixed-token", tokenSource: tokenSourceFile, dataDir: "/srv/skillflow-data"})
@@ -224,7 +223,6 @@ func TestStartServerHonoursConfiguredTokenAndDataDir(t *testing.T) {
 }
 
 func TestStartServerRefusesRemoteListenerWithoutToken(t *testing.T) {
-	t.Setenv(appdata.EnvDataDir, "")
 	stubDaemonHostRoutes(t)
 
 	// Reserve a port that is guaranteed to accept remote connections.
@@ -254,7 +252,6 @@ func TestStartServerRefusesRemoteListenerWithoutToken(t *testing.T) {
 }
 
 func TestServerInstanceShutdownStopsServiceAndTimers(t *testing.T) {
-	t.Setenv(appdata.EnvDataDir, "")
 	rt, _ := stubDaemonHostRoutes(t)
 	rt.StartAutoSyncTimer(60, func() {})
 

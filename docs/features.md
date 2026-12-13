@@ -36,21 +36,21 @@ A fixed left sidebar (w-56) provides navigation throughout the app.
 
 | Route | Icon | Label |
 |-------|------|-------|
-| `/tools` | Wrench | Agents |
-| `/` | Package | Skills |
-| `/memory` | Brain | Memory |
-| `/mcp` | Plug | MCP |
+| `/tools` | Cpu | Agents |
+| `/` | Layers | Skills |
+| `/memory` | BrainCircuit | Memory |
+| `/mcp` | PlugZap | MCP |
 | `/subagents` | Bot | Subagents |
-| `/prompts` | FileText | Prompts |
+| `/prompts` | TerminalSquare | Prompts |
 | `/starred` | Star | Starred Repos |
 | `/backup` | Cloud | Cloud Backup |
 | `/settings` | Settings | Settings |
 
-- Active route: highlighted with a subtle theme-tinted surface, soft border, and restrained elevation shadow.
-- Inactive routes: gray text with hover highlight.
-- Top-left of sidebar: the `SkillFlow` wordmark shows the app icon immediately to the left; the icon is slightly taller than the text for clarity and preserves its aspect ratio.
+- Active route: highlighted with a spring-animated theme-tinted surface (`layoutId`), left accent indicator bar, top specular edge, and restrained glow.
+- Inactive routes: muted text with crisp hover highlight and subtle icon nudge.
+- Top-left of sidebar: the `SkillFlow` wordmark frames the app icon inside a precision-bordered accent badge alongside the brand title.
 - Top-right of sidebar: **Languages** shortcut button; toggles immediately between **Chinese** and **English**, and persists the preference to `localStorage`.
-- Next to it: **Palette** theme shortcut button; cycles immediately through **Dark → Young → Light → Sport**.
+- Next to it: **Palette** theme selector menu; opens a glass dropdown listing all four Precision Craft themes (**Titanium**, **Forge**, **Telemetry**, and **Blueprint**) with live color swatches and an active check indicator.
 - Primary sidebar section lists the seven core navigation items in order: **Agents**, **Skills**, **Memory**, **MCP**, **Subagents**, **Prompts**, and **Starred Repos**.
 - The lower utility section keeps **Cloud Backup**, **Settings**, and **Feedback**.
 - Legacy routes remain valid for compatibility:
@@ -456,7 +456,7 @@ For each built-in or custom agent:
 | Control | Description |
 |---------|-------------|
 | **Language** | Two buttons, **中文** and **English**, switch the entire frontend language immediately; shares the same state as the sidebar **Languages** button and persists to `localStorage` |
-| **Appearance theme** | Four visual presets shown as preview cards: **Young** (default, a softened paper-blue evolution of the previous sky-blue Light palette), **Dark** (refined graphite with muted mist-blue accents), **Light** (a low-saturation gray-white palette inspired by Messor), and **Sport** (mint shell layers with field-green accents for a sharper athletic feel); persisted to `localStorage`; changes apply immediately without restart; legacy stored `Light` preference auto-migrates to `Young` |
+| **Appearance theme** | Four Precision Craft industrial-tech presets shown as preview cards: **Titanium** (default, anodized obsidian titanium with cool electric cyan accents and 1px specular edges), **Forge** (pure carbon industrial chassis with safety orange highlights), **Telemetry** (OLED deep-space console with holographic cyan edge accents), and **Blueprint** (Swiss industrial daylight slate with cobalt engineering blue); persisted to `localStorage` across desktop and Web; changes apply immediately without restart; legacy `dark` migrates to **Titanium** and legacy light presets (`young` / `light` / `sport`) migrate to **Blueprint** |
 | **Skill Install Mode** | Two-way choice: **Symlink (default)** / **Copy**. A strictly global setting: it applies to new installs only, existing installs keep their mode, and unchecking then re-checking an agent in the manage-install dialog reinstalls with the current mode. On Windows, installs fall back to copy with a notice when the system disallows links. Stored in the shared `config.json` and included in cloud backup |
 | **App data directory** | Fixed root for installed skills, prompts, metadata, and backup working state on the current device; shown read-only with a one-click open action |
 | **Repository cache directory** | Local-only root path for cloned starred repositories; manual text entry + folder-picker button that opens at the current path or nearest existing parent; defaults to `<AppDataDir>/cache/repos` |
@@ -1012,4 +1012,4 @@ Manage Model Context Protocol (MCP) server definitions in one place, sync struct
 
 ---
 
-*Last updated: 2026-12-12*
+*Last updated: 2026-12-13*

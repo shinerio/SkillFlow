@@ -74,7 +74,7 @@ function contrastRatio(firstColor, secondColor) {
   return (lighter + 0.05) / (darker + 0.05)
 }
 
-for (const themeName of ['dark', 'young', 'light', 'sport']) {
+for (const themeName of ['titanium', 'forge', 'telemetry', 'blueprint']) {
   test(`${themeName} theme keeps text, button, and surface contrast above the accessibility floor`, () => {
     const vars = getThemeVars(themeName)
     const bgBase = parseColor(vars['bg-base'])
@@ -118,10 +118,6 @@ for (const themeName of ['dark', 'young', 'light', 'sport']) {
   })
 }
 
-test('dark theme removes glow-heavy emphasis tokens in favor of flat contrast', () => {
-  const vars = getThemeVars('dark')
-
-  assert.equal(vars['glow-accent-sm'], 'none')
-  assert.equal(vars['active-shadow'], 'none')
-  assert.equal(vars['brand-shadow'], 'none')
+test('dark variant custom selector tracks data-color-scheme for multi-dark theme support', () => {
+  assert.match(source, /@custom-variant dark \(\&:where\(\[data-color-scheme="dark"\]/)
 })

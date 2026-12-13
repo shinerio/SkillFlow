@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { isWeb, shell } from '../lib/shell'
 import { backendClient } from '../lib/backendClient'
-import { Plus, Trash2, Settings, Globe, FolderOpen, RefreshCw, Sun, Moon, Sparkles, Check, Activity } from 'lucide-react'
+import { Plus, Trash2, Settings, Globe, FolderOpen, RefreshCw, Cpu, Flame, Radar, Compass, Check } from 'lucide-react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
@@ -236,16 +236,16 @@ function ThemeOptionCard({ option, active, onSelect }: { option: ThemeOption; ac
   return (
     <button
       onClick={() => onSelect(option.id)}
-      className="group relative overflow-hidden rounded-2xl p-2.5 text-left transition-all duration-300"
+      className="group relative overflow-hidden rounded-xl p-2.5 text-left transition-all duration-200 cursor-pointer"
       style={{
         background: active ? 'var(--bg-elevated)' : 'var(--bg-surface)',
         border: active ? '1px solid var(--border-accent)' : '1px solid var(--border-base)',
-        boxShadow: active ? 'var(--shadow-card), var(--glow-accent-sm)' : 'var(--shadow-card)',
+        boxShadow: active ? 'var(--shadow-card), var(--glow-accent-sm), var(--specular-top)' : 'var(--shadow-card), var(--specular-top)',
         transform: active ? 'translateY(-1px)' : 'none',
       }}
     >
       <div
-        className="relative mb-2.5 h-24 overflow-hidden rounded-[18px]"
+        className="relative mb-2.5 h-24 overflow-hidden rounded-[10px]"
         style={{
           background: option.preview.shell,
           border: `1px solid ${option.preview.divider}`,
@@ -260,60 +260,63 @@ function ThemeOptionCard({ option, active, onSelect }: { option: ThemeOption; ac
           }}
         />
         <div
-          className="absolute left-3 top-3 h-6 rounded-xl"
+          className="absolute left-2.5 top-3 h-5 rounded-md"
           style={{
-            width: 'calc(34% - 24px)',
+            width: 'calc(34% - 20px)',
             background: option.preview.sidebarSelection,
+            borderLeft: `2px solid ${option.preview.accent}`,
+            boxShadow: `0 6px 16px ${option.preview.accentGlow}`,
+          }}
+        />
+        <div
+          className="absolute right-4 top-3.5 h-4 rounded-md"
+          style={{
+            left: '40%',
+            background: option.preview.search,
+            border: `1px solid ${option.preview.divider}`,
+          }}
+        />
+        <div
+          className="absolute right-10 top-10 h-10 rounded-lg"
+          style={{
+            left: '40%',
+            background: option.preview.panel,
+            border: `1px solid ${option.preview.divider}`,
             boxShadow: `0 10px 22px ${option.preview.accentGlow}`,
           }}
         />
         <div
-          className="absolute right-4 top-4 h-4 rounded-full"
-          style={{
-            left: '40%',
-            background: option.preview.search,
-          }}
-        />
-        <div
-          className="absolute right-10 top-11 h-9 rounded-2xl"
-          style={{
-            left: '40%',
-            background: option.preview.panel,
-            boxShadow: `0 14px 28px ${option.preview.accentGlow}`,
-          }}
-        />
-        <div
-          className="absolute top-[53px] h-2 rounded-full"
+          className="absolute top-[50px] h-1.5 rounded-full"
           style={{
             left: '44%',
-            width: '4rem',
+            width: '3.75rem',
             background: option.preview.text,
-            opacity: 0.78,
+            opacity: 0.82,
           }}
         />
         <div
-          className="absolute top-[66px] h-2 rounded-full"
+          className="absolute top-[62px] h-1.5 rounded-full"
           style={{
             left: '44%',
-            width: '2.75rem',
+            width: '2.5rem',
             background: option.preview.textMuted,
-            opacity: 0.55,
+            opacity: 0.58,
           }}
         />
         <div
-          className="absolute bottom-4 right-4 h-9 w-9 rounded-2xl"
+          className="absolute bottom-3.5 right-3.5 h-8 w-8 rounded-lg"
           style={{
             background: option.preview.accent,
-            boxShadow: `0 12px 26px ${option.preview.accentGlow}`,
+            boxShadow: `0 8px 20px ${option.preview.accentGlow}`,
           }}
         />
         <div
-          className="absolute bottom-6 h-2 rounded-full"
+          className="absolute bottom-5 h-1.5 rounded-full"
           style={{
             left: '52%',
-            width: '3rem',
+            width: '2.75rem',
             background: option.preview.textMuted,
-            opacity: 0.4,
+            opacity: 0.42,
           }}
         />
       </div>
@@ -322,18 +325,18 @@ function ThemeOptionCard({ option, active, onSelect }: { option: ThemeOption; ac
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <span
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
               style={{
                 background: active ? 'var(--accent-glow)' : 'var(--bg-overlay)',
                 color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                border: '1px solid var(--border-base)',
+                border: active ? '1px solid var(--border-accent)' : '1px solid var(--border-base)',
               }}
             >
               {option.icon}
             </span>
             <div className="min-w-0">
               <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{option.label}</p>
-              <p className="text-[11px] uppercase tracking-[0.18em]" style={{ color: 'var(--text-muted)' }}>{option.tone}</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em]" style={{ color: 'var(--text-muted)' }}>{option.tone}</p>
             </div>
           </div>
           <p
@@ -352,14 +355,14 @@ function ThemeOptionCard({ option, active, onSelect }: { option: ThemeOption; ac
         </div>
 
         <span
-          className="mt-0.5 flex h-6 w-6 items-center justify-center rounded-full"
+          className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
           style={{
-            background: active ? 'var(--accent-primary)' : 'transparent',
+            background: active ? 'var(--btn-primary-bg)' : 'transparent',
             color: active ? '#ffffff' : 'var(--text-disabled)',
-            border: active ? 'none' : '1px solid var(--border-base)',
+            border: active ? '1px solid var(--border-accent)' : '1px solid var(--border-base)',
           }}
         >
-          {active ? <Check size={14} /> : <div className="h-2.5 w-2.5 rounded-full" style={{ background: 'var(--bg-overlay)' }} />}
+          {active ? <Check size={12} strokeWidth={2.5} /> : <div className="h-2 w-2 rounded-full" style={{ background: 'var(--bg-overlay)' }} />}
         </span>
       </div>
     </button>
@@ -389,79 +392,79 @@ export default function SettingsPage() {
 
   const themeOptions: ThemeOption[] = [
     {
-      id: 'dark',
-      label: 'Dark',
-      tone: 'Ink Slate',
-      description: t('settings.themeDark'),
-      icon: <Moon size={15} />,
+      id: 'titanium',
+      label: 'Titanium',
+      tone: 'Precision Dark',
+      description: t('settings.themeTitanium'),
+      icon: <Cpu size={15} strokeWidth={1.75} />,
       preview: {
-        shell: 'radial-gradient(circle at top right, rgba(154,168,193,0.12), transparent 28%), linear-gradient(180deg, #13171d 0%, #0f1318 100%)',
-        sidebar: 'rgba(20, 24, 31, 0.94)',
-        sidebarSelection: 'rgba(167, 183, 207, 0.12)',
-        search: 'rgba(255,255,255,0.06)',
-        panel: 'rgba(29, 35, 44, 0.94)',
-        accent: '#a7b7cf',
-        accentGlow: 'rgba(116, 132, 159, 0.22)',
-        text: '#edf1f7',
-        textMuted: '#7e8a9c',
-        divider: 'rgba(255,255,255,0.07)',
+        shell: 'radial-gradient(ellipse at top right, rgba(56,189,248,0.16), transparent 45%), linear-gradient(180deg, #0b0e12 0%, #090b0e 100%)',
+        sidebar: 'rgba(14, 18, 23, 0.96)',
+        sidebarSelection: 'rgba(56, 189, 248, 0.16)',
+        search: 'rgba(148, 163, 184, 0.08)',
+        panel: 'rgba(19, 24, 32, 0.96)',
+        accent: '#38bdf8',
+        accentGlow: 'rgba(56, 189, 248, 0.22)',
+        text: '#f1f5f9',
+        textMuted: '#8b9bb0',
+        divider: 'rgba(226, 232, 240, 0.1)',
       },
     },
     {
-      id: 'young',
-      label: 'Young',
-      tone: 'Breeze Paper',
-      description: t('settings.themeYoung'),
-      icon: <Sparkles size={15} />,
+      id: 'forge',
+      label: 'Forge',
+      tone: 'Industrial Carbon',
+      description: t('settings.themeForge'),
+      icon: <Flame size={15} strokeWidth={1.75} />,
       preview: {
-        shell: 'radial-gradient(circle at top right, rgba(147,197,253,0.22), transparent 30%), radial-gradient(circle at bottom left, rgba(251,191,36,0.1), transparent 32%), linear-gradient(180deg, #f6faff 0%, #edf4fc 52%, #fffdf8 100%)',
-        sidebar: 'rgba(230, 238, 248, 0.98)',
-        sidebarSelection: 'rgba(76, 127, 198, 0.22)',
-        search: 'rgba(67, 94, 131, 0.18)',
-        panel: 'rgba(255, 255, 255, 0.99)',
-        accent: '#4c7fc6',
-        accentGlow: 'rgba(76, 127, 198, 0.22)',
-        text: '#203854',
-        textMuted: '#586f8a',
-        divider: 'rgba(86, 111, 138, 0.18)',
+        shell: 'radial-gradient(ellipse at top right, rgba(255,90,31,0.16), transparent 45%), linear-gradient(180deg, #0d0d10 0%, #0b0b0d 100%)',
+        sidebar: 'rgba(17, 17, 20, 0.96)',
+        sidebarSelection: 'rgba(255, 90, 31, 0.18)',
+        search: 'rgba(255, 255, 255, 0.06)',
+        panel: 'rgba(22, 22, 26, 0.96)',
+        accent: '#ff6a33',
+        accentGlow: 'rgba(255, 90, 31, 0.24)',
+        text: '#f4f4f5',
+        textMuted: '#9898a6',
+        divider: 'rgba(255, 255, 255, 0.1)',
       },
     },
     {
-      id: 'light',
-      label: 'Light',
-      tone: 'Messor Calm',
-      description: t('settings.themeLight'),
-      icon: <Sun size={15} />,
+      id: 'telemetry',
+      label: 'Telemetry',
+      tone: 'OLED Cyber',
+      description: t('settings.themeTelemetry'),
+      icon: <Radar size={15} strokeWidth={1.75} />,
       preview: {
-        shell: 'linear-gradient(180deg, #f7f9fc 0%, #edf1f7 100%)',
-        sidebar: 'rgba(231, 235, 242, 0.97)',
-        sidebarSelection: 'rgba(20, 85, 217, 0.18)',
-        search: 'rgba(54, 65, 82, 0.12)',
-        panel: 'rgba(255, 255, 255, 0.99)',
-        accent: '#1f5ce0',
-        accentGlow: 'rgba(20, 85, 217, 0.22)',
-        text: '#172434',
-        textMuted: '#59687b',
-        divider: 'rgba(15, 23, 42, 0.12)',
+        shell: 'radial-gradient(ellipse at top right, rgba(0,229,255,0.2), transparent 45%), #04070b',
+        sidebar: 'rgba(8, 14, 22, 0.96)',
+        sidebarSelection: 'rgba(0, 229, 255, 0.16)',
+        search: 'rgba(0, 229, 255, 0.08)',
+        panel: 'rgba(13, 22, 35, 0.96)',
+        accent: '#00e5ff',
+        accentGlow: 'rgba(0, 229, 255, 0.26)',
+        text: '#e8f7ff',
+        textMuted: '#7da1b8',
+        divider: 'rgba(0, 229, 255, 0.16)',
       },
     },
     {
-      id: 'sport',
-      label: 'Sport',
-      tone: 'Field Pulse',
-      description: t('settings.themeSport'),
-      icon: <Activity size={15} />,
+      id: 'blueprint',
+      label: 'Blueprint',
+      tone: 'Swiss Daylight',
+      description: t('settings.themeBlueprint'),
+      icon: <Compass size={15} strokeWidth={1.75} />,
       preview: {
-        shell: 'radial-gradient(circle at top right, rgba(105,246,184,0.24), transparent 30%), radial-gradient(circle at bottom left, rgba(0,220,253,0.1), transparent 34%), linear-gradient(180deg, #f4fff8 0%, #e8fff3 54%, #f9fffb 100%)',
-        sidebar: 'rgba(229, 249, 239, 0.98)',
-        sidebarSelection: 'rgba(0, 105, 71, 0.18)',
-        search: 'rgba(36, 76, 64, 0.14)',
+        shell: 'radial-gradient(ellipse at top right, rgba(0,82,255,0.1), transparent 42%), linear-gradient(180deg, #f1f4f8 0%, #eaeef4 100%)',
+        sidebar: 'rgba(244, 246, 249, 0.98)',
+        sidebarSelection: 'rgba(0, 82, 255, 0.14)',
+        search: 'rgba(15, 23, 42, 0.06)',
         panel: 'rgba(255, 255, 255, 0.99)',
-        accent: '#006947',
-        accentGlow: 'rgba(0, 105, 71, 0.2)',
-        text: '#10392d',
-        textMuted: '#47695e',
-        divider: 'rgba(0, 105, 71, 0.14)',
+        accent: '#0052ff',
+        accentGlow: 'rgba(0, 82, 255, 0.18)',
+        text: '#0f172a',
+        textMuted: '#526175',
+        divider: 'rgba(15, 23, 42, 0.14)',
       },
     },
   ]

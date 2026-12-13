@@ -195,13 +195,13 @@ export default function SkillCard({
           </p>
         </div>
 
-        <div className="mt-auto flex min-w-0 items-center gap-2 pt-3">
+        <div className="mt-auto flex min-w-0 items-center gap-2 pt-3 border-t" style={{ borderColor: 'var(--sidebar-border)' }}>
           <span
-            className="inline-flex max-w-[104px] shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px]"
+            className="inline-flex max-w-[104px] shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium"
             style={skill.source === 'github' ? {
-              color: 'var(--accent-secondary)',
-              background: 'rgba(14, 165, 233, 0.15)',
-              border: '1px solid rgba(14, 165, 233, 0.25)',
+              color: 'var(--accent-primary)',
+              background: 'var(--accent-glow)',
+              border: '1px solid var(--border-accent)',
             } : {
               color: 'var(--text-muted)',
               background: 'var(--bg-base)',
@@ -220,7 +220,7 @@ export default function SkillCard({
               </span>
             ))}
             {overflowCount > 0 && (
-              <span className="shrink-0 text-[10px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+              <span className="shrink-0 font-mono text-[10px] font-semibold" style={{ color: 'var(--text-muted)' }}>
                 +{overflowCount}
               </span>
             )}
@@ -238,7 +238,7 @@ export default function SkillCard({
                   onManage()
                 }}
                 title={t('common.manageInstall')}
-                className="ml-auto shrink-0 rounded p-1 opacity-0 transition-opacity group-hover:opacity-100"
+                className="ml-auto shrink-0 rounded-md p-1 opacity-0 transition-all duration-150 group-hover:opacity-100 hover:bg-[var(--bg-hover)] cursor-pointer"
                 style={{ color: 'var(--accent-primary)' }}
               >
                 <Settings2 size={12} />
@@ -251,7 +251,7 @@ export default function SkillCard({
                   onDelete()
                 }}
                 title={t('common.delete')}
-                className="shrink-0 rounded p-1 opacity-0 transition-opacity group-hover:opacity-100"
+                className="shrink-0 rounded-md p-1 opacity-0 transition-all duration-150 group-hover:opacity-100 hover:bg-[var(--bg-hover)] cursor-pointer"
                 style={{ color: 'var(--color-error)' }}
               >
                 <Trash2 size={12} />
@@ -259,7 +259,7 @@ export default function SkillCard({
             </>
           )}
           {installed && (
-            <span className="shrink-0 w-1.5 h-1.5 rounded-full" style={{ background: 'var(--color-success)', boxShadow: '0 0 4px var(--color-success)' }} title={t('common.installedToAgents')} />
+            <span className="shrink-0 w-1.5 h-1.5 rounded-full" style={{ background: 'var(--color-success)', boxShadow: '0 0 6px var(--color-success)' }} title={t('common.installedToAgents')} />
           )}
         </div>
       </div>
