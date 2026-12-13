@@ -3,14 +3,19 @@
 import {domain} from '../models';
 import {app} from '../models';
 import {main} from '../models';
+import {vault} from '../models';
 import {config} from '../models';
 import {orchestration} from '../models';
 import {skills} from '../models';
 import {shellsettings} from '../models';
 
+export function AddLibrarySkillsToPersona(arg1:string,arg2:Array<string>):Promise<domain.PersonaDetail>;
+
 export function AddStarredRepoByKind(arg1:string,arg2:string):Promise<domain.StarRepo>;
 
 export function AddStarredRepoWithCredentialsByKind(arg1:string,arg2:string,arg3:string,arg4:string):Promise<domain.StarRepo>;
+
+export function AdoptPersona(arg1:app.AdoptPersonaCommand):Promise<main.PersonaAdoptResultDTO>;
 
 export function ApplyAppUpdate():Promise<void>;
 
@@ -18,7 +23,11 @@ export function BackupNow():Promise<void>;
 
 export function BatchSaveMCPServers(arg1:Array<app.SaveServerCommand>):Promise<app.ImportResult>;
 
+export function BindRestoredPersona(arg1:app.BindPersonaCommand):Promise<main.PersonaAdoptResultDTO>;
+
 export function CancelImportPrompts(arg1:string):Promise<void>;
+
+export function ChangeVaultPassword(arg1:string,arg2:string):Promise<vault.Status>;
 
 export function CheckAppUpdateAndNotify():Promise<main.AppUpdateInfo>;
 
@@ -40,6 +49,10 @@ export function DeleteMCPServer(arg1:string,arg2:boolean):Promise<void>;
 
 export function DeleteModuleMemory(arg1:string):Promise<void>;
 
+export function DeletePersona(arg1:string,arg2:boolean,arg3:boolean):Promise<void>;
+
+export function DeletePersonaFile(arg1:string,arg2:string):Promise<domain.PersonaDetail>;
+
 export function DeletePrompt(arg1:string):Promise<void>;
 
 export function DeletePromptCategory(arg1:string):Promise<void>;
@@ -47,6 +60,8 @@ export function DeletePromptCategory(arg1:string):Promise<void>;
 export function DeleteSkills(arg1:Array<string>):Promise<void>;
 
 export function DeleteSubagent(arg1:string):Promise<void>;
+
+export function DiscoverPersonas():Promise<Array<domain.DiscoveredPersona>>;
 
 export function DownloadAppUpdate(arg1:string):Promise<void>;
 
@@ -84,6 +99,12 @@ export function GetMCPServerDetail(arg1:string):Promise<app.ServerDetail>;
 
 export function GetMainMemory():Promise<main.MainMemoryDTO>;
 
+export function GetPersonaDefaultRestorePath(arg1:string):Promise<string>;
+
+export function GetPersonaDetail(arg1:string):Promise<domain.PersonaDetail>;
+
+export function GetPersonaPlatformRoots():Promise<domain.PlatformRoots>;
+
 export function GetSkillInstallStatus(arg1:string):Promise<Array<orchestration.SkillInstallStatusEntry>>;
 
 export function GetSkillMeta(arg1:string):Promise<domain.SkillMeta>;
@@ -93,6 +114,8 @@ export function GetSkillMetaByPath(arg1:string):Promise<domain.SkillMeta>;
 export function GetSubagentInstallStatus():Promise<Record<string, Array<string>>>;
 
 export function GetSubagentSourceInfo(arg1:string):Promise<main.SubagentSourceInfo>;
+
+export function GetVaultStatus():Promise<vault.Status>;
 
 export function ImportAgentSubagent(arg1:string,arg2:string):Promise<string>;
 
@@ -107,6 +130,8 @@ export function ImportStarSkills(arg1:Array<string>,arg2:string,arg3:string):Pro
 export function ImportStarSubagents(arg1:Array<string>,arg2:string,arg3:string,arg4:boolean):Promise<app.ImportFilesResult>;
 
 export function ImportSubagentsFromDir(arg1:string,arg2:string):Promise<number>;
+
+export function InitializeVault(arg1:string):Promise<vault.Status>;
 
 export function InstallSkillToAgents(arg1:string,arg2:Array<string>):Promise<orchestration.InstallSkillResult>;
 
@@ -130,6 +155,8 @@ export function ListMCPServers():Promise<Array<app.ServerSummary>>;
 
 export function ListModuleMemories():Promise<Array<main.ModuleMemoryDTO>>;
 
+export function ListPersonas():Promise<Array<domain.PersonaSummary>>;
+
 export function ListPromptCategories():Promise<Array<string>>;
 
 export function ListPrompts():Promise<Array<domain.Prompt>>;
@@ -151,6 +178,8 @@ export function ListSubagentCategories():Promise<Array<string>>;
 export function ListSubagentInstallTargets():Promise<Array<main.SubagentInstallTarget>>;
 
 export function ListSubagents():Promise<Array<domain.Subagent>>;
+
+export function LockVault():Promise<vault.Status>;
 
 export function MovePromptCategory(arg1:string,arg2:string):Promise<void>;
 
@@ -184,6 +213,8 @@ export function PushMCPServers(arg1:app.PushCommand):Promise<Array<app.PushAgent
 
 export function PushSelectedMemory(arg1:Array<string>,arg2:Array<string>,arg3:string):Promise<Array<main.PushResultDTO>>;
 
+export function ReadPersonaFile(arg1:string,arg2:string):Promise<string>;
+
 export function ReadSkillFileContent(arg1:string):Promise<string>;
 
 export function ReadStarSubagentFile(arg1:string):Promise<string>;
@@ -194,6 +225,8 @@ export function RemoveAgentMCPServer(arg1:string,arg2:string):Promise<void>;
 
 export function RemoveAgentSubagent(arg1:string,arg2:string):Promise<void>;
 
+export function RemovePersonaSkill(arg1:string,arg2:string):Promise<domain.PersonaDetail>;
+
 export function RemoveStarredRepoByKind(arg1:string,arg2:string):Promise<void>;
 
 export function RenameCategory(arg1:string,arg2:string):Promise<void>;
@@ -201,6 +234,8 @@ export function RenameCategory(arg1:string,arg2:string):Promise<void>;
 export function RenamePromptCategory(arg1:string,arg2:string):Promise<void>;
 
 export function ResolveGitConflict(arg1:boolean):Promise<void>;
+
+export function ResolvePersonaConflict(arg1:app.ResolveConflictCommand):Promise<domain.PersonaDetail>;
 
 export function RestoreFromCloud():Promise<void>;
 
@@ -216,6 +251,10 @@ export function SaveMemoryPushConfig(arg1:string,arg2:string,arg3:boolean):Promi
 
 export function SaveModuleMemory(arg1:string,arg2:string):Promise<main.ModuleMemoryDTO>;
 
+export function SavePersonaFile(arg1:string,arg2:string,arg3:string):Promise<domain.PersonaDetail>;
+
+export function SavePersonaPlatformRoots(arg1:domain.PlatformRoots):Promise<domain.PlatformRoots>;
+
 export function ScanAgentSkills(arg1:string):Promise<Array<domain.AgentSkillCandidate>>;
 
 export function ScanAllAgentMCPServers():Promise<Array<app.ScannedAgentServer>>;
@@ -228,13 +267,19 @@ export function SetSkippedUpdateVersion(arg1:string):Promise<void>;
 
 export function SwitchBuiltinSubagentSource(arg1:string,arg2:string):Promise<app.SyncResult>;
 
+export function SyncAllPersonas():Promise<Array<domain.SyncReport>>;
+
 export function SyncBuiltinSubagentRepo(arg1:string):Promise<app.SyncResult>;
+
+export function SyncPersona(arg1:string):Promise<domain.SyncReport>;
 
 export function TestProxyConnection(arg1:string,arg2:shellsettings.ProxyConfig):Promise<main.ProxyConnectionTestResult>;
 
 export function UninstallSkillFromAgents(arg1:string,arg2:Array<string>):Promise<void>;
 
 export function UninstallSubagentsFromAgents(arg1:Array<string>,arg2:Array<string>):Promise<void>;
+
+export function UnlockVault(arg1:string):Promise<vault.Status>;
 
 export function UpdateAllStarredRepos():Promise<void>;
 

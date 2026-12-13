@@ -25,6 +25,7 @@ import (
 	platformgit "github.com/shinerio/skillflow/core/platform/git"
 	"github.com/shinerio/skillflow/core/platform/logging"
 	"github.com/shinerio/skillflow/core/platform/upgrade"
+	"github.com/shinerio/skillflow/core/platform/vault"
 	readmodelskills "github.com/shinerio/skillflow/core/readmodel/skills"
 	"github.com/shinerio/skillflow/core/readmodel/viewstate"
 	skillcatalogapp "github.com/shinerio/skillflow/core/skillcatalog/app"
@@ -49,6 +50,8 @@ type App struct {
 	autostartFactory   func() (launchAtLoginController, error)
 	memoryService      *memorycatalogapp.MemoryService
 	memoryPushService  *memorycatalogapp.PushService
+	vault              *vault.Manager
+	vaultMu            sync.Mutex
 
 	// Git sync state
 	gitConflictMu      sync.Mutex
@@ -205,6 +208,7 @@ func (a *App) applyRuntime(rt *daemonruntime.Runtime) {
 	a.viewCache = rt.ViewCache
 	a.memoryService = rt.MemoryService
 	a.memoryPushService = rt.MemoryPushService
+	a.vault = rt.Vault
 }
 
 // proxyHTTPClient builds an *http.Client configured according to the saved proxy settings.
@@ -364,6 +368,7 @@ func (a *App) runBackup() error {
 
 func (a *App) runBackupWithConfig(cfg config.AppConfig) error {
 	a.logInfof("backup started (provider=%s)", cfg.Cloud.Provider)
+	a.collectPersonasForBackup()
 	profile := a.backupProfile(cfg)
 	isGit := profile.Provider == backupdomain.GitProviderName
 	result, err := a.newBackupService().RunBackup(a.ctx, profile,

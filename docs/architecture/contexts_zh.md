@@ -9,6 +9,7 @@
 | `memorycatalog` | 核心域 | 主记忆与模块记忆、各智能体自动同步配置，以及受管记忆与规则文件分发 |
 | `subagentcatalog` | 核心域 | 子代理角色库，及其向各智能体 persona 目录的安装/卸载 |
 | `mcpcatalog` | 核心域 | MCP 服务定义库、本地敏感密钥门禁，以及向各智能体全局配置文件的无损合并与反向纳管 |
+| `personacatalog` | 核心域 | 独立数字分身（Orca bots、OpenClaw workspace、Hermes profile 与自定义目录）、三方双向同步、冲突解决，以及借助 `core/platform/vault` 实现的敏感配置加密镜像 |
 | `agentintegration` | 核心域 | Agent 定义、技能安装/卸载（软链接或拷贝）与拉取语义，以及本机安装记录 |
 | `skillsource` | 支撑域 | 被跟踪的仓库（`skill` / `subagent` / `mcp`）、逻辑 SkillSource 与来源发现状态 |
 | `backup` | 支撑域 | 备份与恢复规划 |
