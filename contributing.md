@@ -16,7 +16,6 @@ make install-frontend
 make dev
 make test
 make build
-make build-cloud PROVIDERS="aws,google"
 ```
 
 Notes:
@@ -33,11 +32,9 @@ Notes:
 | Target | Description |
 |--------|-------------|
 | `make dev` | Run Wails dev mode with frontend hot reload |
-| `make build` | Build the production app with all cloud providers |
-| `make build-cloud PROVIDERS="aws,google"` | Build with selected cloud providers only |
+| `make build` | Build the production desktop app |
 | `make build-server` | Build the headless Linux server binaries (`linux/amd64`, `linux/arm64`) |
 | `make test` | Run core Go tests and frontend unit tests |
-| `make test-cloud PROVIDERS="aws,google"` | Run Go tests with selected cloud providers only |
 | `make test-server` | Run Go tests for the headless server build (`-tags server`) |
 | `make tidy` | Sync Go module dependencies |
 | `make generate` | Regenerate Wails TypeScript bindings |

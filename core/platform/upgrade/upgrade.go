@@ -63,6 +63,7 @@ func migrateJSONFile(path string, migrate func(map[string]any) (bool, error)) er
 const (
 	legacyGeminiAgentName = "gemini-cli"
 	antigravityAgentName  = "antigravity"
+	gitCloudProviderName  = "git"
 )
 
 func migrateSharedConfig(payload map[string]any) (bool, error) {
@@ -75,6 +76,7 @@ func migrateSharedConfig(payload map[string]any) (bool, error) {
 		delete(payload, "skillStatusVisibility")
 		changed = true
 	}
+	changed = pruneRemovedCloudProvidersShared(payload) || changed
 	return changed, nil
 }
 
@@ -93,6 +95,7 @@ func migrateLocalConfig(payload map[string]any, dataDir string) (bool, error) {
 			changed = true
 		}
 	}
+	changed = pruneRemovedCloudProvidersLocal(payload) || changed
 	changed = remapAntigravityPaths(payload) || changed
 	if _, ok := payload["repoCacheDir"]; !ok || isEmptyJSONValue(payload["repoCacheDir"]) {
 		payload["repoCacheDir"] = filepath.ToSlash(filepath.Join(dataDir, "cache", "repos"))
@@ -103,6 +106,60 @@ func migrateLocalConfig(payload map[string]any, dataDir string) (bool, error) {
 		changed = true
 	}
 	return changed, nil
+}
+
+func pruneRemovedCloudProvidersShared(payload map[string]any) bool {
+	changed := false
+	hasGitProfile := false
+	if profiles, ok := payload["cloudProfiles"].(map[string]any); ok {
+		for key := range profiles {
+			if strings.TrimSpace(key) == gitCloudProviderName {
+				hasGitProfile = true
+				continue
+			}
+			delete(profiles, key)
+			changed = true
+		}
+		if len(profiles) == 0 {
+			delete(payload, "cloudProfiles")
+			changed = true
+		}
+	}
+	if cloud, ok := payload["cloud"].(map[string]any); ok {
+		provider, _ := cloud["provider"].(string)
+		trimmed := strings.TrimSpace(provider)
+		if trimmed != "" && trimmed != gitCloudProviderName {
+			if hasGitProfile {
+				cloud["provider"] = gitCloudProviderName
+			} else {
+				cloud["provider"] = ""
+			}
+			cloud["enabled"] = false
+			delete(cloud, "bucketName")
+			delete(cloud, "remotePath")
+			delete(cloud, "credentials")
+			changed = true
+		}
+	}
+	return changed
+}
+
+func pruneRemovedCloudProvidersLocal(payload map[string]any) bool {
+	changed := false
+	if credsByProvider, ok := payload["cloudCredentialsByProvider"].(map[string]any); ok {
+		for key := range credsByProvider {
+			if strings.TrimSpace(key) == gitCloudProviderName {
+				continue
+			}
+			delete(credsByProvider, key)
+			changed = true
+		}
+		if len(credsByProvider) == 0 {
+			delete(payload, "cloudCredentialsByProvider")
+			changed = true
+		}
+	}
+	return changed
 }
 
 func migrateMemoryLocalConfig(payload map[string]any) (bool, error) {

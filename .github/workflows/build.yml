@@ -74,7 +74,7 @@ jobs:
           '
       - name: Build
         working-directory: cmd/skillflow
-        run: wails build -platform ${{ matrix.arch == 'arm64' && 'darwin/arm64' || matrix.os == 'windows-latest' && 'windows/amd64' || 'darwin/amd64' }} -ldflags "-X main.Version=${{ steps.build-version.outputs.build_version }}"
+        run: wails build -trimpath -platform ${{ matrix.arch == 'arm64' && 'darwin/arm64' || matrix.os == 'windows-latest' && 'windows/amd64' || 'darwin/amd64' }} -ldflags "-s -w -X main.Version=${{ steps.build-version.outputs.build_version }}"
 
       # macOS: package .app bundle into a drag-to-install DMG
       - name: Package macOS DMG

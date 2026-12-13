@@ -16,7 +16,10 @@ import (
 	"github.com/shinerio/skillflow/core/platform/logging"
 )
 
-const helperNotifyTimeout = 3 * time.Second
+const (
+	helperNotifyTimeout = 3 * time.Second
+	uiStopGraceTimeout  = 3 * time.Second
+)
 
 var (
 	startDaemonServiceFn   = daemonruntime.StartService
@@ -37,6 +40,7 @@ type helperController struct {
 	uiArgs        []string
 	uiMu          sync.Mutex
 	uiCmd         *exec.Cmd
+	uiDone        chan struct{}
 }
 
 func bootstrapHelperProcess(uiArgs []string) error {
@@ -151,6 +155,17 @@ func (h *helperController) ensureUIRunningAndFocused() error {
 	}
 
 	_ = os.Remove(uiControlPath())
+	if h.uiCmd != nil && h.uiDone != nil {
+		// Previous UI process may be tearing down (for example after window close
+		// while WebView2/WKWebView finishes shutdown). Wait briefly before relaunching.
+		done := h.uiDone
+		h.uiMu.Unlock()
+		select {
+		case <-done:
+		case <-time.After(uiStopGraceTimeout):
+		}
+		h.uiMu.Lock()
+	}
 	if h.uiCmd == nil {
 		if err := h.launchUIProcessLocked(); err != nil {
 			return err
@@ -161,6 +176,11 @@ func (h *helperController) ensureUIRunningAndFocused() error {
 	for time.Now().Before(deadline) {
 		if err := sendUIControlCommandFn(controlCommandShow); err == nil {
 			return nil
+		}
+		if h.uiCmd == nil {
+			if err := h.launchUIProcessLocked(); err != nil {
+				return err
+			}
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
@@ -179,17 +199,21 @@ func (h *helperController) launchUIProcessLocked() error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	done := make(chan struct{})
 	h.uiCmd = cmd
+	h.uiDone = done
 	h.logInfof("helper ui launch started, pid=%d", cmd.Process.Pid)
 
-	go func(cmd *exec.Cmd) {
+	go func(cmd *exec.Cmd, done chan struct{}) {
 		_ = cmd.Wait()
 		h.uiMu.Lock()
 		if h.uiCmd == cmd {
 			h.uiCmd = nil
+			h.uiDone = nil
 		}
 		h.uiMu.Unlock()
-	}(cmd)
+		close(done)
+	}(cmd, done)
 
 	return nil
 }
@@ -197,10 +221,20 @@ func (h *helperController) launchUIProcessLocked() error {
 func (h *helperController) stopUI() error {
 	h.uiMu.Lock()
 	cmd := h.uiCmd
+	done := h.uiDone
 	h.uiMu.Unlock()
 
 	err := sendUIControlCommandFn(controlCommandQuit)
 	if err == nil {
+		if done != nil {
+			select {
+			case <-done:
+			case <-time.After(uiStopGraceTimeout):
+				if cmd != nil && cmd.Process != nil {
+					_ = cmd.Process.Kill()
+				}
+			}
+		}
 		h.clearTrackedUIProcess(cmd)
 		return nil
 	}
@@ -224,6 +258,7 @@ func (h *helperController) clearTrackedUIProcess(cmd *exec.Cmd) {
 	defer h.uiMu.Unlock()
 	if h.uiCmd == cmd {
 		h.uiCmd = nil
+		h.uiDone = nil
 	}
 }
 

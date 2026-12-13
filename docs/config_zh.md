@@ -94,18 +94,11 @@
   "cloudProfiles": {
     "git": {
       "bucketName": "",
-      "remotePath": "team-a/backup/skillflow/",
+      "remotePath": "skillflow/",
       "credentials": {
         "repo_url": "https://github.com/example/skillflow-backup.git",
         "branch": "main",
         "username": "alice"
-      }
-    },
-    "aws": {
-      "bucketName": "skillflow-backup",
-      "remotePath": "nightly/skillflow/",
-      "credentials": {
-        "region": "us-east-1"
       }
     }
   },
@@ -126,13 +119,13 @@
 | `agents[].name` | string | 内置智能体名，例如 `claude-code`、`codex`、`copilot`、`antigravity`、`opencode`、`openclaw`、`pi`、`deepseek-harness`。 |
 | `agents[].enabled` | boolean | 该内置智能体是否在界面与扫描/推送流程中启用。 |
 | `cloud` | object | 当前选中的云备份提供方及调度状态。 |
-| `cloud.provider` | string | 当前激活的 provider 名称，例如 `git`、`aws`、`aliyun`、`azure`、`google`、`huawei`、`tencent`。 |
+| `cloud.provider` | string | 当前激活的 provider 名称（`git`）。旧版非 Git 对象存储配置会在启动割接时自动清理。 |
 | `cloud.enabled` | boolean | 是否启用云备份。 |
 | `cloud.syncIntervalMinutes` | number | 自动备份间隔（分钟）。`0` 表示“仅在状态变更后备份”。 |
-| `cloudProfiles` | object | 以 provider 名称为键的 provider 级同步安全配置。 |
-| `cloudProfiles.<provider>.bucketName` | string | 对象存储 provider 使用的 bucket/container 名称；`git` 一般为空。 |
-| `cloudProfiles.<provider>.remotePath` | string | provider 根目录下的远端前缀。保存时会被规范化为以 `skillflow/` 结尾。 |
-| `cloudProfiles.<provider>.credentials` | object | 允许同步的 provider 配置项，例如 endpoint 或 repo URL。敏感项会拆分到 `config_local.json`。 |
+| `cloudProfiles` | object | 以 provider 名称（`git`）为键的同步安全配置。 |
+| `cloudProfiles.<provider>.bucketName` | string | 保留字段；`git` 下为空。 |
+| `cloudProfiles.<provider>.remotePath` | string | 规范化备份前缀（`skillflow/`）。 |
+| `cloudProfiles.<provider>.credentials` | object | 允许同步的 Git 仓库配置项（`repo_url`、`branch`、`username`）。敏感凭据（如 `token`）会拆分到 `config_local.json`。 |
 | `skippedUpdateVersion` | string | 用户在启动更新提示里选择“跳过此版本”后记录的应用版本号。 |
 | `subagentSourceLang` | string | **我的子代理**的内置源语言。`""`（默认）表示自动跟随界面语言，`"en"` 固定英文仓库（`msitarzewski/agency-agents`），`"zh"` 固定中文仓库（`jnMetaCode/agency-agents-zh`）。持久化并随云备份同步。 |
 
@@ -144,13 +137,9 @@
 
 | Provider | 保存在 `config.json` 的键 | 作用 |
 |----------|---------------------------|------|
-| `aliyun` | `endpoint` | OSS 的 endpoint 主机名。 |
-| `aws` | `region` | AWS S3 区域。 |
-| `azure` | `account_name`, `service_url` | Azure Storage 账号标识与服务地址。 |
 | `git` | `repo_url`, `branch`, `username` | 远端 Git 仓库地址、分支、可选的 HTTPS 用户名。 |
-| `google` | 无 | Google 凭据始终只保存在本地。 |
-| `huawei` | `endpoint` | OBS 的 endpoint 主机名。 |
-| `tencent` | `endpoint` | COS 的 endpoint 主机名。 |
+
+启动时，`core/platform/upgrade` 会自动清理已下线的对象存储条目（`aliyun`、`aws`、`azure`、`google`、`huawei`、`tencent`）。若旧版 `cloud.provider` 指向已移除的对象存储，启动割接会将其关闭，并在存在 `git` 配置时切至 `git`（否则清空）。
 
 ## `config_local.json`
 
@@ -224,13 +213,6 @@
   "cloudCredentialsByProvider": {
     "git": {
       "token": "ghp_xxx"
-    },
-    "aws": {
-      "access_key_id": "AKIA...",
-      "secret_access_key": "secret"
-    },
-    "google": {
-      "service_account_json": "{\"type\":\"service_account\",\"project_id\":\"demo\"}"
     }
   },
   "proxy": {
@@ -275,13 +257,7 @@
 
 | Provider | 保存在 `config_local.json` 的键 | 作用 |
 |----------|---------------------------------|------|
-| `aliyun` | `access_key_id`, `access_key_secret` | OSS 访问密钥对。 |
-| `aws` | `access_key_id`, `secret_access_key` | AWS 访问密钥对。 |
-| `azure` | `account_key` | Azure Storage 账号密钥。 |
 | `git` | `token` | HTTPS 访问令牌。 |
-| `google` | `service_account_json` | 内联 service-account JSON，或本地密钥文件路径。 |
-| `huawei` | `access_key_id`, `secret_access_key` | OBS 访问密钥对。 |
-| `tencent` | `secret_id`, `secret_key` | COS 凭据对。 |
 
 ## `star_repos.json`
 

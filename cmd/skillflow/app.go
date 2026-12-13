@@ -276,7 +276,7 @@ func (a *App) quitApp() {
 }
 
 func (a *App) shouldQuitUIProcessOnClose() bool {
-	return goruntime.GOOS == "darwin" && activeProcessRole == processRoleUI && helperBootstrapEnabled()
+	return activeProcessRole == processRoleUI && helperBootstrapEnabled()
 }
 
 func (a *App) beginUIQuit() bool {

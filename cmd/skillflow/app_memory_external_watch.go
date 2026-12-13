@@ -3,12 +3,15 @@ package main
 import (
 	"context"
 	"os"
+	"path/filepath"
+	"sync"
 	"time"
 )
 
 const (
-	memoryExternalWatchDuration = 10 * time.Minute
-	memoryExternalWatchInterval = 500 * time.Millisecond
+	memoryExternalWatchDuration    = 10 * time.Minute
+	memoryExternalWatchInterval    = 1 * time.Second
+	memoryExternalWatchMaxInterval = 3 * time.Second
 )
 
 type memoryFileStamp struct {
@@ -16,12 +19,20 @@ type memoryFileStamp struct {
 	size    int64
 }
 
+var (
+	externalMemoryWatchMu     sync.Mutex
+	externalMemoryWatchCancel = map[string]context.CancelFunc{}
+)
+
 func watchMemoryFileChanges(ctx context.Context, path string, interval time.Duration, onChange func()) {
 	if path == "" || onChange == nil {
 		return
 	}
-	if interval <= 0 {
-		interval = memoryExternalWatchInterval
+	baseInterval := interval
+	maxInterval := interval
+	if baseInterval <= 0 {
+		baseInterval = memoryExternalWatchInterval
+		maxInterval = memoryExternalWatchMaxInterval
 	}
 
 	current, err := readMemoryFileStamp(path)
@@ -30,26 +41,37 @@ func watchMemoryFileChanges(ctx context.Context, path string, interval time.Dura
 	}
 
 	go func() {
-		ticker := time.NewTicker(interval)
+		wait := baseInterval
+		timer := time.NewTimer(wait)
 		deadline := time.NewTimer(memoryExternalWatchDuration)
-		defer ticker.Stop()
+		defer timer.Stop()
 		defer deadline.Stop()
 
+		idleTicks := 0
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-deadline.C:
 				return
-			case <-ticker.C:
+			case <-timer.C:
 				next, err := readMemoryFileStamp(path)
-				if err != nil {
-					continue
-				}
-				if next != current {
+				if err == nil && next != current {
 					current = next
+					idleTicks = 0
+					wait = baseInterval
 					onChange()
+				} else if maxInterval > wait {
+					idleTicks++
+					if idleTicks >= 5 {
+						wait *= 2
+						if wait > maxInterval {
+							wait = maxInterval
+						}
+						idleTicks = 0
+					}
 				}
+				timer.Reset(wait)
 			}
 		}
 	}()
@@ -68,12 +90,22 @@ func (a *App) watchExternalMemoryChanges(memoryType, moduleName, path string) {
 		return
 	}
 
-	ctx := a.ctx
-	if ctx == nil {
-		ctx = context.Background()
+	parentCtx := a.ctx
+	if parentCtx == nil {
+		parentCtx = context.Background()
 	}
 
-	watchMemoryFileChanges(ctx, path, memoryExternalWatchInterval, func() {
+	cleanPath := filepath.Clean(path)
+	watchCtx, cancel := context.WithCancel(parentCtx)
+
+	externalMemoryWatchMu.Lock()
+	if prevCancel, ok := externalMemoryWatchCancel[cleanPath]; ok {
+		prevCancel()
+	}
+	externalMemoryWatchCancel[cleanPath] = cancel
+	externalMemoryWatchMu.Unlock()
+
+	watchMemoryFileChanges(watchCtx, cleanPath, 0, func() {
 		payload := map[string]interface{}{"type": memoryType}
 		if moduleName != "" {
 			payload["name"] = moduleName
