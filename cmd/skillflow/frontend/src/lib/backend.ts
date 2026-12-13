@@ -162,6 +162,7 @@ export const ListMCPPushTargets = () => backendClient.invoke<any[]>('ListMCPPush
 export const SaveMCPPushConfig = (agentName: string, mode: string, autoPush: boolean) => backendClient.invoke<void>('SaveMCPPushConfig', agentName, mode, autoPush)
 export const PreviewPushMCPServers = (cmd: any) => backendClient.invoke<any>('PreviewPushMCPServers', cmd)
 export const PushMCPServers = (cmd: any) => backendClient.invoke<any[]>('PushMCPServers', cmd)
+export const SyncMCPTarget = (agentName: string) => backendClient.invoke<any>('SyncMCPTarget', agentName)
 export const UpdateMCPServerAgents = (serverName: string, agentNames: string[], forceOverwrite: boolean) => backendClient.invoke<any>('UpdateMCPServerAgents', serverName, agentNames, forceOverwrite)
 export const ScanAllAgentMCPServers = () => backendClient.invoke<any[]>('ScanAllAgentMCPServers')
 export const ImportMCPFromAgents = (cmd: any) => backendClient.invoke<any>('ImportMCPFromAgents', cmd)

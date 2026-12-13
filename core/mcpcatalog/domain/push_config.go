@@ -36,6 +36,8 @@ type SyncStatus string
 
 const (
 	SyncStatusSynced         SyncStatus = "synced"
+	SyncStatusIdle           SyncStatus = "idle"
+	SyncStatusManual         SyncStatus = "manual"
 	SyncStatusPendingPush    SyncStatus = "pendingPush"
 	SyncStatusPendingSecrets SyncStatus = "pendingSecrets"
 	SyncStatusNeverPushed    SyncStatus = "neverPushed"
