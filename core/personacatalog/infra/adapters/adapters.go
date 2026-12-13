@@ -192,6 +192,22 @@ func (OrcaAdapter) ReadMetadata(localDir string) (name, slug, agent, avatar stri
 	return name, slug, strings.TrimSpace(parsed.Agent), strings.TrimSpace(parsed.Avatar)
 }
 
+// ReadOrcaBotID returns the host-local Orca bot ID from <localDir>/bot.json.
+// When a bot is deleted and recreated in Orca at the same folder path, Orca
+// assigns a new ID so SkillFlow can recognize it as a fresh target rather than
+// treating its untouched starter files as user edits.
+func ReadOrcaBotID(localDir string) string {
+	raw, err := os.ReadFile(filepath.Join(localDir, "bot.json"))
+	if err != nil {
+		return ""
+	}
+	var parsed orcaBotJSON
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(parsed.ID)
+}
+
 // ReconcileLocalArtifacts keeps Orca's runtime skill projection directories
 // (.agents/skills/<name> and .claude/skills/<name>) in sync with <bot>/skills/<name>.
 // Because those projection symlinks contain machine-specific absolute paths,

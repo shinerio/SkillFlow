@@ -98,6 +98,7 @@ type Persona struct {
 type LocalBinding struct {
 	PersonaID     string    `json:"personaId"`
 	LocalPath     string    `json:"localPath"`
+	HostBotID     string    `json:"hostBotId,omitempty"`
 	AutoSync      *bool     `json:"autoSync,omitempty"`
 	LastSyncedAt  time.Time `json:"lastSyncedAt,omitempty"`
 	LastSyncError string    `json:"lastSyncError,omitempty"`
@@ -146,16 +147,18 @@ type ConflictRecord struct {
 }
 
 type DiscoveredPersona struct {
-	Platform    Platform `json:"platform"`
-	Slug        string   `json:"slug"`
-	Name        string   `json:"name"`
-	Agent       string   `json:"agent,omitempty"`
-	Avatar      string   `json:"avatar,omitempty"`
-	LocalPath   string   `json:"localPath"`
-	FileCount   int      `json:"fileCount"`
-	SkillCount  int      `json:"skillCount"`
-	HasSecrets  bool     `json:"hasSecrets"`
-	AlreadyManaged bool  `json:"alreadyManaged"`
+	Platform           Platform `json:"platform"`
+	Slug               string   `json:"slug"`
+	Name               string   `json:"name"`
+	Agent              string   `json:"agent,omitempty"`
+	Avatar             string   `json:"avatar,omitempty"`
+	LocalPath          string   `json:"localPath"`
+	FileCount          int      `json:"fileCount"`
+	SkillCount         int      `json:"skillCount"`
+	HasSecrets         bool     `json:"hasSecrets"`
+	AlreadyManaged     bool     `json:"alreadyManaged"`
+	MatchedPersonaID   string   `json:"matchedPersonaId,omitempty"`
+	MatchedPersonaName string   `json:"matchedPersonaName,omitempty"`
 }
 
 type PersonaFileEntry struct {

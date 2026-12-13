@@ -710,7 +710,7 @@ Locations: `<AppDataDir>/personas_local.json` and `<AppDataDir>/personas/<id>/sy
 
 Local-only persona state (both match `*local.json` and are excluded from cloud backup and Git sync):
 
-- `personas_local.json` stores local `platformRoots` (`orca`, `openclaw`, `hermes`) and per-persona `bindings` (`localPath`, `autoSync`, `lastSyncedAt`, `lastSyncError`). `autoSync` controls whether a bound persona participates in automatic sync (pre-backup collect, post-restore apply, and **Auto-Sync Now**) on this device only (defaults to `true`; manual **Sync Now** always works). Default roots adapt per OS and honor official env overrides:
+- `personas_local.json` stores local `platformRoots` (`orca`, `openclaw`, `hermes`) and per-persona `bindings` (`localPath`, `hostBotId`, `autoSync`, `lastSyncedAt`, `lastSyncError`). `hostBotId` records the host-local Orca `bot.json` ID so deleting and recreating an Orca bot at the same folder path cleanly triggers fresh restore instead of treating starter templates as local edits. `autoSync` controls whether a bound persona participates in automatic sync (pre-backup collect, post-restore apply, and **Auto-Sync Now**) on this device only (defaults to `true`; manual **Sync Now** always works). Default roots adapt per OS and honor official env overrides:
   - **Orca**: `~/.orca/bots` (macOS/Linux) / `%USERPROFILE%\.orca\bots` (Windows)
   - **OpenClaw**: `$OPENCLAW_WORKSPACE_DIR` if set, else `~/.openclaw/workspace` (macOS/Linux) / `%USERPROFILE%\.openclaw\workspace` (Windows)
   - **Hermes Agent**: `$HERMES_HOME` if set, else `~/.hermes` (macOS/Linux) / `%LOCALAPPDATA%\hermes` (Windows)
