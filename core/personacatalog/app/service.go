@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -12,8 +13,10 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/shinerio/skillflow/core/agentintegration/infra/link"
 	"github.com/shinerio/skillflow/core/personacatalog/domain"
 	"github.com/shinerio/skillflow/core/personacatalog/infra/adapters"
 	"github.com/shinerio/skillflow/core/personacatalog/infra/repository"
@@ -105,10 +108,10 @@ func (s *Service) DiscoverPersonas() ([]domain.DiscoveredPersona, error) {
 	if err != nil {
 		return nil, err
 	}
-	boundPaths := map[string]struct{}{}
+	boundPaths := make([]string, 0, len(state.Bindings))
 	for _, b := range state.Bindings {
 		if strings.TrimSpace(b.LocalPath) != "" {
-			boundPaths[filepath.Clean(adapters.ExpandPath(b.LocalPath))] = struct{}{}
+			boundPaths = append(boundPaths, filepath.Clean(adapters.ExpandPath(b.LocalPath)))
 		}
 	}
 
@@ -131,7 +134,12 @@ func (s *Service) DiscoverPersonas() ([]domain.DiscoveredPersona, error) {
 		}
 		for i := range found {
 			cleaned := filepath.Clean(adapters.ExpandPath(found[i].LocalPath))
-			_, found[i].AlreadyManaged = boundPaths[cleaned]
+			for _, bp := range boundPaths {
+				if link.SamePath(bp, cleaned) {
+					found[i].AlreadyManaged = true
+					break
+				}
+			}
 			out = append(out, found[i])
 		}
 	}
@@ -158,7 +166,7 @@ func (s *Service) AdoptPersona(cmd AdoptPersonaCommand) (*domain.PersonaSummary,
 		return nil, nil, err
 	}
 	for _, existing := range state.Bindings {
-		if filepath.Clean(adapters.ExpandPath(existing.LocalPath)) == localPath {
+		if link.SamePath(adapters.ExpandPath(existing.LocalPath), localPath) {
 			return nil, nil, domain.ErrPersonaAlreadyBound
 		}
 	}
@@ -247,7 +255,7 @@ func (s *Service) BindRestoredPersona(cmd BindPersonaCommand) (*domain.PersonaSu
 		return nil, nil, err
 	}
 	for id, existing := range state.Bindings {
-		if id != persona.ID && filepath.Clean(adapters.ExpandPath(existing.LocalPath)) == localPath {
+		if id != persona.ID && link.SamePath(adapters.ExpandPath(existing.LocalPath), localPath) {
 			return nil, nil, domain.ErrPersonaAlreadyBound
 		}
 	}
@@ -1454,8 +1462,15 @@ func unionKeys(localFiles map[string]string, mirrorFiles map[string]repository.M
 	return out
 }
 
+// sha256Hex computes a cross-OS canonical content hash.
+// For valid UTF-8 text without NUL bytes, CRLF is normalized to LF so Windows
+// Git checkouts (core.autocrlf=true) do not cause false conflicts with macOS/Linux.
 func sha256Hex(b []byte) string {
-	sum := sha256.Sum256(b)
+	normalized := b
+	if bytes.IndexByte(b, 0) == -1 && utf8.Valid(b) && bytes.Contains(b, []byte("\r\n")) {
+		normalized = bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))
+	}
+	sum := sha256.Sum256(normalized)
 	return hex.EncodeToString(sum[:])
 }
 

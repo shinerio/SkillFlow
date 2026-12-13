@@ -710,6 +710,9 @@ Locations: `<AppDataDir>/personas_local.json` and `<AppDataDir>/personas/<id>/sy
 
 Local-only persona state (both match `*local.json` and are excluded from cloud backup and Git sync):
 
-- `personas_local.json` stores local `platformRoots` (`orca`, `openclaw`, `hermes`) and per-persona `bindings` (`localPath`, `lastSyncedAt`, `lastSyncError`).
+- `personas_local.json` stores local `platformRoots` (`orca`, `openclaw`, `hermes`) and per-persona `bindings` (`localPath`, `lastSyncedAt`, `lastSyncError`). Default roots adapt per OS and honor official env overrides:
+  - **Orca**: `~/.orca/bots` (macOS/Linux) / `%USERPROFILE%\.orca\bots` (Windows)
+  - **OpenClaw**: `$OPENCLAW_WORKSPACE_DIR` if set, else `~/.openclaw/workspace` (macOS/Linux) / `%USERPROFILE%\.openclaw\workspace` (Windows)
+  - **Hermes Agent**: `$HERMES_HOME` if set, else `~/.hermes` (macOS/Linux) / `%LOCALAPPDATA%\hermes` (Windows)
 - `sync_state_local.json` stores plaintext SHA-256 `baseHash` records (`files`) and pending `conflicts` used by the three-way sync engine.
 - Overwritten local files are snapshotted to `<AppDataDir>/runtime/persona-backups/<id>/<timestamp>/` (local-only, capped at 5 snapshots per persona).

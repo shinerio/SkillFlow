@@ -207,6 +207,32 @@ func TestThreeWaySyncConflictsAndLibrarySkills(t *testing.T) {
 	assert.False(t, link.IsLink(filepath.Join(botDir, ".claude", "skills", "code-audit")))
 }
 
+func TestCrossOSCRLFDoesNotCauseFalseConflicts(t *testing.T) {
+	dataDir := t.TempDir()
+	botDir := filepath.Join(t.TempDir(), "cross-os-bot")
+	writeTestFile(t, filepath.Join(botDir, "bot.json"), `{"id":"3","name":"CrossOS","agent":"pi"}`)
+	writeTestFile(t, filepath.Join(botDir, "AGENTS.md"), "# Rules\nLine 1\nLine 2\n")
+
+	vaultMgr := vault.NewManager(dataDir)
+	repo := repository.NewFilesystemRepository(dataDir, filepath.Join(dataDir, "runtime", "persona-backups"))
+	svc := personaapp.NewService(repo, vaultMgr, nil)
+
+	summary, _, err := svc.AdoptPersona(personaapp.AdoptPersonaCommand{
+		Platform:  domain.PlatformOrca,
+		LocalPath: botDir,
+	})
+	require.NoError(t, err)
+
+	// Simulate Windows Git checkout converting Mirror file to CRLF while local has LF.
+	writeTestFile(t, repo.MirrorFilePath(summary.ID, "AGENTS.md", false), "# Rules\r\nLine 1\r\nLine 2\r\n")
+
+	report, err := svc.SyncPersona(summary.ID)
+	require.NoError(t, err)
+	assert.Empty(t, report.Conflicts)
+	assert.Empty(t, report.MirrorToLocal)
+	assert.Empty(t, report.LocalToMirror)
+}
+
 func copySyncedOnly(srcRoot, dstRoot string) error {
 	return filepath.WalkDir(srcRoot, func(p string, d os.DirEntry, err error) error {
 		if err != nil || p == srcRoot {

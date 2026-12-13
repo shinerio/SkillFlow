@@ -708,6 +708,9 @@
 
 仅本机保存的数字分身本地状态（均匹配 `*local.json`，自动排除在云备份与 Git 同步之外）：
 
-- `personas_local.json` 保存各平台扫描根目录 `platformRoots`（`orca`、`openclaw`、`hermes`）以及本机路径绑定 `bindings`（`localPath`、`lastSyncedAt`、`lastSyncError`）。
+- `personas_local.json` 保存各平台扫描根目录 `platformRoots`（`orca`、`openclaw`、`hermes`）以及本机路径绑定 `bindings`（`localPath`、`lastSyncedAt`、`lastSyncError`）。默认路径按操作系统自适应并优先读取官方环境变量：
+  - **Orca**：`~/.orca/bots`（macOS / Linux）/ `%USERPROFILE%\.orca\bots`（Windows）
+  - **OpenClaw**：优先 `$OPENCLAW_WORKSPACE_DIR`，否则 `~/.openclaw/workspace`（macOS / Linux）/ `%USERPROFILE%\.openclaw\workspace`（Windows）
+  - **Hermes Agent**：优先 `$HERMES_HOME`，否则 `~/.hermes`（macOS / Linux）/ `%LOCALAPPDATA%\hermes`（Windows）
 - `sync_state_local.json` 保存三方同步使用的明文 SHA-256 基准哈希（`files`）与挂起冲突记录（`conflicts`）。
 - 从镜像覆盖写回本机文件前，原文件会自动快照备份到 `<AppDataDir>/runtime/persona-backups/<id>/<timestamp>/`（仅本机保存，每个分身最多保留 5 份）。

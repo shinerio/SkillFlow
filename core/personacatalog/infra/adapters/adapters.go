@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -20,12 +22,48 @@ type PlatformAdapter interface {
 	ReconcileLocalArtifacts(localDir string) error
 }
 
+var winEnvVarPattern = regexp.MustCompile(`%([A-Za-z_][A-Za-z0-9_]*)%`)
+
 func DefaultPlatformRoots() domain.PlatformRoots {
 	home, _ := os.UserHomeDir()
+	return DefaultPlatformRootsFor(runtime.GOOS, home, os.Getenv)
+}
+
+// DefaultPlatformRootsFor computes OS-specific default discovery and restore
+// roots across macOS, Windows, and Linux, honoring official environment
+// overrides (OPENCLAW_WORKSPACE_DIR, HERMES_HOME).
+func DefaultPlatformRootsFor(goos, home string, getenv func(string) string) domain.PlatformRoots {
+	get := func(key string) string {
+		if getenv == nil {
+			return ""
+		}
+		return strings.TrimSpace(getenv(key))
+	}
+
+	orcaRoot := filepath.Join(home, ".orca", "bots")
+
+	openClawRoot := get("OPENCLAW_WORKSPACE_DIR")
+	if openClawRoot == "" {
+		openClawRoot = filepath.Join(home, ".openclaw", "workspace")
+	}
+
+	hermesRoot := get("HERMES_HOME")
+	if hermesRoot == "" {
+		if goos == "windows" {
+			if localAppData := get("LOCALAPPDATA"); localAppData != "" {
+				hermesRoot = filepath.Join(localAppData, "hermes")
+			} else {
+				hermesRoot = filepath.Join(home, ".hermes")
+			}
+		} else {
+			hermesRoot = filepath.Join(home, ".hermes")
+		}
+	}
+
 	return domain.PlatformRoots{
-		Orca:     filepath.Join(home, ".orca", "bots"),
-		OpenClaw: filepath.Join(home, ".openclaw", "workspace"),
-		Hermes:   filepath.Join(home, ".hermes"),
+		Orca:     filepath.Clean(orcaRoot),
+		OpenClaw: filepath.Clean(openClawRoot),
+		Hermes:   filepath.Clean(hermesRoot),
 	}
 }
 
@@ -34,15 +72,32 @@ func ExpandPath(raw string) string {
 	if trimmed == "" {
 		return ""
 	}
-	if trimmed == "~" || strings.HasPrefix(trimmed, "~/") || strings.HasPrefix(trimmed, `~\`) {
+	// Expand Windows %VAR% references when present.
+	expanded := winEnvVarPattern.ReplaceAllStringFunc(trimmed, func(match string) string {
+		name := match[1 : len(match)-1]
+		if val := os.Getenv(name); val != "" {
+			return val
+		}
+		return match
+	})
+	// Expand $VAR / ${VAR} references when present (without corrupting literal paths).
+	if strings.Contains(expanded, "$") {
+		expanded = os.Expand(expanded, func(key string) string {
+			if val, ok := os.LookupEnv(key); ok {
+				return val
+			}
+			return "$" + key
+		})
+	}
+	if expanded == "~" || strings.HasPrefix(expanded, "~/") || strings.HasPrefix(expanded, `~\`) {
 		if home, err := os.UserHomeDir(); err == nil && home != "" {
-			if trimmed == "~" {
+			if expanded == "~" {
 				return home
 			}
-			return filepath.Clean(filepath.Join(home, trimmed[2:]))
+			return filepath.Clean(filepath.Join(home, expanded[2:]))
 		}
 	}
-	return filepath.Clean(trimmed)
+	return filepath.Clean(expanded)
 }
 
 func Resolve(platform domain.Platform) PlatformAdapter {
@@ -345,8 +400,10 @@ func (a HermesAdapter) Discover(rootDir string) ([]domain.DiscoveredPersona, err
 }
 
 func (HermesAdapter) ReadMetadata(localDir string) (name, slug, agent, avatar string) {
-	base := filepath.Base(filepath.Clean(localDir))
-	if base == ".hermes" {
+	cleaned := filepath.Clean(localDir)
+	base := filepath.Base(cleaned)
+	parentBase := filepath.Base(filepath.Dir(cleaned))
+	if !strings.EqualFold(parentBase, "profiles") && (strings.EqualFold(base, ".hermes") || strings.EqualFold(base, "hermes")) {
 		return "Hermes Default", "hermes-default", "hermes", ""
 	}
 	return base, base, "hermes", ""
