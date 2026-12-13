@@ -36,7 +36,7 @@ import { VaultDialog, VaultStatusBar, type VaultDialogMode } from '../components
 
 type WebAccessInfo = { source: string; configured: boolean; loopbackOnly: boolean; tls: boolean }
 
-function WebAccessSection() {
+function WebAccessSection({ onGoCloudSettings }: { onGoCloudSettings: () => void }) {
   const { t } = useLanguage()
   const [info, setInfo] = useState<WebAccessInfo | null>(null)
   const [current, setCurrent] = useState('')
@@ -49,8 +49,10 @@ function WebAccessSection() {
     backendClient.invoke<WebAccessInfo>('GetWebAccessSettings').then(setInfo).catch(() => setInfo(null))
   }, [])
 
-  const managed = info?.source === 'env' || info?.source === 'file'
-  const sourceKey = `web.access.source.${info?.source ?? 'none'}` as TranslationKey
+  const isMaster = info?.source === 'master'
+  const managed = info?.source === 'env' || info?.source === 'environment' || info?.source === 'file'
+  const normalizedSource = info?.source === 'environment' ? 'env' : (info?.source || 'none')
+  const sourceKey = `web.access.source.${normalizedSource}` as TranslationKey
 
   const save = async () => {
     if (next !== confirm) {
@@ -78,7 +80,14 @@ function WebAccessSection() {
       <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
         {t('web.access.source')}: {t(sourceKey)} · {info?.loopbackOnly ? t('web.access.loopback') : info?.tls ? 'HTTPS' : t('web.access.unencrypted')}
       </p>
-      {!managed && (
+      {isMaster ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('web.access.masterManaged')}</p>
+          <GlassButton size="sm" onClick={onGoCloudSettings}>
+            {t('personas.goToVaultSettings')}
+          </GlassButton>
+        </div>
+      ) : !managed && (
         <div className="flex flex-wrap gap-2">
           <GlassInput
             size="md"
@@ -1552,7 +1561,7 @@ export default function SettingsPage() {
       {/* General tab */}
       {tab === 'general' && (
         <div className="space-y-4">
-          {isWeb && <WebAccessSection />}
+          {isWeb && <WebAccessSection onGoCloudSettings={() => setTab('cloud')} />}
           {/* Language */}
           <div>
             <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.language')}</p>

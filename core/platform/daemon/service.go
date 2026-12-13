@@ -75,15 +75,37 @@ type ServiceOptions struct {
 
 // WebAuth describes the headless server's browser authentication policy.
 type WebAuth struct {
-	Sessions     *SessionStore
-	Limiter      *LoginLimiter
-	VerifyToken  func(string) bool
-	Source       string // none | env | file | stored
-	LoopbackOnly bool
-	TLS          bool
-	// AuthDisabled allows loopback access without a token, as documented in
-	// the server design. The gateway still generates a token for IPC parity.
-	AuthDisabled bool
+	Sessions         *SessionStore
+	Limiter          *LoginLimiter
+	VerifyToken      func(string) bool
+	Source           string // none | master | environment | file | stored
+	SourceFunc       func() string
+	LoopbackOnly     bool
+	TLS              bool
+	// AuthDisabled allows loopback access without a password/token when no
+	// master password or token has been configured yet.
+	AuthDisabled     bool
+	AuthDisabledFunc func() bool
+}
+
+func (a *WebAuth) effectiveSource() string {
+	if a == nil {
+		return ""
+	}
+	if a.SourceFunc != nil {
+		return a.SourceFunc()
+	}
+	return a.Source
+}
+
+func (a *WebAuth) effectiveAuthDisabled() bool {
+	if a == nil {
+		return false
+	}
+	if a.AuthDisabledFunc != nil {
+		return a.AuthDisabledFunc()
+	}
+	return a.AuthDisabled
 }
 
 type Service struct {
@@ -153,7 +175,7 @@ func StartServiceWithOptions(opts ServiceOptions, handlers map[string]ServiceHan
 	}
 
 	token := strings.TrimSpace(opts.Token)
-	if token == "" {
+	if token == "" && opts.WebAuth == nil {
 		generated, err := randomServiceToken()
 		if err != nil {
 			_ = listener.Close()
@@ -307,9 +329,10 @@ func (s *Service) handleInvoke(handlers map[string]ServiceHandler) http.HandlerF
 			s.writeResponse(w, r, http.StatusOK, ServiceResponse{OK: false, Error: err.Error()})
 			return
 		}
-		// A password change invalidates other browser sessions but keeps the
-		// operator's current one alive.
-		if strings.TrimSpace(req.Method) == "SetWebAccessToken" && s.webAuth != nil {
+		// A password or token change invalidates other browser sessions while
+		// keeping the operator's current one alive.
+		methodName := strings.TrimSpace(req.Method)
+		if (methodName == "SetWebAccessToken" || methodName == "ChangeVaultPassword") && s.webAuth != nil {
 			if cookie, cookieErr := r.Cookie(SessionCookieName); cookieErr == nil {
 				s.webAuth.Sessions.InvalidateAllExcept(cookie.Value)
 			}
@@ -401,7 +424,7 @@ func (s *Service) handleSession() http.HandlerFunc {
 		}
 		switch r.Method {
 		case http.MethodPost:
-			if auth.AuthDisabled {
+			if auth.effectiveAuthDisabled() {
 				s.writeResponse(w, r, http.StatusOK, ServiceResponse{OK: true})
 				return
 			}
@@ -417,7 +440,7 @@ func (s *Service) handleSession() http.HandlerFunc {
 				return
 			}
 			token := strings.TrimSpace(req.Token)
-			valid := token != "" && ((auth.VerifyToken != nil && auth.VerifyToken(token)) || token == s.token)
+			valid := token != "" && ((auth.VerifyToken != nil && auth.VerifyToken(token)) || (s.token != "" && token == s.token))
 			if !valid {
 				fail(http.StatusUnauthorized, "invalid access token")
 				return
@@ -439,12 +462,12 @@ func (s *Service) handleSession() http.HandlerFunc {
 			})
 			s.writeResponse(w, r, http.StatusOK, ServiceResponse{OK: true})
 		case http.MethodGet:
-			authenticated := auth.AuthDisabled
+			authenticated := auth.effectiveAuthDisabled()
 			if cookie, err := r.Cookie(SessionCookieName); err == nil {
 				authenticated = authenticated || auth.Sessions.Valid(cookie.Value)
 			}
 			result, _ := json.Marshal(map[string]any{
-				"authenticated": authenticated, "source": auth.Source,
+				"authenticated": authenticated, "source": auth.effectiveSource(),
 				"loopbackOnly": auth.LoopbackOnly, "tls": auth.TLS,
 			})
 			s.writeResponse(w, r, http.StatusOK, ServiceResponse{OK: true, Result: result})
@@ -513,10 +536,10 @@ func (s *Service) handleStatic(fsys fs.FS) http.HandlerFunc {
 }
 
 // authorize accepts either a browser session cookie, the shared token header
-// used by the desktop helper, or a token matching the stored web hash.
+// used by the desktop helper, or a token/master-password accepted by WebAuth.
 func (s *Service) authorize(r *http.Request) bool {
 	if s.webAuth != nil {
-		if s.webAuth.AuthDisabled {
+		if s.webAuth.effectiveAuthDisabled() {
 			return true
 		}
 		if cookie, err := r.Cookie(SessionCookieName); err == nil && s.webAuth.Sessions.Valid(cookie.Value) {
@@ -527,7 +550,8 @@ func (s *Service) authorize(r *http.Request) bool {
 			return true
 		}
 	}
-	return strings.TrimSpace(r.Header.Get("X-SkillFlow-Token")) == strings.TrimSpace(s.token)
+	expected := strings.TrimSpace(s.token)
+	return expected != "" && strings.TrimSpace(r.Header.Get("X-SkillFlow-Token")) == expected
 }
 
 func (s *Service) writeCORSHeaders(w http.ResponseWriter, r *http.Request) {

@@ -185,6 +185,22 @@ func (a *App) DeletePersona(personaID string, deleteMirror, deleteLocal bool) er
 	return nil
 }
 
+func (a *App) SetPersonaAutoSync(personaID string, enabled bool) (*personadomain.PersonaSummary, error) {
+	a.logInfof("set persona auto sync started: id=%s enabled=%t", personaID, enabled)
+	svc, err := a.personaService()
+	if err != nil {
+		a.logErrorf("set persona auto sync failed: id=%s err=%v", personaID, err)
+		return nil, err
+	}
+	summary, err := svc.SetAutoSync(personaID, enabled)
+	if err != nil {
+		a.logErrorf("set persona auto sync failed: id=%s err=%v", personaID, err)
+		return nil, err
+	}
+	a.logInfof("set persona auto sync completed: id=%s enabled=%t", personaID, enabled)
+	return summary, nil
+}
+
 func (a *App) SyncPersona(personaID string) (*personadomain.SyncReport, error) {
 	a.logInfof("sync persona started: id=%s", personaID)
 	svc, err := a.personaService()

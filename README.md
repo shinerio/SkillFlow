@@ -74,10 +74,10 @@ For remote Linux machines without a desktop environment, download the release ta
 ```bash
 tar -xzf skillflow-server_<version>_linux_amd64.tar.gz
 chmod +x skillflow-server
-SKILLFLOW_WEB_TOKEN="your-secret-token" ./skillflow-server --listen 0.0.0.0:7390 --data-dir ~/.skillflow
+SKILLFLOW_MASTER_PASSWORD="your-master-password" ./skillflow-server --listen 0.0.0.0:7390 --data-dir ~/.skillflow
 ```
 
-Then open `http://<host>:7390/` in any browser and sign in with your access token. See **[docs/server/README-server.md](docs/server/README-server.md)** for `systemd --user` deployment and TLS reverse-proxy guidance.
+Then open `http://<host>:7390/` in any browser and sign in with your Master Password (once `vault.json` is initialized or synced, `SKILLFLOW_MASTER_PASSWORD` is no longer needed on restart). See **[docs/server/README-server.md](docs/server/README-server.md)** for `systemd --user` deployment and TLS reverse-proxy guidance.
 
 ---
 

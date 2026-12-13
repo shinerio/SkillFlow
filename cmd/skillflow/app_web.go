@@ -22,18 +22,25 @@ type webAccessState struct {
 	configService *config.Service
 	sessions      *daemonruntime.SessionStore
 	verifyCurrent func(string) bool
-	source        string
+	sourceFunc    func() string
 	loopbackOnly  bool
 	tls           bool
 }
 
 var currentWebAccess webAccessState
 
-func configureWebAccess(service *config.Service, sessions *daemonruntime.SessionStore, verify func(string) bool, source string, loopbackOnly, tls bool) {
+func configureWebAccess(service *config.Service, sessions *daemonruntime.SessionStore, verify func(string) bool, sourceFunc func() string, loopbackOnly, tls bool) {
 	currentWebAccess = webAccessState{
 		configService: service, sessions: sessions, verifyCurrent: verify,
-		source: source, loopbackOnly: loopbackOnly, tls: tls,
+		sourceFunc: sourceFunc, loopbackOnly: loopbackOnly, tls: tls,
 	}
+}
+
+func (s webAccessState) effectiveSource() string {
+	if s.sourceFunc != nil {
+		return s.sourceFunc()
+	}
+	return tokenSourceNone
 }
 
 // WebAccessSettings is the non-sensitive view of the server auth policy.
@@ -45,18 +52,22 @@ type WebAccessSettings struct {
 }
 
 func (a *App) GetWebAccessSettings() (*WebAccessSettings, error) {
+	src := currentWebAccess.effectiveSource()
 	return &WebAccessSettings{
-		Source:       currentWebAccess.source,
-		Configured:   currentWebAccess.source != tokenSourceNone,
+		Source:       src,
+		Configured:   src != tokenSourceNone,
 		LoopbackOnly: currentWebAccess.loopbackOnly,
 		TLS:          currentWebAccess.tls,
 	}, nil
 }
 
-// SetWebAccessToken changes the in-page managed access token. Environment and
-// file sources take precedence and cannot be changed from the browser.
+// SetWebAccessToken changes the in-page managed access token. When master
+// password, environment, or file auth is active, editing here is disabled.
 func (a *App) SetWebAccessToken(currentToken, newToken string) error {
-	switch currentWebAccess.source {
+	src := currentWebAccess.effectiveSource()
+	switch src {
+	case tokenSourceMaster:
+		return errors.New("web access is authenticated by the master password; change it in Settings -> Cloud Storage")
 	case tokenSourceEnv:
 		return errors.New("access token is managed by the environment variable; editing it here has no effect")
 	case tokenSourceFile:
@@ -66,7 +77,7 @@ func (a *App) SetWebAccessToken(currentToken, newToken string) error {
 		return errors.New("web access settings unavailable")
 	}
 	// With no token configured (loopback only) there is nothing to re-enter.
-	if currentWebAccess.source != tokenSourceNone &&
+	if src != tokenSourceNone &&
 		(currentWebAccess.verifyCurrent == nil || !currentWebAccess.verifyCurrent(strings.TrimSpace(currentToken))) {
 		return errors.New("current access token is incorrect")
 	}
@@ -80,7 +91,6 @@ func (a *App) SetWebAccessToken(currentToken, newToken string) error {
 	if err := currentWebAccess.configService.SetWebAccessTokenHash(hash); err != nil {
 		return fmt.Errorf("save access token failed: %w", err)
 	}
-	currentWebAccess.source = tokenSourceStored
 	a.logInfof("web access token change completed")
 	return nil
 }

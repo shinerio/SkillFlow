@@ -204,6 +204,7 @@ export type PersonaSummary = {
   avatar?: string
   agent?: string
   bound: boolean
+  autoSync: boolean
   localPath?: string
   syncStatus: 'synced' | 'local_ahead' | 'mirror_ahead' | 'diverged' | 'conflict' | 'locked_secret' | 'unbound'
   fileCount: number
@@ -284,6 +285,8 @@ export const BindRestoredPersona = (cmd: { personaId: string; localPath?: string
   backendClient.invoke<{ persona: PersonaSummary; report: PersonaSyncReport }>('BindRestoredPersona', cmd)
 export const DeletePersona = (personaID: string, deleteMirror: boolean, deleteLocal: boolean) =>
   backendClient.invoke<void>('DeletePersona', personaID, deleteMirror, deleteLocal)
+export const SetPersonaAutoSync = (personaID: string, enabled: boolean) =>
+  backendClient.invoke<PersonaSummary>('SetPersonaAutoSync', personaID, enabled)
 export const SyncPersona = (personaID: string) => backendClient.invoke<PersonaSyncReport>('SyncPersona', personaID)
 export const SyncAllPersonas = () => backendClient.invoke<PersonaSyncReport[]>('SyncAllPersonas')
 export const ReadPersonaFile = (personaID: string, relPath: string) =>

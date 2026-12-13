@@ -84,9 +84,9 @@ server 构建把同一个包变成单个无头进程，用于没有桌面会话�
 server 策略：
 
 - 默认监听地址为 `127.0.0.1:7390`
-- 监听地址可被其它主机访问时，如果没有通过 `SKILLFLOW_WEB_TOKEN`、`--token-file` 或 `config_local.json` 中已存储的 `web.accessTokenHash` 配置访问口令，则拒绝启动
+- 监听地址可被其它主机访问时，必须已初始化主密码（`<AppDataDir>/vault.json`，首次部署可通过 `SKILLFLOW_MASTER_PASSWORD` 初始化），或显式配置了 `SKILLFLOW_WEB_TOKEN`、`--token-file` / 旧版 `web.accessTokenHash`，否则拒绝启动
+- 无头服务端不再生成随机 IPC token，也不会写入 `runtime/daemon-service.json`；使用主密码登录 Web 会同时解锁后台内存中的主密码加密库
 - 网关只响应同源请求；跨域访问交给反向代理处理
-- 当未设置 `SKILLFLOW_WEB_TOKEN` 与 `--token-file` 时，网关会将随机 IPC token 写入 `runtime/daemon-service.json`，并在优雅停止时删除
 - `SIGINT` 与 `SIGTERM` 会触发优雅关闭，结束事件流并停止定时器
 
 server 构建不新增按资源划分的 REST API。浏览器客户端使用与桌面 UI 进程相同的 `/invoke` 与 `/events` 协议（外加用于 Cookie 登录的 `/api/session` 和浏览器文件上传的 `/api/upload`）。

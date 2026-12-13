@@ -698,7 +698,7 @@
 **数字分身（Personas）** 的可同步镜像目录，覆盖 Orca bots、OpenClaw workspace、Hermes Agent profile 以及自定义分身目录。
 
 - `persona.json` 记录 `id`、`platform`（`orca` | `openclaw` | `hermes` | `custom`）、`slug`、`name`、`description`、`avatar`、`agent`、可选 `syncRules`、`createdAt` 与 `updatedAt`，绝不保存机器相关绝对路径。
-- `files/**` 按平台白名单镜像受管文件（如 `bot.json`、`AGENTS.md`、`CLAUDE.md`、`SOUL.md`、`MEMORY.md`、`memory/**`、`skills/**`、`import/**`）。
+- `files/**` 按平台白名单镜像受管文件（**Orca** 同步 `SOUL.md`、`MEMORY.md`、`memory/**`、`skills/**`、`import/**` 与加密的 `.orca/bot-tools.json`，刻意排除由 Orca 按宿主机自动生成的 `bot.json`、`AGENTS.md`、`CLAUDE.md`；**OpenClaw** / **Hermes** / **自定义** 同步 `AGENTS.md`、`SOUL.md`、`MEMORY.md`、`memory/**` / `memories/**`、`skills/**` 等）。
 - 平台策略标记为敏感的文件（如 Orca 的 `.orca/bot-tools.json`、Hermes 的 `config.yaml`）会经主密码加密库以 `AES-256-GCM` 加密后落盘为 `*.sfenc` JSON 信封（AAD 为 `persona:<id>:<relPath>`）。
 - 运行时绝对路径投影软链（如 Orca 的 `.agents/skills/*` 与 `.claude/skills/*`）不进入镜像，在同步或恢复到目标主机时自动重建。
 
@@ -708,7 +708,7 @@
 
 仅本机保存的数字分身本地状态（均匹配 `*local.json`，自动排除在云备份与 Git 同步之外）：
 
-- `personas_local.json` 保存各平台扫描根目录 `platformRoots`（`orca`、`openclaw`、`hermes`）以及本机路径绑定 `bindings`（`localPath`、`lastSyncedAt`、`lastSyncError`）。默认路径按操作系统自适应并优先读取官方环境变量：
+- `personas_local.json` 保存各平台扫描根目录 `platformRoots`（`orca`、`openclaw`、`hermes`）以及本机路径绑定 `bindings`（`localPath`、`autoSync`、`lastSyncedAt`、`lastSyncError`）。其中 `autoSync` 仅控制当前主机是否将该分身纳入自动同步（备份前采集、恢复后应用与 **立即自动同步**，默认 `true`，不影响单个分身手动同步）。默认路径按操作系统自适应并优先读取官方环境变量：
   - **Orca**：`~/.orca/bots`（macOS / Linux）/ `%USERPROFILE%\.orca\bots`（Windows）
   - **OpenClaw**：优先 `$OPENCLAW_WORKSPACE_DIR`，否则 `~/.openclaw/workspace`（macOS / Linux）/ `%USERPROFILE%\.openclaw\workspace`（Windows）
   - **Hermes Agent**：优先 `$HERMES_HOME`，否则 `~/.hermes`（macOS / Linux）/ `%LOCALAPPDATA%\hermes`（Windows）

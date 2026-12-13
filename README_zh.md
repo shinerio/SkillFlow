@@ -74,10 +74,10 @@
 ```bash
 tar -xzf skillflow-server_<version>_linux_amd64.tar.gz
 chmod +x skillflow-server
-SKILLFLOW_WEB_TOKEN="your-secret-token" ./skillflow-server --listen 0.0.0.0:7390 --data-dir ~/.skillflow
+SKILLFLOW_MASTER_PASSWORD="your-master-password" ./skillflow-server --listen 0.0.0.0:7390 --data-dir ~/.skillflow
 ```
 
-在浏览器打开 `http://<服务器地址>:7390/` 并输入访问口令即可使用。`systemd --user` 托管与反向代理配置请参考 **[docs/server/README-server.md](docs/server/README-server.md)**。
+在浏览器打开 `http://<服务器地址>:7390/` 并输入主密码即可登录（当 `~/.skillflow/vault.json` 已初始化或已通过同步还原时，后续重启无需再传 `SKILLFLOW_MASTER_PASSWORD`）。`systemd --user` 托管与反向代理配置请参考 **[docs/server/README-server.md](docs/server/README-server.md)**。
 
 ---
 

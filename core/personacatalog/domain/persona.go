@@ -96,8 +96,18 @@ type Persona struct {
 type LocalBinding struct {
 	PersonaID     string    `json:"personaId"`
 	LocalPath     string    `json:"localPath"`
+	AutoSync      *bool     `json:"autoSync,omitempty"`
 	LastSyncedAt  time.Time `json:"lastSyncedAt,omitempty"`
 	LastSyncError string    `json:"lastSyncError,omitempty"`
+}
+
+// AutoSyncEnabled reports whether automatic sync is enabled for this local
+// binding. Legacy bindings without an explicit autoSync field default to true.
+func (b LocalBinding) AutoSyncEnabled() bool {
+	if b.AutoSync == nil {
+		return true
+	}
+	return *b.AutoSync
 }
 
 type PlatformRoots struct {
@@ -183,6 +193,7 @@ type PersonaSummary struct {
 	Avatar         string     `json:"avatar,omitempty"`
 	Agent          string     `json:"agent,omitempty"`
 	Bound          bool       `json:"bound"`
+	AutoSync       bool       `json:"autoSync"`
 	LocalPath      string     `json:"localPath,omitempty"`
 	SyncStatus     SyncStatus `json:"syncStatus"`
 	FileCount      int        `json:"fileCount"`

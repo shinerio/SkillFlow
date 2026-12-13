@@ -190,9 +190,11 @@ func (s *Service) AdoptPersona(cmd AdoptPersonaCommand) (*domain.PersonaSummary,
 		return nil, nil, err
 	}
 
+	defaultAutoSync := true
 	state.Bindings[persona.ID] = domain.LocalBinding{
 		PersonaID: persona.ID,
 		LocalPath: localPath,
+		AutoSync:  &defaultAutoSync,
 	}
 	if err := s.repo.SaveLocalState(state); err != nil {
 		return nil, nil, err
@@ -263,9 +265,11 @@ func (s *Service) BindRestoredPersona(cmd BindPersonaCommand) (*domain.PersonaSu
 		return nil, nil, err
 	}
 
+	defaultAutoSync := true
 	state.Bindings[persona.ID] = domain.LocalBinding{
 		PersonaID: persona.ID,
 		LocalPath: localPath,
+		AutoSync:  &defaultAutoSync,
 	}
 	if err := s.repo.SaveLocalState(state); err != nil {
 		return nil, nil, err
@@ -306,6 +310,34 @@ func (s *Service) DeletePersona(personaID string, deleteMirror, deleteLocal bool
 		}
 	}
 	return nil
+}
+
+// SetAutoSync enables or disables automatic sync for a bound persona on this
+// host only (persisted in local-only personas_local.json). Manual SyncPersona
+// remains available regardless of this setting.
+func (s *Service) SetAutoSync(personaID string, enabled bool) (*domain.PersonaSummary, error) {
+	unlock := s.lockPersona(personaID)
+	defer unlock()
+
+	persona, err := s.repo.GetPersona(personaID)
+	if err != nil {
+		return nil, err
+	}
+	state, err := s.repo.LoadLocalState()
+	if err != nil {
+		return nil, err
+	}
+	binding, ok := state.Bindings[personaID]
+	if !ok || strings.TrimSpace(binding.LocalPath) == "" {
+		return nil, domain.ErrPersonaNotBound
+	}
+	val := enabled
+	binding.AutoSync = &val
+	state.Bindings[personaID] = binding
+	if err := s.repo.SaveLocalState(state); err != nil {
+		return nil, err
+	}
+	return s.buildSummary(persona, state)
 }
 
 // --- List & Detail Inspection ---
@@ -702,7 +734,8 @@ func (s *Service) SyncAllPersonas() ([]*domain.SyncReport, error) {
 	}
 	reports := make([]*domain.SyncReport, 0, len(personas))
 	for _, p := range personas {
-		if b, ok := state.Bindings[p.ID]; !ok || strings.TrimSpace(b.LocalPath) == "" {
+		b, ok := state.Bindings[p.ID]
+		if !ok || strings.TrimSpace(b.LocalPath) == "" || !b.AutoSyncEnabled() {
 			continue
 		}
 		report, err := s.SyncPersona(p.ID)
@@ -894,6 +927,7 @@ func (s *Service) syncPersonaLocked(personaID string) (*domain.SyncReport, error
 	now := time.Now().UTC()
 	localMutated := false
 	mirrorMutated := false
+	var syncErr error
 
 	for _, rel := range allPaths {
 		if !policy.ShouldInclude(rel) {
@@ -916,6 +950,9 @@ func (s *Service) syncPersonaLocked(personaID string) (*domain.SyncReport, error
 		if hasLocal {
 			b, rerr := os.ReadFile(localFull)
 			if rerr != nil {
+				if syncErr == nil {
+					syncErr = fmt.Errorf("read local file %s: %w", rel, rerr)
+				}
 				continue
 			}
 			localBytes = b
@@ -930,6 +967,9 @@ func (s *Service) syncPersonaLocked(personaID string) (*domain.SyncReport, error
 				if errors.Is(rerr, vault.ErrVaultLocked) || errors.Is(rerr, vault.ErrVaultNotInitialized) {
 					report.LockedSecrets = append(report.LockedSecrets, rel)
 					continue
+				}
+				if syncErr == nil {
+					syncErr = fmt.Errorf("read mirror file %s: %w", rel, rerr)
 				}
 				continue
 			}
@@ -974,6 +1014,21 @@ func (s *Service) syncPersonaLocked(personaID string) (*domain.SyncReport, error
 			}
 			if !hasLocal && hasMirror {
 				dst := filepath.Join(localRoot, filepath.FromSlash(rel))
+				if err := repository.WriteFileAtomic(dst, mirrorBytes, perm); err != nil {
+					return nil, err
+				}
+				base.Files[rel] = domain.FileBaseRecord{Hash: mirrorHash, Encrypted: encrypted, UpdatedAt: now}
+				delete(base.Conflicts, rel)
+				report.MirrorToLocal = append(report.MirrorToLocal, rel)
+				localMutated = true
+				continue
+			}
+			// First-time restore onto a freshly created Orca bot: replace untouched
+			// Orca starter placeholders (SOUL.md / MEMORY.md) with the backed-up
+			// mirror content instead of raising false conflicts.
+			if persona.Platform == domain.PlatformOrca && adapters.IsOrcaStarterSeed(rel, localBytes) {
+				dst := filepath.Join(localRoot, filepath.FromSlash(rel))
+				s.repo.BackupLocalFile(personaID, rel, localBytes)
 				if err := repository.WriteFileAtomic(dst, mirrorBytes, perm); err != nil {
 					return nil, err
 				}
@@ -1062,19 +1117,25 @@ func (s *Service) syncPersonaLocked(personaID string) (*domain.SyncReport, error
 
 	if localMutated || len(report.LocalToMirror) > 0 {
 		if err := adapters.Resolve(persona.Platform).ReconcileLocalArtifacts(localRoot); err != nil {
-			binding.LastSyncError = err.Error()
-		} else {
-			binding.LastSyncError = ""
+			if syncErr == nil {
+				syncErr = err
+			}
 		}
+	}
+	if syncErr != nil {
+		binding.LastSyncError = syncErr.Error()
+	} else {
+		binding.LastSyncError = ""
 	}
 	binding.LastSyncedAt = now
 	state.Bindings[personaID] = binding
 	_ = s.repo.SaveLocalState(state)
 
-	if mirrorMutated || localMutated {
-		s.refreshMetadataIfNeeded(persona, localRoot, "bot.json", now)
-	}
+	s.syncLocalMetadata(persona, localRoot, now, mirrorMutated || localMutated)
 
+	if syncErr != nil {
+		return report, syncErr
+	}
 	return report, nil
 }
 
@@ -1112,6 +1173,7 @@ func (s *Service) inspectPersona(persona *domain.Persona, state *domain.LocalSta
 	skillSet := map[string]struct{}{}
 
 	var memoryCount, secretCount, localAhead, mirrorAhead, lockedCount int
+	inspectErr := ""
 
 	for _, rel := range allPaths {
 		if !policy.ShouldInclude(rel) {
@@ -1192,18 +1254,41 @@ func (s *Service) inspectPersona(persona *domain.Persona, state *domain.LocalSta
 		var localBytes []byte
 		var localHash string
 		if hasLocal {
-			if b, rerr := os.ReadFile(localFull); rerr == nil {
-				localBytes = b
-				localHash = sha256Hex(b)
+			b, rerr := os.ReadFile(localFull)
+			if rerr != nil {
+				if inspectErr == "" {
+					inspectErr = fmt.Errorf("read local file %s: %w", rel, rerr).Error()
+				}
+				files = append(files, entry)
+				continue
 			}
+			localBytes = b
+			localHash = sha256Hex(b)
 		}
 		var mirrorBytes []byte
 		var mirrorHash string
 		if hasMirror {
-			if b, rerr := s.readMirrorPlaintext(persona.ID, mirrorRef); rerr == nil {
-				mirrorBytes = b
-				mirrorHash = sha256Hex(b)
+			b, rerr := s.readMirrorPlaintext(persona.ID, mirrorRef)
+			if rerr != nil {
+				if errors.Is(rerr, vault.ErrVaultLocked) || errors.Is(rerr, vault.ErrVaultNotInitialized) {
+					entry.Locked = true
+					entry.Status = string(domain.SyncStatusLockedSecret)
+					lockedCount++
+				} else {
+					if encrypted {
+						entry.Locked = true
+						entry.Status = string(domain.SyncStatusLockedSecret)
+						lockedCount++
+					}
+					if inspectErr == "" {
+						inspectErr = fmt.Errorf("read mirror file %s: %w", rel, rerr).Error()
+					}
+				}
+				files = append(files, entry)
+				continue
 			}
+			mirrorBytes = b
+			mirrorHash = sha256Hex(b)
 		}
 
 		if hasLocal && hasMirror && localHash == mirrorHash {
@@ -1213,6 +1298,9 @@ func (s *Service) inspectPersona(persona *domain.Persona, state *domain.LocalSta
 				entry.Status = string(domain.SyncStatusLocalAhead)
 				localAhead++
 			} else if !hasLocal && hasMirror {
+				entry.Status = string(domain.SyncStatusMirrorAhead)
+				mirrorAhead++
+			} else if persona.Platform == domain.PlatformOrca && adapters.IsOrcaStarterSeed(rel, localBytes) {
 				entry.Status = string(domain.SyncStatusMirrorAhead)
 				mirrorAhead++
 			} else {
@@ -1287,6 +1375,11 @@ func (s *Service) inspectPersona(persona *domain.Persona, state *domain.LocalSta
 		updatedAt = persona.UpdatedAt.Format(time.RFC3339)
 	}
 
+	lastSyncErr := binding.LastSyncError
+	if lastSyncErr == "" && inspectErr != "" {
+		lastSyncErr = inspectErr
+	}
+
 	summary := &domain.PersonaSummary{
 		ID:            persona.ID,
 		Platform:      persona.Platform,
@@ -1296,6 +1389,7 @@ func (s *Service) inspectPersona(persona *domain.Persona, state *domain.LocalSta
 		Avatar:        persona.Avatar,
 		Agent:         persona.Agent,
 		Bound:         bound,
+		AutoSync:      bound && binding.AutoSyncEnabled(),
 		LocalPath:     localRoot,
 		SyncStatus:    syncStatus,
 		FileCount:     len(files),
@@ -1307,7 +1401,7 @@ func (s *Service) inspectPersona(persona *domain.Persona, state *domain.LocalSta
 		LocalAhead:    localAhead,
 		MirrorAhead:   mirrorAhead,
 		LastSyncedAt:  lastSynced,
-		LastSyncError: binding.LastSyncError,
+		LastSyncError: lastSyncErr,
 		UpdatedAt:     updatedAt,
 	}
 	return summary, files, conflicts, nil
@@ -1390,23 +1484,48 @@ func (s *Service) readMirrorPlaintext(personaID string, ref repository.MirrorFil
 	return s.vault.Decrypt(raw, fileAAD(personaID, ref.RelPath))
 }
 
+func (s *Service) syncLocalMetadata(persona *domain.Persona, localRoot string, now time.Time, forceSave bool) {
+	if persona == nil {
+		return
+	}
+	changed := false
+	if localRoot != "" {
+		canRead := true
+		if persona.Platform == domain.PlatformOrca {
+			_, err := os.Stat(filepath.Join(localRoot, "bot.json"))
+			canRead = err == nil
+		}
+		if canRead {
+			name, _, agent, avatar := adapters.Resolve(persona.Platform).ReadMetadata(localRoot)
+			if name != "" && name != persona.Name {
+				persona.Name = name
+				changed = true
+			}
+			if agent != "" && agent != persona.Agent {
+				persona.Agent = agent
+				changed = true
+			}
+			if avatar != "" && avatar != persona.Avatar {
+				persona.Avatar = avatar
+				changed = true
+			}
+		}
+	}
+	if changed || forceSave {
+		persona.UpdatedAt = now
+		_ = s.repo.SavePersona(persona)
+	}
+}
+
 func (s *Service) refreshMetadataIfNeeded(persona *domain.Persona, localRoot, changedRel string, now time.Time) {
 	if persona == nil {
 		return
 	}
-	persona.UpdatedAt = now
-	if changedRel == "bot.json" && localRoot != "" {
-		name, _, agent, avatar := adapters.Resolve(persona.Platform).ReadMetadata(localRoot)
-		if name != "" {
-			persona.Name = name
-		}
-		if agent != "" {
-			persona.Agent = agent
-		}
-		if avatar != "" {
-			persona.Avatar = avatar
-		}
+	if changedRel == "bot.json" {
+		s.syncLocalMetadata(persona, localRoot, now, true)
+		return
 	}
+	persona.UpdatedAt = now
 	_ = s.repo.SavePersona(persona)
 }
 
@@ -1429,6 +1548,11 @@ func scanLocalFiles(localRoot string, policy domain.FilePolicy) (map[string]stri
 				return filepath.SkipDir
 			}
 			return nil
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			if info, serr := os.Stat(p); serr == nil && info.IsDir() {
+				return nil
+			}
 		}
 		if !policy.ShouldInclude(relSlash) {
 			return nil

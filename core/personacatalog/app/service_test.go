@@ -79,11 +79,11 @@ func TestOrcaAdoptEncryptedSyncCrossDeviceRestoreAndSymlinks(t *testing.T) {
 	assert.True(t, os.IsNotExist(err))
 	_, err = os.Stat(repoA.MirrorFilePath(summary.ID, ".orca/bot-tools.json", true))
 	assert.True(t, os.IsNotExist(err))
-	// Noise must not be mirrored either.
-	_, err = os.Stat(repoA.MirrorFilePath(summary.ID, ".DS_Store", false))
-	assert.True(t, os.IsNotExist(err))
-	_, err = os.Stat(repoA.MirrorFilePath(summary.ID, ".env", false))
-	assert.True(t, os.IsNotExist(err))
+	// Noise and Orca-generated host files must not be mirrored.
+	for _, excluded := range []string{".DS_Store", ".env", "bot.json", "AGENTS.md", "CLAUDE.md"} {
+		_, err = os.Stat(repoA.MirrorFilePath(summary.ID, excluded, false))
+		assert.True(t, os.IsNotExist(err), "expected %s to be excluded from Orca mirror", excluded)
+	}
 
 	// 2. Initialize Master Password Vault and sync -> bot-tools.json is encrypted into .sfenc in mirror.
 	require.NoError(t, vaultA.Initialize("my-master-secret"))
@@ -211,7 +211,7 @@ func TestCrossOSCRLFDoesNotCauseFalseConflicts(t *testing.T) {
 	dataDir := t.TempDir()
 	botDir := filepath.Join(t.TempDir(), "cross-os-bot")
 	writeTestFile(t, filepath.Join(botDir, "bot.json"), `{"id":"3","name":"CrossOS","agent":"pi"}`)
-	writeTestFile(t, filepath.Join(botDir, "AGENTS.md"), "# Rules\nLine 1\nLine 2\n")
+	writeTestFile(t, filepath.Join(botDir, "SOUL.md"), "# Rules\nLine 1\nLine 2\n")
 
 	vaultMgr := vault.NewManager(dataDir)
 	repo := repository.NewFilesystemRepository(dataDir, filepath.Join(dataDir, "runtime", "persona-backups"))
@@ -224,13 +224,237 @@ func TestCrossOSCRLFDoesNotCauseFalseConflicts(t *testing.T) {
 	require.NoError(t, err)
 
 	// Simulate Windows Git checkout converting Mirror file to CRLF while local has LF.
-	writeTestFile(t, repo.MirrorFilePath(summary.ID, "AGENTS.md", false), "# Rules\r\nLine 1\r\nLine 2\r\n")
+	writeTestFile(t, repo.MirrorFilePath(summary.ID, "SOUL.md", false), "# Rules\r\nLine 1\r\nLine 2\r\n")
 
 	report, err := svc.SyncPersona(summary.ID)
 	require.NoError(t, err)
 	assert.Empty(t, report.Conflicts)
 	assert.Empty(t, report.MirrorToLocal)
 	assert.Empty(t, report.LocalToMirror)
+}
+
+func TestOrcaRestorePreservesHostGeneratedFilesAndReplacesStarterSeeds(t *testing.T) {
+	// Source host A
+	dataDirA := t.TempDir()
+	botDirA := filepath.Join(t.TempDir(), "orca-a", "review")
+	writeTestFile(t, filepath.Join(botDirA, "bot.json"), `{"id":"host-a-id","name":"Review","agent":"claude","avatar":"mascot:R1"}`)
+	writeTestFile(t, filepath.Join(botDirA, "AGENTS.md"), "# Review\nmacOS generated AGENTS\n")
+	writeTestFile(t, filepath.Join(botDirA, "CLAUDE.md"), "@AGENTS.md\n")
+	writeTestFile(t, filepath.Join(botDirA, "SOUL.md"), "# Review\n\nStrict Go & TypeScript reviewer.\n")
+	writeTestFile(t, filepath.Join(botDirA, "MEMORY.md"), "# Memory\n\n- 2026-12-13 Always check error handling.\n")
+
+	repoA := repository.NewFilesystemRepository(dataDirA, filepath.Join(dataDirA, "runtime", "persona-backups"))
+	svcA := personaapp.NewService(repoA, vault.NewManager(dataDirA), nil)
+
+	summaryA, _, err := svcA.AdoptPersona(personaapp.AdoptPersonaCommand{
+		Platform:  domain.PlatformOrca,
+		LocalPath: botDirA,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "Review", summaryA.Name)
+	assert.Equal(t, "claude", summaryA.Agent)
+
+	// Simulate legacy mirror files (from v2.0.0) still containing bot.json / AGENTS.md / CLAUDE.md.
+	writeTestFile(t, repoA.MirrorFilePath(summaryA.ID, "bot.json", false), `{"id":"host-a-id","name":"Review"}`)
+	writeTestFile(t, repoA.MirrorFilePath(summaryA.ID, "AGENTS.md", false), "# Review\nlegacy mirror AGENTS\n")
+
+	// Target host B: user creates a fresh Orca bot first (Orca generates host-b bot.json + starter SOUL.md/MEMORY.md).
+	dataDirB := t.TempDir()
+	require.NoError(t, copySyncedOnly(dataDirA, dataDirB))
+
+	orcaRootB := filepath.Join(t.TempDir(), "orca-b")
+	botDirB := filepath.Join(orcaRootB, "review")
+	writeTestFile(t, filepath.Join(botDirB, "bot.json"), `{"id":"host-b-id","name":"Review","agent":"claude"}`)
+	writeTestFile(t, filepath.Join(botDirB, "AGENTS.md"), "# Review\nLinux generated AGENTS\n")
+	writeTestFile(t, filepath.Join(botDirB, "CLAUDE.md"), "@AGENTS.md\n")
+	writeTestFile(t, filepath.Join(botDirB, "SOUL.md"), "# Review\n\nDescribe Review here: what it is for, how it talks, and what it must never do.\n")
+	writeTestFile(t, filepath.Join(botDirB, "MEMORY.md"), "# Memory\n\nOne line per fact, newest first. Longer notes go in memory/<topic>.md.\n")
+	// Orphan directory without bot.json must NOT be discovered as an Orca bot.
+	writeTestFile(t, filepath.Join(orcaRootB, "orphan", "SOUL.md"), "# Orphan\n")
+
+	repoB := repository.NewFilesystemRepository(dataDirB, filepath.Join(dataDirB, "runtime", "persona-backups"))
+	svcB := personaapp.NewService(repoB, vault.NewManager(dataDirB), nil)
+	_, err = svcB.SavePlatformRoots(domain.PlatformRoots{Orca: orcaRootB})
+	require.NoError(t, err)
+
+	discoveredB, err := svcB.DiscoverPersonas()
+	require.NoError(t, err)
+	require.Len(t, discoveredB, 1)
+	assert.Equal(t, "review", discoveredB[0].Slug)
+
+	restoredSummary, restoredReport, err := svcB.BindRestoredPersona(personaapp.BindPersonaCommand{
+		PersonaID: summaryA.ID,
+		LocalPath: botDirB,
+	})
+	require.NoError(t, err)
+	assert.Empty(t, restoredReport.Conflicts)
+	assert.Equal(t, domain.SyncStatusSynced, restoredSummary.SyncStatus)
+	assert.Contains(t, restoredReport.MirrorToLocal, "SOUL.md")
+	assert.Contains(t, restoredReport.MirrorToLocal, "MEMORY.md")
+
+	// Host B's bot.json and AGENTS.md must remain untouched!
+	gotBotJSON, err := os.ReadFile(filepath.Join(botDirB, "bot.json"))
+	require.NoError(t, err)
+	assert.Contains(t, string(gotBotJSON), "host-b-id")
+	gotAgents, err := os.ReadFile(filepath.Join(botDirB, "AGENTS.md"))
+	require.NoError(t, err)
+	assert.Equal(t, "# Review\nLinux generated AGENTS\n", string(gotAgents))
+
+	// Starter SOUL.md and MEMORY.md must have been replaced with Host A's content!
+	gotSoul, err := os.ReadFile(filepath.Join(botDirB, "SOUL.md"))
+	require.NoError(t, err)
+	assert.Equal(t, "# Review\n\nStrict Go & TypeScript reviewer.\n", string(gotSoul))
+	gotMem, err := os.ReadFile(filepath.Join(botDirB, "MEMORY.md"))
+	require.NoError(t, err)
+	assert.Equal(t, "# Memory\n\n- 2026-12-13 Always check error handling.\n", string(gotMem))
+
+	// Verify customized local SOUL.md on another target host STILL triggers a conflict rather than silent overwrite.
+	dataDirC := t.TempDir()
+	require.NoError(t, copySyncedOnly(dataDirA, dataDirC))
+	botDirC := filepath.Join(t.TempDir(), "orca-c", "review")
+	writeTestFile(t, filepath.Join(botDirC, "bot.json"), `{"id":"host-c-id","name":"Review","agent":"claude"}`)
+	writeTestFile(t, filepath.Join(botDirC, "SOUL.md"), "# Review\n\nCustom local instructions that must not be overwritten.\n")
+
+	repoC := repository.NewFilesystemRepository(dataDirC, filepath.Join(dataDirC, "runtime", "persona-backups"))
+	svcC := personaapp.NewService(repoC, vault.NewManager(dataDirC), nil)
+	_, reportC, err := svcC.BindRestoredPersona(personaapp.BindPersonaCommand{
+		PersonaID: summaryA.ID,
+		LocalPath: botDirC,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"SOUL.md"}, reportC.Conflicts)
+}
+
+func TestStaleVaultOrUndecryptableMirrorDoesNotLoopMirrorAhead(t *testing.T) {
+	password := "shared-master-secret"
+
+	// Host A creates an encrypted persona backup.
+	dataDirA := t.TempDir()
+	botDirA := filepath.Join(t.TempDir(), "orca-a", "bot")
+	writeTestFile(t, filepath.Join(botDirA, "bot.json"), `{"id":"a","name":"Bot","agent":"claude"}`)
+	writeTestFile(t, filepath.Join(botDirA, "SOUL.md"), "# Bot\n\nHelpful assistant.\n")
+	writeTestFile(t, filepath.Join(botDirA, ".orca", "bot-tools.json"), `{"servers":[{"name":"mcp","args":["Bearer secret"]}]}`)
+
+	vaultA := vault.NewManager(dataDirA)
+	require.NoError(t, vaultA.Initialize(password))
+	repoA := repository.NewFilesystemRepository(dataDirA, filepath.Join(dataDirA, "runtime", "persona-backups"))
+	svcA := personaapp.NewService(repoA, vaultA, nil)
+	summaryA, _, err := svcA.AdoptPersona(personaapp.AdoptPersonaCommand{
+		Platform:  domain.PlatformOrca,
+		LocalPath: botDirA,
+	})
+	require.NoError(t, err)
+
+	// Host B initialized its OWN vault before restoring Host A's Git backup (stale DEK scenario).
+	dataDirB := t.TempDir()
+	vaultB := vault.NewManager(dataDirB)
+	require.NoError(t, vaultB.Initialize(password))
+	require.NoError(t, copySyncedOnly(dataDirA, dataDirB))
+
+	botDirB := filepath.Join(t.TempDir(), "orca-b", "bot")
+	writeTestFile(t, filepath.Join(botDirB, "bot.json"), `{"id":"b","name":"Bot","agent":"claude"}`)
+	repoB := repository.NewFilesystemRepository(dataDirB, filepath.Join(dataDirB, "runtime", "persona-backups"))
+	svcB := personaapp.NewService(repoB, vaultB, nil)
+
+	// Bind on Host B while vaultB auto-locked due to vault.json replacement -> must show locked_secret, NOT mirror_ahead!
+	restoredB, reportB, err := svcB.BindRestoredPersona(personaapp.BindPersonaCommand{
+		PersonaID: summaryA.ID,
+		LocalPath: botDirB,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, domain.SyncStatusLockedSecret, restoredB.SyncStatus)
+	assert.Equal(t, 0, restoredB.MirrorAhead)
+	assert.Equal(t, []string{".orca/bot-tools.json"}, reportB.LockedSecrets)
+
+	// Unlock with the master password -> sync succeeds and transitions to Synced.
+	require.NoError(t, vaultB.Unlock(password))
+	reportB2, err := svcB.SyncPersona(summaryA.ID)
+	require.NoError(t, err)
+	assert.Empty(t, reportB2.LockedSecrets)
+	assert.Contains(t, reportB2.MirrorToLocal, ".orca/bot-tools.json")
+
+	listB, err := svcB.ListPersonas()
+	require.NoError(t, err)
+	require.Len(t, listB, 1)
+	assert.Equal(t, domain.SyncStatusSynced, listB[0].SyncStatus)
+	assert.Equal(t, 0, listB[0].MirrorAhead)
+	assert.Empty(t, listB[0].LastSyncError)
+
+	// Corrupt the encrypted mirror file -> SyncPersona MUST return an error (never fake success)
+	// and ListPersonas MUST NOT falsely report MirrorAhead.
+	writeTestFile(t, repoB.MirrorFilePath(summaryA.ID, ".orca/bot-tools.json", true), `{"version":1,"alg":"aes-256-gcm","nonce":"AAAA","ciphertext":"BBBB"}`)
+	_, err = svcB.SyncPersona(summaryA.ID)
+	assert.Error(t, err)
+
+	listCorrupt, err := svcB.ListPersonas()
+	require.NoError(t, err)
+	require.Len(t, listCorrupt, 1)
+	assert.Equal(t, 0, listCorrupt[0].MirrorAhead)
+	assert.NotEqual(t, domain.SyncStatusMirrorAhead, listCorrupt[0].SyncStatus)
+	assert.NotEmpty(t, listCorrupt[0].LastSyncError)
+}
+
+func TestPersonaLocalAutoSyncToggleAndManualSyncIndependence(t *testing.T) {
+	dataDir := t.TempDir()
+	botDirA := filepath.Join(t.TempDir(), "orca", "bot-a")
+	botDirB := filepath.Join(t.TempDir(), "orca", "bot-b")
+	writeTestFile(t, filepath.Join(botDirA, "bot.json"), `{"id":"a","name":"Bot A","agent":"claude"}`)
+	writeTestFile(t, filepath.Join(botDirA, "SOUL.md"), "# Bot A\nv1\n")
+	writeTestFile(t, filepath.Join(botDirB, "bot.json"), `{"id":"b","name":"Bot B","agent":"claude"}`)
+	writeTestFile(t, filepath.Join(botDirB, "SOUL.md"), "# Bot B\nv1\n")
+
+	repo := repository.NewFilesystemRepository(dataDir, filepath.Join(dataDir, "runtime", "persona-backups"))
+	svc := personaapp.NewService(repo, vault.NewManager(dataDir), nil)
+
+	sumA, _, err := svc.AdoptPersona(personaapp.AdoptPersonaCommand{Platform: domain.PlatformOrca, LocalPath: botDirA})
+	require.NoError(t, err)
+	assert.True(t, sumA.AutoSync)
+
+	sumB, _, err := svc.AdoptPersona(personaapp.AdoptPersonaCommand{Platform: domain.PlatformOrca, LocalPath: botDirB})
+	require.NoError(t, err)
+	assert.True(t, sumB.AutoSync)
+
+	// Disable auto-sync for Bot A locally.
+	updatedA, err := svc.SetAutoSync(sumA.ID, false)
+	require.NoError(t, err)
+	assert.False(t, updatedA.AutoSync)
+
+	// Modify both local bots.
+	writeTestFile(t, filepath.Join(botDirA, "SOUL.md"), "# Bot A\nv2-local\n")
+	writeTestFile(t, filepath.Join(botDirB, "SOUL.md"), "# Bot B\nv2-local\n")
+
+	// Auto-sync (SyncAllPersonas / CollectAllForBackup / ApplyAfterRestore) must only sync Bot B.
+	reports, err := svc.SyncAllPersonas()
+	require.NoError(t, err)
+	require.Len(t, reports, 1)
+	assert.Equal(t, sumB.ID, reports[0].PersonaID)
+	assert.Equal(t, []string{"SOUL.md"}, reports[0].LocalToMirror)
+
+	mirrorA, err := os.ReadFile(repo.MirrorFilePath(sumA.ID, "SOUL.md", false))
+	require.NoError(t, err)
+	assert.Equal(t, "# Bot A\nv1\n", string(mirrorA), "Bot A must remain untouched by auto-sync")
+	mirrorB, err := os.ReadFile(repo.MirrorFilePath(sumB.ID, "SOUL.md", false))
+	require.NoError(t, err)
+	assert.Equal(t, "# Bot B\nv2-local\n", string(mirrorB))
+
+	// Manual SyncPersona on Bot A must still work regardless of AutoSync == false.
+	manualReport, err := svc.SyncPersona(sumA.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"SOUL.md"}, manualReport.LocalToMirror)
+	mirrorA, err = os.ReadFile(repo.MirrorFilePath(sumA.ID, "SOUL.md", false))
+	require.NoError(t, err)
+	assert.Equal(t, "# Bot A\nv2-local\n", string(mirrorA))
+
+	// Verify autoSync preference is strictly local-only (not copied into synced data for Host 2).
+	dataDir2 := t.TempDir()
+	require.NoError(t, copySyncedOnly(dataDir, dataDir2))
+	botDirA2 := filepath.Join(t.TempDir(), "orca-host2", "bot-a")
+	writeTestFile(t, filepath.Join(botDirA2, "bot.json"), `{"id":"a2","name":"Bot A","agent":"claude"}`)
+	repo2 := repository.NewFilesystemRepository(dataDir2, filepath.Join(dataDir2, "runtime", "persona-backups"))
+	svc2 := personaapp.NewService(repo2, vault.NewManager(dataDir2), nil)
+	restoredA2, _, err := svc2.BindRestoredPersona(personaapp.BindPersonaCommand{PersonaID: sumA.ID, LocalPath: botDirA2})
+	require.NoError(t, err)
+	assert.True(t, restoredA2.AutoSync, "second host maintains its own local auto-sync setting")
 }
 
 func copySyncedOnly(srcRoot, dstRoot string) error {

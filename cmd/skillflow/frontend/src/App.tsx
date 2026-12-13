@@ -102,6 +102,7 @@ function AppContent() {
   const { t, lang, setLang } = useLanguage()
   const { theme, setTheme } = useThemeContext()
   const [authenticated, setAuthenticated] = useState(!isWeb)
+  const [sessionSource, setSessionSource] = useState('')
   const [noTokenBanner, setNoTokenBanner] = useState(false)
   const [dialogState, setDialogState] = useState<UpdateDialogState>('idle')
   const [updateInfo, setUpdateInfo] = useState<main.AppUpdateInfo | null>(null)
@@ -119,7 +120,8 @@ function AppContent() {
         // GET /api/session wraps state in ServiceResponse.Result, not at the top level.
         const session = payload?.result ?? payload
         setAuthenticated(Boolean(session?.authenticated))
-        setNoTokenBanner(session?.source === 'none' && session?.loopbackOnly)
+        setSessionSource(String(session?.source ?? ''))
+        setNoTokenBanner((session?.source === '' || session?.source === 'none') && Boolean(session?.loopbackOnly))
       } catch {
         setAuthenticated(false)
       }
@@ -212,7 +214,7 @@ function AppContent() {
     setDialogState('idle')
   }
 
-  if (isWeb && !authenticated) return <Login />
+  if (isWeb && !authenticated) return <Login source={sessionSource} />
 
   return (
     <div

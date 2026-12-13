@@ -4,6 +4,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -76,9 +77,11 @@ type EncryptedEnvelope struct {
 // never persisted to disk; only vault.json (KDF salt + KEK-wrapped DEK) is stored
 // inside the synced data directory so it can travel safely via Git/cloud backup.
 type Manager struct {
-	mu      sync.RWMutex
-	rootDir string
-	dek     []byte
+	mu           sync.RWMutex
+	rootDir      string
+	dek          []byte
+	vaultDigest  [32]byte
+	hasVaultHash bool
 }
 
 func NewManager(rootDir string) *Manager {
@@ -93,10 +96,9 @@ func (m *Manager) VaultPath() string {
 }
 
 func (m *Manager) Status() Status {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	_, err := os.Stat(filepath.Join(m.rootDir, vaultFileName))
-	initialized := err == nil
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	initialized := m.refreshWithDiskLocked()
 	unlocked := initialized && len(m.dek) == dekLength
 	return Status{
 		Initialized: initialized,
@@ -157,7 +159,7 @@ func (m *Manager) Initialize(password string) error {
 		return err
 	}
 
-	m.replaceDEKLocked(dek)
+	m.replaceDEKLocked(dek, m.readVaultDigestLocked())
 	return nil
 }
 
@@ -169,7 +171,7 @@ func (m *Manager) Unlock(password string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	meta, err := m.readMetadataLocked()
+	meta, digest, err := m.readMetadataWithDigestLocked()
 	if err != nil {
 		return err
 	}
@@ -177,14 +179,14 @@ func (m *Manager) Unlock(password string) error {
 	if err != nil {
 		return err
 	}
-	m.replaceDEKLocked(dek)
+	m.replaceDEKLocked(dek, digest)
 	return nil
 }
 
 func (m *Manager) Lock() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.replaceDEKLocked(nil)
+	m.replaceDEKLocked(nil, [32]byte{})
 }
 
 func (m *Manager) ChangePassword(oldPassword, newPassword string) error {
@@ -237,22 +239,15 @@ func (m *Manager) ChangePassword(oldPassword, newPassword string) error {
 		return err
 	}
 
-	m.replaceDEKLocked(dek)
+	m.replaceDEKLocked(dek, m.readVaultDigestLocked())
 	return nil
 }
 
 func (m *Manager) Encrypt(plaintext []byte, aad string) ([]byte, error) {
-	m.mu.RLock()
-	if len(m.dek) != dekLength {
-		_, err := os.Stat(filepath.Join(m.rootDir, vaultFileName))
-		m.mu.RUnlock()
-		if err != nil {
-			return nil, ErrVaultNotInitialized
-		}
-		return nil, ErrVaultLocked
+	dekCopy, err := m.copyUnlockedDEK()
+	if err != nil {
+		return nil, err
 	}
-	dekCopy := append([]byte(nil), m.dek...)
-	m.mu.RUnlock()
 	defer zeroBytes(dekCopy)
 
 	nonce, ciphertext, err := sealAESGCM(dekCopy, plaintext, []byte(aad))
@@ -274,17 +269,10 @@ func (m *Manager) Encrypt(plaintext []byte, aad string) ([]byte, error) {
 }
 
 func (m *Manager) Decrypt(blob []byte, aad string) ([]byte, error) {
-	m.mu.RLock()
-	if len(m.dek) != dekLength {
-		_, err := os.Stat(filepath.Join(m.rootDir, vaultFileName))
-		m.mu.RUnlock()
-		if err != nil {
-			return nil, ErrVaultNotInitialized
-		}
-		return nil, ErrVaultLocked
+	dekCopy, err := m.copyUnlockedDEK()
+	if err != nil {
+		return nil, err
 	}
-	dekCopy := append([]byte(nil), m.dek...)
-	m.mu.RUnlock()
 	defer zeroBytes(dekCopy)
 
 	var env EncryptedEnvelope
@@ -309,28 +297,81 @@ func (m *Manager) Decrypt(blob []byte, aad string) ([]byte, error) {
 	return plaintext, nil
 }
 
+func (m *Manager) copyUnlockedDEK() ([]byte, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.refreshWithDiskLocked() {
+		return nil, ErrVaultNotInitialized
+	}
+	if len(m.dek) != dekLength {
+		return nil, ErrVaultLocked
+	}
+	return append([]byte(nil), m.dek...), nil
+}
+
+// refreshWithDiskLocked verifies that vault.json still exists on disk and has
+// not been replaced (for example, by a Git pull or cloud restore from another
+// device). When vault.json changes on disk, any stale in-memory DEK is
+// immediately zeroed and locked so callers never attempt to decrypt remote
+// payloads with the wrong key.
+func (m *Manager) refreshWithDiskLocked() bool {
+	vaultPath := filepath.Join(m.rootDir, vaultFileName)
+	data, err := os.ReadFile(vaultPath)
+	if err != nil {
+		if len(m.dek) > 0 || m.hasVaultHash {
+			m.replaceDEKLocked(nil, [32]byte{})
+		}
+		return false
+	}
+	digest := sha256.Sum256(data)
+	if len(m.dek) == dekLength && (!m.hasVaultHash || digest != m.vaultDigest) {
+		m.replaceDEKLocked(nil, [32]byte{})
+	}
+	return true
+}
+
+func (m *Manager) readVaultDigestLocked() [32]byte {
+	data, err := os.ReadFile(filepath.Join(m.rootDir, vaultFileName))
+	if err != nil {
+		return [32]byte{}
+	}
+	return sha256.Sum256(data)
+}
+
 func (m *Manager) readMetadataLocked() (vaultMetadata, error) {
+	meta, _, err := m.readMetadataWithDigestLocked()
+	return meta, err
+}
+
+func (m *Manager) readMetadataWithDigestLocked() (vaultMetadata, [32]byte, error) {
 	vaultPath := filepath.Join(m.rootDir, vaultFileName)
 	data, err := os.ReadFile(vaultPath)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return vaultMetadata{}, ErrVaultNotInitialized
+			return vaultMetadata{}, [32]byte{}, ErrVaultNotInitialized
 		}
-		return vaultMetadata{}, err
+		return vaultMetadata{}, [32]byte{}, err
 	}
 	var meta vaultMetadata
 	if err := json.Unmarshal(data, &meta); err != nil {
-		return vaultMetadata{}, fmt.Errorf("parse vault metadata: %w", err)
+		return vaultMetadata{}, [32]byte{}, fmt.Errorf("parse vault metadata: %w", err)
 	}
 	if meta.Version != vaultFormatVersion || meta.KDF.Name != "argon2id" || meta.KDF.Salt == "" || meta.WrappedDEK == "" || meta.Nonce == "" {
-		return vaultMetadata{}, fmt.Errorf("unsupported vault metadata format")
+		return vaultMetadata{}, [32]byte{}, fmt.Errorf("unsupported vault metadata format")
 	}
-	return meta, nil
+	return meta, sha256.Sum256(data), nil
 }
 
-func (m *Manager) replaceDEKLocked(next []byte) {
+func (m *Manager) replaceDEKLocked(next []byte, digest [32]byte) {
 	zeroBytes(m.dek)
 	m.dek = next
+	if len(next) == dekLength {
+		m.vaultDigest = digest
+		m.hasVaultHash = true
+	} else {
+		m.vaultDigest = [32]byte{}
+		m.hasVaultHash = false
+	}
 }
 
 func validatePassword(password string) error {
