@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
-import { motion } from 'framer-motion'
 import { isWeb, register, shell } from '../lib/shell'
 import { pickFiles, uploadFiles } from '../lib/upload'
 import CategoryPanel from '../components/CategoryPanel'
@@ -18,14 +17,9 @@ import {
   GlassDialogClose,
 } from '@/components/liquid-glass/glass-dialog'
 import { FolderOpen, Trash2, CheckSquare, X } from 'lucide-react'
-import {
-  gridContainerVariants,
-  cardVariants,
-  shouldAnimateSkillCards,
-  shouldAnimateSkillGridIntro,
-} from '../lib/motionVariants'
 import SkillListControls from '../components/SkillListControls'
 import { getListLoadState } from '../lib/listLoadState'
+import { readListCache, loadListData } from '../lib/listDataCache'
 import { SkillSortOrder, filterAndSortSkills } from '../lib/skillList'
 import { listDashboardToolbarActionKeys } from '../lib/dashboardSkillSettings'
 import { useLanguage } from '../contexts/LanguageContext'
@@ -46,11 +40,22 @@ import {
 
 type UpdateFailure = { skillId: string; name: string; reason: string }
 
+type DashboardListData = {
+  skills: any[]
+  categories: string[]
+  installMode: SkillInstallMode
+}
+
+const DASHBOARD_LIST_CACHE_KEY = 'dashboard.list'
+
 export default function Dashboard() {
   const { t } = useLanguage()
   const visibility = useSkillStatusVisibility('mySkills')
-  const [skills, setSkills] = useState<any[]>([])
-  const [categories, setCategories] = useState<string[]>([])
+  // Re-entering the tab renders the last successful payload instantly and
+  // revalidates silently, instead of flashing a loading placeholder.
+  const cachedList = readListCache<DashboardListData>(DASHBOARD_LIST_CACHE_KEY)
+  const [skills, setSkills] = useState<any[]>(cachedList?.skills ?? [])
+  const [categories, setCategories] = useState<string[]>(cachedList?.categories ?? [])
   const [selectedCat, setSelectedCat] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [sortOrder, setSortOrder] = useState<SkillSortOrder>('asc')
@@ -59,8 +64,9 @@ export default function Dashboard() {
   const [categoryDragActive, setCategoryDragActive] = useState(false)
   const [selectMode, setSelectMode] = useState(false)
   const [selectedIDs, setSelectedIDs] = useState<Set<string>>(new Set())
-  const [installMode, setInstallMode] = useState<SkillInstallMode>('symlink')
-  const [loading, setLoading] = useState(true)
+  const [installMode, setInstallMode] = useState<SkillInstallMode>(cachedList?.installMode ?? 'symlink')
+  const [loading, setLoading] = useState(!cachedList)
+  const [loadError, setLoadError] = useState('')
 
   const [detailSkill, setDetailSkill] = useState<any | null>(null)
   const [installSkill, setInstallSkill] = useState<any | null>(null)
@@ -82,22 +88,36 @@ export default function Dashboard() {
   const [hoveredSkill, setHoveredSkill] = useState<{ skill: any; rect: DOMRect } | null>(null)
   const [hoveredMeta, setHoveredMeta] = useState<any | null>(null)
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const hasRenderedSkillGrid = useRef(false)
 
   const load = useCallback(async (options?: { silent?: boolean }) => {
     if (!options?.silent) setLoading(true)
     try {
-      const [s, c, cfg] = await Promise.all([ListSkills(), ListCategories(), GetConfig()])
-      setSkills(s ?? [])
-      setCategories(c ?? [])
-      setInstallMode(normalizeSkillInstallMode(cfg?.skillInstallMode))
+      const { data, stale } = await loadListData(DASHBOARD_LIST_CACHE_KEY, async () => {
+        const [s, c, cfg] = await Promise.all([ListSkills(), ListCategories(), GetConfig()])
+        return {
+          skills: s ?? [],
+          categories: c ?? [],
+          installMode: normalizeSkillInstallMode(cfg?.skillInstallMode),
+        }
+      })
+      if (!stale) {
+        setSkills(data.skills)
+        setCategories(data.categories)
+        setInstallMode(data.installMode)
+        setLoadError('')
+      }
+    } catch (e: any) {
+      // Keep any cached data visible; surface the failure so the empty
+      // state is not mistaken for "no skills installed".
+      setLoadError(String(e?.message ?? e ?? ''))
     } finally {
       if (!options?.silent) setLoading(false)
     }
   }, [])
 
   useEffect(() => {
-    load()
+    load(cachedList ? { silent: true } : undefined)
+    // cachedList is read once at mount to pick silent vs. full load
   }, [load])
 
   useEffect(() => {
@@ -142,15 +162,6 @@ export default function Dashboard() {
     [skills, selectedCat, search, sortOrder],
   )
   const listState = getListLoadState({ isLoading: loading, itemCount: filtered.length })
-  const animateCards = shouldAnimateSkillCards(filtered.length)
-  const animateGridIntro = shouldAnimateSkillGridIntro(filtered.length, hasRenderedSkillGrid.current)
-
-  useEffect(() => {
-    if (listState !== 'loading') {
-      // Only play the staggered card intro on the first settled render.
-      hasRenderedSkillGrid.current = true
-    }
-  }, [listState])
 
   const skillCounts = skills.reduce((acc, sk) => {
     const category = sk.category || 'Default'
@@ -318,8 +329,6 @@ export default function Dashboard() {
     clearHover()
   }
 
-  const containerVariants = gridContainerVariants(filtered.length)
-
   return (
     <div
       className={`flex h-full relative ${dragOver ? 'ring-2 ring-inset' : ''}`}
@@ -460,7 +469,12 @@ export default function Dashboard() {
 
         {/* Skills grid */}
         <div className="flex-1 overflow-y-auto p-6">
-          {listState === 'loading' ? (
+          {loadError && skills.length === 0 && !loading ? (
+            <div className="flex flex-col items-center justify-center h-48 gap-3" style={{ color: 'var(--text-muted)' }}>
+              <p className="text-sm">{t('common.loadFailed')}{loadError ? `: ${loadError}` : ''}</p>
+              <GlassButton size="sm" onClick={() => { void load() }}>{t('common.retry')}</GlassButton>
+            </div>
+          ) : listState === 'loading' ? (
             <div className="flex items-center justify-center h-48 text-sm" style={{ color: 'var(--text-muted)' }}>
               {t('common.loading')}
             </div>
@@ -470,18 +484,12 @@ export default function Dashboard() {
               <p className="text-xs mt-1">{t('dashboard.emptyHint')}</p>
             </div>
           ) : (
-            <motion.div
-              className="grid grid-cols-3 xl:grid-cols-4 gap-4"
-              variants={containerVariants}
-              initial={animateGridIntro ? 'initial' : false}
-              animate="animate"
-            >
+            /* Cards render directly in their visible state: an entry stagger
+               interrupted during startup (page fade, StrictMode remount,
+               background refresh) used to leave them stuck at opacity 0. */
+            <div className="grid grid-cols-3 xl:grid-cols-4 gap-4">
               {filtered.map(sk => (
-                <motion.div
-                  key={sk.id}
-                  variants={animateCards ? cardVariants : undefined}
-                  initial={animateGridIntro ? 'initial' : false}
-                >
+                <div key={sk.id}>
                   <SkillCard
                     skill={{
                       id: sk.id,
@@ -509,9 +517,9 @@ export default function Dashboard() {
                     onHoverStart={rect => handleHoverStart(sk, rect)}
                     onHoverEnd={handleHoverEnd}
                   />
-                </motion.div>
+                </div>
               ))}
-            </motion.div>
+            </div>
           )}
         </div>
       </div>

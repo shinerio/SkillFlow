@@ -53,6 +53,11 @@ import {
   resolveStarredRouteParams,
   type StarRepoKind,
 } from '../lib/starredRepoListState'
+import { readListCache, loadListData } from '../lib/listDataCache'
+
+const starredReposCacheKey = (kind: StarRepoKind) => `starred.repos.${kind}`
+const starredItemsCacheKey = (kind: StarRepoKind) => `starred.items.${kind}`
+const starredRepoItemsCacheKey = (kind: StarRepoKind, repoURL: string) => `starred.repoItems.${kind}.${repoURL}`
 
 type StarSubagentItem = {
   name: string
@@ -103,12 +108,15 @@ export default function StarredRepos() {
     [params.kind, params.repoEncoded],
   )
 
-  const [repos, setRepos] = useState<any[]>([])
-  const [repoItems, setRepoItems] = useState<any[]>([])
-  const [allItems, setAllItems] = useState<any[]>([])
-  const [reposLoading, setReposLoading] = useState(true)
-  const [allItemsLoading, setAllItemsLoading] = useState(true)
-  const [repoItemsLoading, setRepoItemsLoading] = useState(() => !!currentRepo)
+  const initialReposCache = readListCache<any[]>(starredReposCacheKey(kind))
+  const initialItemsCache = readListCache<any[]>(starredItemsCacheKey(kind))
+  const initialRepoItemsCache = currentRepo ? readListCache<any[]>(starredRepoItemsCacheKey(kind, currentRepo)) : undefined
+  const [repos, setRepos] = useState<any[]>(initialReposCache ?? [])
+  const [repoItems, setRepoItems] = useState<any[]>(initialRepoItemsCache ?? [])
+  const [allItems, setAllItems] = useState<any[]>(initialItemsCache ?? [])
+  const [reposLoading, setReposLoading] = useState(!initialReposCache)
+  const [allItemsLoading, setAllItemsLoading] = useState(!initialItemsCache)
+  const [repoItemsLoading, setRepoItemsLoading] = useState(() => !!currentRepo && !initialRepoItemsCache)
   const [view, setView] = useState<'folder' | 'flat'>('folder')
   const [syncing, setSyncing] = useState(false)
   const [updatingRepoURLs, setUpdatingRepoURLs] = useState<Set<string>>(new Set())
@@ -168,18 +176,24 @@ export default function StarredRepos() {
   }, [])
 
   const loadRepos = useCallback(async (targetKind: StarRepoKind = kind) => {
-    const r = await ListStarredReposByKind(targetKind)
-    setRepos(r ?? [])
+    try {
+      const { data, stale } = await loadListData(starredReposCacheKey(targetKind), () => ListStarredReposByKind(targetKind))
+      if (!stale) setRepos(data ?? [])
+    } catch { /* keep the last known repos on a failed refresh */ }
   }, [kind])
 
   const loadAllItems = useCallback(async (targetKind: StarRepoKind = kind) => {
-    const items = await fetchAllItemsByKind(targetKind)
-    setAllItems(items)
+    try {
+      const { data, stale } = await loadListData(starredItemsCacheKey(targetKind), () => fetchAllItemsByKind(targetKind))
+      if (!stale) setAllItems(data ?? [])
+    } catch { /* keep the last known items on a failed refresh */ }
   }, [fetchAllItemsByKind, kind])
 
   const loadRepoItems = useCallback(async (repoURL: string, targetKind: StarRepoKind = kind) => {
-    const items = await fetchRepoItemsByKind(targetKind, repoURL)
-    setRepoItems(items)
+    try {
+      const { data, stale } = await loadListData(starredRepoItemsCacheKey(targetKind, repoURL), () => fetchRepoItemsByKind(targetKind, repoURL))
+      if (!stale) setRepoItems(data ?? [])
+    } catch { /* keep the last known repo items on a failed refresh */ }
   }, [fetchRepoItemsByKind, kind])
 
   const loadCategories = useCallback(async () => {
@@ -199,19 +213,23 @@ export default function StarredRepos() {
 
   useLayoutEffect(() => {
     let active = true
-    setReposLoading(true)
-    setAllItemsLoading(true)
-    setRepos([])
-    setAllItems([])
+    const cachedRepos = readListCache<any[]>(starredReposCacheKey(kind))
+    const cachedItems = readListCache<any[]>(starredItemsCacheKey(kind))
+    setRepos(cachedRepos ?? [])
+    setAllItems(cachedItems ?? [])
+    setReposLoading(!cachedRepos)
+    setAllItemsLoading(!cachedItems)
     setSelectMode(false)
     setSelectedKeys(new Set())
 
-    void ListStarredReposByKind(kind)
-      .then(r => { if (active) setRepos(r ?? []) })
+    void loadListData(starredReposCacheKey(kind), () => ListStarredReposByKind(kind))
+      .then(({ data, stale }) => { if (active && !stale) setRepos(data ?? []) })
+      .catch(() => { /* keep cached repos */ })
       .finally(() => { if (active) setReposLoading(false) })
 
-    void fetchAllItemsByKind(kind)
-      .then(items => { if (active) setAllItems(items) })
+    void loadListData(starredItemsCacheKey(kind), () => fetchAllItemsByKind(kind))
+      .then(({ data, stale }) => { if (active && !stale) setAllItems(data ?? []) })
+      .catch(() => { /* keep cached items */ })
       .finally(() => { if (active) setAllItemsLoading(false) })
 
     return () => {
@@ -242,11 +260,14 @@ export default function StarredRepos() {
     }
 
     let active = true
-    setRepoItemsLoading(true)
-    fetchRepoItemsByKind(kind, currentRepo)
-      .then(items => {
-        if (active) setRepoItems(items)
+    const cachedRepoItems = readListCache<any[]>(starredRepoItemsCacheKey(kind, currentRepo))
+    if (cachedRepoItems) setRepoItems(cachedRepoItems)
+    setRepoItemsLoading(!cachedRepoItems)
+    loadListData(starredRepoItemsCacheKey(kind, currentRepo), () => fetchRepoItemsByKind(kind, currentRepo))
+      .then(({ data, stale }) => {
+        if (active && !stale) setRepoItems(data ?? [])
       })
+      .catch(() => { /* keep cached repo items */ })
       .finally(() => {
         if (active) setRepoItemsLoading(false)
       })

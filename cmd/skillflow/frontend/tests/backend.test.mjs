@@ -69,3 +69,71 @@ test('backend client maps daemon errors to stable exceptions', async () => {
     },
   )
 })
+
+test('backend client does not cache a rejected config promise', async () => {
+  let configCalls = 0
+  const client = createBackendClient({
+    getConfig: async () => {
+      configCalls += 1
+      if (configCalls === 1) throw new Error('daemon not ready')
+      return { baseUrl: 'http://127.0.0.1:9999', token: 'secret' }
+    },
+    fetchImpl: async () => new Response(JSON.stringify({ ok: true, result: [] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+    configRetryDelaysMs: [],
+  })
+
+  await assert.rejects(() => client.invoke('ListSkills'), /daemon not ready/)
+  // The failure must not poison later calls: the next invoke re-resolves.
+  const result = await client.invoke('ListSkills')
+  assert.deepEqual(result, [])
+  assert.equal(configCalls, 2)
+})
+
+test('backend client retries transient config failures during startup', async () => {
+  let configCalls = 0
+  const client = createBackendClient({
+    getConfig: async () => {
+      configCalls += 1
+      if (configCalls < 3) throw new Error('endpoint file missing')
+      return { baseUrl: 'http://127.0.0.1:9999', token: 'secret' }
+    },
+    fetchImpl: async () => new Response(JSON.stringify({ ok: true, result: ['ok'] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+    configRetryDelaysMs: [0, 0, 0],
+  })
+
+  const result = await client.invoke('ListSkills')
+  assert.deepEqual(result, ['ok'])
+  assert.equal(configCalls, 3)
+})
+
+test('backend client re-resolves config after a network failure', async () => {
+  let configCalls = 0
+  let fetchCalls = 0
+  const client = createBackendClient({
+    getConfig: async () => {
+      configCalls += 1
+      return { baseUrl: `http://127.0.0.1:${9990 + configCalls}`, token: 'secret' }
+    },
+    fetchImpl: async (url) => {
+      fetchCalls += 1
+      if (fetchCalls === 1) throw new TypeError('fetch failed')
+      return new Response(JSON.stringify({ ok: true, result: url }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    },
+    configRetryDelaysMs: [],
+  })
+
+  await assert.rejects(() => client.invoke('ListSkills'), /fetch failed/)
+  const result = await client.invoke('ListSkills')
+  // Second call must use a freshly resolved endpoint (daemon may have restarted).
+  assert.equal(result, 'http://127.0.0.1:9992/invoke')
+  assert.equal(configCalls, 2)
+})

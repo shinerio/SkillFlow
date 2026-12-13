@@ -18,6 +18,7 @@ import { buildPromptLinksMarkdown, normalizePromptImageURLs, type PromptWebLink 
 import { extractPromptParameters, fillPromptParameters, type PromptParameter } from '../lib/promptParameters'
 import { SkillSortOrder } from '../lib/skillList'
 import { matchesKeywordExpression } from '../lib/search'
+import { readListCache, loadListData } from '../lib/listDataCache'
 import {
   CancelImportPrompts,
   CompleteImportPrompts,
@@ -76,14 +77,23 @@ function getPromptPreview(content: string) {
   }
 }
 
+type PromptsListData = {
+  prompts: PromptItem[]
+  categories: string[]
+}
+
+const PROMPTS_LIST_CACHE_KEY = 'prompts.list'
+
 export default function Prompts() {
   const { t } = useLanguage()
-  const [prompts, setPrompts] = useState<PromptItem[]>([])
-  const [categories, setCategories] = useState<string[]>([])
+  const cachedList = readListCache<PromptsListData>(PROMPTS_LIST_CACHE_KEY)
+  const [prompts, setPrompts] = useState<PromptItem[]>(cachedList?.prompts ?? [])
+  const [categories, setCategories] = useState<string[]>(cachedList?.categories ?? [])
   const [selectedCat, setSelectedCat] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [sortOrder, setSortOrder] = useState<SkillSortOrder>('asc')
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!cachedList)
+  const [loadError, setLoadError] = useState('')
   const [saving, setSaving] = useState(false)
   const [importing, setImporting] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -122,22 +132,32 @@ export default function Prompts() {
     }
   }, [dismissNotice])
 
-  const load = async () => {
-    setLoading(true)
+  const load = async (options?: { silent?: boolean }) => {
+    if (!options?.silent) setLoading(true)
     try {
-      const [promptItems, promptCategories] = await Promise.all([ListPrompts(), ListPromptCategories()])
-      const nextPrompts = (promptItems ?? []) as PromptItem[]
-      const nextCategories = Array.from(new Set([defaultCategoryName, ...((promptCategories ?? []) as string[])]))
-      setPrompts(nextPrompts)
-      setCategories(nextCategories)
-      setSelectedCat(current => current && !nextCategories.includes(current) ? null : current)
+      const { data, stale } = await loadListData(PROMPTS_LIST_CACHE_KEY, async () => {
+        const [promptItems, promptCategories] = await Promise.all([ListPrompts(), ListPromptCategories()])
+        return {
+          prompts: (promptItems ?? []) as PromptItem[],
+          categories: Array.from(new Set([defaultCategoryName, ...((promptCategories ?? []) as string[])])),
+        }
+      })
+      if (!stale) {
+        setPrompts(data.prompts)
+        setCategories(data.categories)
+        setSelectedCat(current => current && !data.categories.includes(current) ? null : current)
+        setLoadError('')
+      }
+    } catch (e: any) {
+      setLoadError(String(e?.message ?? e ?? ''))
     } finally {
-      setLoading(false)
+      if (!options?.silent) setLoading(false)
     }
   }
 
   useEffect(() => {
-    load()
+    load(cachedList ? { silent: true } : undefined)
+    // cachedList is read once at mount to pick silent vs. full load
   }, [])
 
   const sortPromptItems = (items: PromptItem[]) => [...items].sort((left, right) => {
@@ -548,7 +568,12 @@ export default function Prompts() {
         </div>
 
         <div className="flex-1 overflow-y-auto p-6">
-          {loading ? (
+          {loadError && prompts.length === 0 && !loading ? (
+            <div className="flex flex-col items-center justify-center h-48 gap-3" style={{ color: 'var(--text-muted)' }}>
+              <p className="text-sm">{t('common.loadFailed')}{loadError ? `: ${loadError}` : ''}</p>
+              <GlassButton size="sm" onClick={() => { void load() }}>{t('common.retry')}</GlassButton>
+            </div>
+          ) : loading ? (
             <div className="flex items-center justify-center h-32 text-sm" style={{ color: 'var(--text-muted)' }}>{t('common.loading')}</div>
           ) : filteredPrompts.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-48" style={{ color: 'var(--text-muted)' }}>

@@ -16,6 +16,8 @@ export const en = {
   'common.close': 'Close',
   'common.confirm': 'Confirm',
   'common.loading': 'Loading...',
+  'common.loadFailed': 'Failed to load',
+  'common.retry': 'Retry',
   'common.saving': 'Saving...',
   'common.selectAll': 'Select All',
   'common.deselectAll': 'Deselect All',

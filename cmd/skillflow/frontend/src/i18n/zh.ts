@@ -16,6 +16,8 @@ export const zh = {
   'common.close': '关闭',
   'common.confirm': '确认',
   'common.loading': '加载中...',
+  'common.loadFailed': '加载失败',
+  'common.retry': '重试',
   'common.saving': '保存中...',
   'common.selectAll': '全选',
   'common.deselectAll': '取消全选',
