@@ -3,6 +3,7 @@
 package main
 
 import (
+	_ "embed"
 	"fmt"
 	"os"
 	goruntime "runtime"
@@ -10,6 +11,9 @@ import (
 	"syscall"
 	"unsafe"
 )
+
+//go:embed build/windows/tray.ico
+var windowsTrayICO []byte
 
 const (
 	trayWindowClass = "SkillFlowTrayWindowClass"
@@ -45,6 +49,11 @@ const (
 
 	idcArrow       = 32512
 	idiApplication = 32512
+
+	smCXSmIcon           = 49
+	smCYSmIcon           = 50
+	iconResourceVersion  = 0x00030000
+	lrDefaultColor       = 0x00000000
 )
 
 var (
@@ -55,9 +64,11 @@ var (
 	procCreateWindowExW     = user32.NewProc("CreateWindowExW")
 	procDefWindowProcW      = user32.NewProc("DefWindowProcW")
 	procDestroyWindow       = user32.NewProc("DestroyWindow")
-	procLoadIconW           = user32.NewProc("LoadIconW")
-	procLoadCursorW         = user32.NewProc("LoadCursorW")
-	procDestroyIcon         = user32.NewProc("DestroyIcon")
+	procLoadIconW                 = user32.NewProc("LoadIconW")
+	procLoadCursorW               = user32.NewProc("LoadCursorW")
+	procDestroyIcon               = user32.NewProc("DestroyIcon")
+	procGetSystemMetrics          = user32.NewProc("GetSystemMetrics")
+	procCreateIconFromResourceEx  = user32.NewProc("CreateIconFromResourceEx")
 	procGetMessageW         = user32.NewProc("GetMessageW")
 	procTranslateMessage    = user32.NewProc("TranslateMessage")
 	procDispatchMessageW    = user32.NewProc("DispatchMessageW")
@@ -281,10 +292,16 @@ func trayIconHandle() uintptr {
 
 	var loaded uintptr
 	var own bool
-	if exe, err := os.Executable(); err == nil {
-		if icon := extractExecutableIcon(exe); icon != 0 {
-			loaded = icon
-			own = true
+	if icon := loadEmbeddedTrayIcon(windowsTrayICO); icon != 0 {
+		loaded = icon
+		own = true
+	}
+	if loaded == 0 {
+		if exe, err := os.Executable(); err == nil {
+			if icon := extractExecutableIcon(exe); icon != 0 {
+				loaded = icon
+				own = true
+			}
 		}
 	}
 	if loaded == 0 {
@@ -302,6 +319,33 @@ func trayIconHandle() uintptr {
 	windowsTrayState.icon = loaded
 	windowsTrayState.own = own
 	return windowsTrayState.icon
+}
+
+func loadEmbeddedTrayIcon(ico []byte) uintptr {
+	cx, _, _ := procGetSystemMetrics.Call(smCXSmIcon)
+	cy, _, _ := procGetSystemMetrics.Call(smCYSmIcon)
+	targetW := int(cx)
+	targetH := int(cy)
+	if targetW <= 0 {
+		targetW = 16
+	}
+	if targetH <= 0 {
+		targetH = targetW
+	}
+	frame, _, _, ok := selectICOFrame(ico, targetW)
+	if !ok || len(frame) == 0 {
+		return 0
+	}
+	hIcon, _, _ := procCreateIconFromResourceEx.Call(
+		uintptr(unsafe.Pointer(&frame[0])),
+		uintptr(len(frame)),
+		1,
+		iconResourceVersion,
+		uintptr(targetW),
+		uintptr(targetH),
+		lrDefaultColor,
+	)
+	return hIcon
 }
 
 func extractExecutableIcon(exe string) uintptr {
