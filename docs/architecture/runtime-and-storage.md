@@ -78,17 +78,18 @@ Backend hosting:
 Gateway options:
 
 - `StartService` keeps the desktop contract unchanged: a random loopback listener, a random token, wildcard CORS, and the endpoint state file
-- `StartServiceWithOptions` adds an explicit listener, a fixed token, an origin policy, static file serving with SPA fallback, an unauthenticated `GET /healthz`, a request body limit, and a graceful `Shutdown`
+- `StartServiceWithOptions` adds an explicit listener, web session auth (`GET/POST/DELETE /api/session` with `WebAuth`, `SessionStore`, `LoginLimiter`, and `SKILLFLOW_WEB_TLS=1`), multipart uploads (`POST /api/upload`, 256 MB limit, staged under `runtime/uploads/`), an origin policy and browser security headers, static file serving with SPA fallback, an unauthenticated `GET /healthz`, an 8 MB `/invoke` body limit, and a graceful `Shutdown`
+- `cmd/skillflow/app_web.go` registers server-only web bridge methods (`GetWebAccessSettings`, `SetWebAccessToken`, `ListServerDirectory`, `PrepareImportPromptsFromUpload`, `ExportPromptsToBytes`, `CleanupUploadDir`, `GetAppVersion`, `GetAppDataDir`, `GetLogDir`)
 
 Server policy:
 
 - the default listen address is `127.0.0.1:7390`
-- a listen address reachable from other hosts is refused unless an access token is configured through `SKILLFLOW_WEB_TOKEN` or `--token-file`
+- a listen address reachable from other hosts is refused unless an access token is configured through `SKILLFLOW_WEB_TOKEN`, `--token-file`, or a stored `web.accessTokenHash` in `config_local.json`
 - the gateway answers same-origin requests only; cross-origin access is left to a reverse proxy
-- without a configured token the gateway generates a random one and publishes it through `runtime/daemon-service.json` so the operator can read it
+- when neither `SKILLFLOW_WEB_TOKEN` nor `--token-file` is set, the gateway writes a random IPC token to `runtime/daemon-service.json` and removes it on graceful stop
 - `SIGINT` and `SIGTERM` trigger a graceful shutdown that ends event streams and stops the timers
 
-The server build does not add a per-resource REST API. Browser clients use the same `/invoke` and `/events` protocol as the desktop UI process.
+The server build does not add a per-resource REST API. Browser clients use the same `/invoke` and `/events` protocol as the desktop UI process (plus `/api/session` for cookie login and `/api/upload` for browser file uploads).
 
 ## Repository Shape
 
@@ -104,12 +105,12 @@ The server build does not add a per-resource REST API. Browser clients use the s
   docs/
     agents/
     architecture/
+    server/
+    screenshots/
     config.md
     config_zh.md
     features.md
     features_zh.md
-    plans/
-    superpowers/
   core/
     platform/
     shared/
@@ -117,6 +118,9 @@ The server build does not add a per-resource REST API. Browser clients use the s
     readmodel/
     skillcatalog/
     promptcatalog/
+    memorycatalog/
+    subagentcatalog/
+    mcpcatalog/
     agentintegration/
     skillsource/
     backup/
@@ -129,17 +133,26 @@ The server build does not add a per-resource REST API. Browser clients use the s
       process_host.go
       app.go
       app_*.go
+      app_web.go
       app_startup.go
       adapters.go
       providers.go
       events.go
+      version.go
+      skill_state.go
       process_*.go
       tray_*.go
       window_*.go
       single_instance_*.go
+      web_parity_test.go
+      wails.json
+      build/
       tools/
         build-plan.mjs
         build-server.mjs
+        build-release-server.mjs
+        capture-screenshots.mjs
+        *.test.mjs
       frontend/
 ```
 
@@ -170,13 +183,23 @@ Current persisted layout is split between the fixed app-data root and the option
   skill_update_backups/      # pre-overwrite backups of locally edited skills (<name>-<timestamp>, 3 kept per skill); excluded from backup
   prompts/
     <category>/<name>/
+  memory/
+    main.md             # shared main memory markdown
+    rules/<name>.md     # shared module memory markdown files
+    memory_local.json   # local-only memory auto-sync and push state
   subagents/
     <category>/<slug>/
       agent.md          # agent persona markdown (frontmatter + body)
       subagent.json     # card metadata sidecar
+  mcp/
+    servers.json        # sync-safe MCP server definitions (no secret values)
+    mcp_local.json      # local-only MCP secrets, push configs, and managed keys
   cache/
     viewstate/
+    backup_snapshot.json
   runtime/
+    mcp-backups/        # pre-write backups of modified agent MCP configs
+    uploads/            # temporary browser upload staging in server mode
   logs/
 
 <RepoCacheDir>/        # local-only repo clone cache root; defaults to <AppDataDir>/cache/repos
@@ -215,6 +238,12 @@ Additional persisted ownership outside `config*.json`:
 
 - `promptcatalog`
   - prompt content and metadata under `prompts/`
+- `memorycatalog`
+  - sync-safe memories in `memory/main.md` and `memory/rules/<name>.md`; local distribution state in `memory/memory_local.json`
+- `subagentcatalog`
+  - subagent persona markdown and metadata under `subagents/<category>/<slug>/`
+- `mcpcatalog`
+  - sync-safe server definitions in `mcp/servers.json`; local secrets and distribution state in `mcp/mcp_local.json`
 - `skillsource`
   - tracked repo state in `star_repos.json` / `star_repos_local.json`
   - repo cache directories under the current `repoCacheDir` (default `<AppDataDir>/cache/repos`)
@@ -227,11 +256,11 @@ Implementation ownership:
 
 - app-data path ownership lives in `core/platform/appdata`
 - the HTTP gateway and its options live in `core/platform/daemon`; the shared backend host that wires the runtime to the gateway lives in `cmd/skillflow/process_host.go`
-- shell proxy, window, log-level, and skipped-update preferences live in `core/platform/shellsettings` plus `core/platform/settingsstore`
+- shell proxy, window, log-level, skipped-update, and web-access preferences live in `core/platform/shellsettings`, `core/platform/websettings`, and `core/platform/settingsstore`
 - cross-context write flows for import, install/uninstall, pull, forced update, and restore compensation live in `core/orchestration`, serialized per `skillID`
 - symlink-tolerant directory copying lives in `core/platform/fscopy` (resolves the source root via `EvalSymlinks`); cross-platform link creation/detection lives in `core/agentintegration/infra/link` (Windows junctions report `ModeIrregular` in Go 1.23+, so detection covers `ModeSymlink | ModeIrregular`)
 - the one-time install-model cutover (legacy copy adoption, `ContentHash` backfill, removal of the old `autoUpdateSkills` / `autoPushAgents` config keys) lives in `core/platform/upgrade` and runs before config load
-- installed-skill, starred-skill, and agent-presence composition lives in `core/readmodel/skills` plus `core/readmodel/viewstate`
+- installed-skill, starred-skill, agent-presence, and agent-memory composition live in `core/readmodel/skills`, `core/readmodel/viewstate`, and `core/readmodel/agentmemory`
 - `core/config` is the frontend-facing settings facade and split/merge persistence adapter around these context- and platform-owned settings components
 
 ## Repository vs Gateway Examples
@@ -257,7 +286,7 @@ Gateways:
 
 Event forwarding to the frontend remains a shell integration concern. Event publication belongs close to application services and orchestration services.
 
-Forced skill updates publish `skills.updated` per success with payload `{skillId, skillName, trigger, localEditsBackedUp}` and `skills.update_failed` per failure with payload `{skillId, skillName, reason, trigger}`; the frontend aggregates them into status strips. The former `update.available`, `skill.conflict`, and `sync.completed` skill event types were removed. On Web, the same payloads are delivered through the daemon event stream (`GET /events`, ndjson).
+Forced skill updates publish `skills.updated` per success with payload `{skillId, skillName, trigger, localEditsBackedUp}` and `skills.update_failed` per failure with payload `{skillId, skillName, reason, trigger}`; the frontend aggregates them into status strips. Other active event families in `core/platform/eventbus` include `backup.*`, `star.sync.*`, `git.sync.*`, `git.conflict`, `memory:content:changed` (driven by `cmd/skillflow/app_memory_external_watch.go`), and `app.update.*`. The former `update.available`, `skill.conflict`, and `sync.completed` skill event types were removed. On Web, the same payloads are delivered through the daemon event stream (`GET /events`, ndjson).
 
 Derived snapshots such as installed-skill cards or aggregated agent presence should live under `readmodel/` or context-local `infra/projection/`, not inside domain models.
 
@@ -270,4 +299,4 @@ Existing constraints remain in force:
 - local-only machine-specific paths stay in local settings namespaces
 - secrets must never be written to logs
 
-*Last updated: 2026-12-12*
+*Last updated: 2026-12-13*

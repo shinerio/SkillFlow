@@ -69,14 +69,43 @@
 - 当前 Prompt 导入冲突行为是基于名称已存在的覆盖检测
 - 导出格式属于应用层或基础设施层，不属于 Prompt 领域模型
 
+## `memorycatalog`
+
+### Commands
+
+- `SaveMainMemory`
+- `CreateModuleMemory` / `SaveModuleMemory` / `DeleteModuleMemory`
+- `SetModuleEnabled`
+- `SetAgentPushConfig`
+- `PushAllToAgent` / `BatchPushMemories`
+- `OpenMemoryInEditor`
+
+### Queries
+
+- `GetMainMemory`
+- `ListModuleMemories` / `GetModuleMemory`
+- `GetMemoryPushConfigs`
+- `GetMemoryPushStatuses`
+
+### 说明
+
+- `memory/main.md` 与 `memory/rules/*.md` 参与云备份；`memory/memory_local.json` 仅本机保存
+- `MemoryService` 负责本地记忆编写，`PushService` 负责通过各智能体适配器执行合并/覆盖推送
+- 外部编辑器文件变更由 `cmd/skillflow/app_memory_external_watch.go` 监听并通过 `memory:content:changed` 广播
+
 ## `subagentcatalog`
 
 ### Commands
 
 - `ImportSubagentsFromDir`
+- `ImportSubagentsFromFiles`
+- `SyncBuiltinRepo`
+- `SwitchBuiltinSource`
 - `DeleteSubagent`
 - `InstallSubagentsToAgents`
 - `UninstallSubagentsFromAgents`
+- `RemoveAgentSubagent`
+- `ImportAgentSubagent`
 
 ### Queries
 
@@ -84,14 +113,39 @@
 - `ListSubagents`
 - `ListSubagentCategories`
 - `ReadSubagentFile`
+- `GetBuiltinRepoStatus`
 - `ListSubagentInstallTargets`
 - `GetSubagentInstallStatus`
+- `PreviewAgentSubagents`
 
 ### 说明
 
-- 安装目标是内置的 Markdown 智能体 persona 目录（`~/.claude/agents`、Antigravity 的 `~/.gemini/config/agents`、`~/.config/opencode/agents`、`~/.copilot/agents`）
+- 安装目标是内置的 Markdown 智能体 persona 目录（`~/.claude/agents`、Antigravity 的 `~/.gemini/config/agents`、`~/.config/opencode/agents`、`~/.copilot/agents`）以及配置了 `agentsDir` 的自定义智能体
 - 导入扫描属于基础设施层（`infra/discovery`）；应用层只负责把候选编排成卡片
-- Codex 与 OpenClaw 需要格式转换，Pi 与 DeepSeek Harness 没有 Markdown persona 目录，四者均不在安装目标范围内
+- Codex 与 OpenClaw 需要格式转换，Pi 与 DeepSeek Harness 没有 Markdown persona 目录，四者默认 `agentsDir` 为空，除非用户手动配置
+
+## `mcpcatalog`
+
+### Commands
+
+- `CreateServer` / `UpdateServer` / `DeleteServer`
+- `ToggleServerEnabled`
+- `SetServerSecrets`
+- `SetAgentPushConfig`
+- `PushToAgent` / `PushAllAutoSync`
+- `ScanAndAdoptFromAgents` / `AdoptObservedServer`
+
+### Queries
+
+- `ListServers` / `GetServerDetail`
+- `ParseSnippet`
+- `ListTargetStatuses`
+- `PreviewAgentMCP`
+
+### 说明
+
+- `mcp/servers.json` 保存可同步的服务定义；`mcp/mcp_local.json` 保存本机密钥、各智能体推送模式（`merge` | `takeover`）与 `managedServers` 托管清单
+- 必填本机密钥未补齐的服务会被门禁拦截（`IsReadyToPush == false`），不会写入任何智能体配置文件
 
 ## `agentintegration`
 
@@ -139,6 +193,7 @@
 - `UntrackStarRepoByKind`
 - `RefreshStarRepo`
 - `RefreshAllStarRepos`
+- `UpdateStarredReposByKind`
 - `MarkStarRepoSyncFailure`
 - `ClearStarRepoSyncFailure`
 
@@ -146,16 +201,16 @@
 
 - `GetStarRepo`
 - `ListStarRepos`
-- `ListSkillSourcesByRepo`
-- `ListAllSkillSources`
 - `ListSourceSkillCandidates`
-- `GetSourceVersionHint`
+- `ListSourceSubagentCandidates`
+- `ListSourceMCPServerCandidates`
 
 ### 说明
 
-- `StarRepo` 是仓库级模型
-- `SkillSource` 是由 `repo + subpath` 标识的技能级来源模型
-- 来源候选技能的已安装、已导入、可更新状态，应通过 `skillsource` 与 `skillcatalog`、`agentintegration` 的 published language 组合得出，通常由 read model 负责
+- `StarRepo` 是仓库级模型（按 `Kind` 区分：`skill` | `subagent` | `mcp`）
+- `SkillSource` 是由 `repo + subpath` 标识的概念级技能来源模型
+- 仓库收藏导入（`ImportStarSkills`、`ImportStarSubagents`、`ImportStarMCPServers`）仅导入对应收藏库上下文，绝不直接推送到智能体
+- 来源候选条目的已安装/已导入状态，应通过 `skillsource` 与 `skillcatalog`、`agentintegration` 的 published language 组合得出，通常由 read model 负责
 
 ## `backup`
 
@@ -277,9 +332,10 @@
 - 源仓库缓存设置，例如 `repoCacheDir` -> `skillsource`，同时由壳层重建依赖 repo cache 的运行时适配器
 - Agent 配置、技能安装方式（`skillInstallMode`，共享，仅对新安装生效）和递归扫描深度 -> `agentintegration`；安装记录本身是 `agent_installs_local.json` 中的运行时状态，不是设置项
 - 备份 provider 选择、同步间隔与云配置拆分 -> `backup`
-- 开机自启、代理、日志级别、跳过更新版本、窗口状态等壳层偏好 -> `cmd/skillflow` 与 `platform/`
+- 内置子代理源语言偏好（`subagentSourceLang`）-> `subagentcatalog`
+- 开机自启、代理、日志级别、跳过更新版本、窗口状态与服务端 `web.accessTokenHash` 等壳层/Web 偏好 -> `cmd/skillflow` 与 `platform/`
 
-Prompt 持久化目前直接位于 `prompts/` 目录树，且不通过 Settings 页面编辑。收藏仓库身份跟踪仍位于 `star_repos*.json`，而本地 repo cache 根目录则通过 Settings 编辑，保存后需要同步重建依赖 cache 的壳层服务。
+Prompt（`prompts/`）、Memory（`memory/`）、Subagent（`subagents/`）与 MCP（`mcp/`）的持久化分别位于各自目录并由专属页面管理，不通过 `SaveConfig` 编辑。收藏仓库身份跟踪仍位于 `star_repos*.json`，而本地 repo cache 根目录则通过 Settings 编辑，保存后需要同步重建依赖 cache 的壳层服务。
 
 ### `StartupBootstrapSequence`
 
@@ -318,6 +374,11 @@ Prompt 持久化目前直接位于 `prompts/` 目录树，且不通过 Settings 
 - `skillcatalog` 的已安装状态覆盖
 - `agentintegration` 安装记录的已安装智能体覆盖（"已导入 / 已安装到 N 个智能体"徽章）
 
+### `AgentMemoryPreview`（`core/readmodel/agentmemory`）与 `viewstate`（`core/readmodel/viewstate`）
+
+- `core/readmodel/agentmemory` 组合 `agentintegration` 的智能体记忆/规则路径与磁盘内容读取，服务于 **智能体 → 记忆** 面板
+- `core/readmodel/viewstate` 在 `cache/viewstate/` 下维护本地派生视图快照以加速页面进入
+
 ## Settings Facade
 
 `Settings` 是“UI 组合一般走 `readmodel/`”这条规则的一个例外。
@@ -327,9 +388,9 @@ Prompt 持久化目前直接位于 `prompts/` 目录树，且不通过 Settings 
 - `skillcatalog` 的技能库设置
 - `agentintegration` 的 Agent 配置与技能安装方式
 - `backup` 的备份设置
-- 壳层 / platform 设置
+- 壳层 / platform 设置（含经由 `core/platform/websettings` 读写的服务端 `web.accessTokenHash`）
 
-除非未来新增专门的设置字段，否则 Prompt 存储与收藏仓库跟踪不会进入这个门面。
+Prompt、Memory、Subagent、MCP 与收藏仓库存储保持在该门面之外，除非另行声明专门的共享设置字段。
 
 ## Transport Adapter 映射
 
@@ -339,11 +400,16 @@ Prompt 持久化目前直接位于 `prompts/` 目录树，且不通过 Settings 
 
 - `ListSkills` -> `readmodel/skills`
 - `ListAllStarSkills` / `ListRepoStarSkills` -> `readmodel/skills`
-- `ImportLocal` / `PullFromAgent` / `InstallSkillToAgents` / `UninstallSkillFromAgents` / `DeleteSkill(s)` / `MoveSkillCategory` / `RenameCategory` -> `core/orchestration`
+- `GetAgentMemoryPreview` -> `readmodel/agentmemory`
+- `ImportLocal` / `PullFromAgent` / `InstallSkillToAgents` / `UninstallSkillFromAgents` / `DeleteSkills` / `MoveSkillCategory` / `RenameCategory` -> `core/orchestration`
 - `ImportStarSkills` -> `orchestration/ImportSkillFromSourceOrchestrator`
 - `GetConfig` / `SaveConfig` -> `core/config` 门面 + 壳层 `SettingsSaveCoordinator`
 - `CreatePrompt` -> `promptcatalog/app`
-- `CheckAppUpdate` -> 壳层 / platform update service
+- `SaveMainMemory` / `BatchPushMemories` -> `memorycatalog/app`
+- `InstallSubagentsToAgents` / `SyncBuiltinSubagents` -> `subagentcatalog/app`
+- `CreateMCPServer` / `PushMCPToAgent` -> `mcpcatalog/app`
+- `CheckAppUpdateAndNotify` -> 壳层 / platform update service
+- `GetWebAccessSettings` / `SetWebAccessToken` / `ListServerDirectory`（`app_web.go`）-> 仅服务端使用的 Web 桥接方法
 
 ## 设计约束
 
@@ -352,4 +418,4 @@ Prompt 持久化目前直接位于 `prompts/` 目录树，且不通过 Settings 
 - 跨上下文写流程必须显式存在
 - UI 文案如 `imported` 可以与内部语义 `installed` 不同，但这种映射不属于领域层
 
-*最后更新：2026-12-12*
+*最后更新：2026-12-13*

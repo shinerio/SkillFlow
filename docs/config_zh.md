@@ -20,17 +20,22 @@
 | 文件 | 作用 | 是否参与同步 |
 |------|------|--------------|
 | `config.json` | 共享的、可同步的安全配置 | 是 |
-| `config_local.json` | 机器相关路径、敏感信息和本地运行状态 | 否 |
+| `config_local.json` | 机器相关路径、敏感信息、Web 访问口令哈希和本地运行状态 | 否 |
 | `star_repos.json` | 收藏仓库的身份元数据 | 是 |
 | `star_repos_local.json` | 收藏仓库本地同步状态覆盖文件 | 否 |
 | `prompts/<category>/<name>/prompt.json` | 提示词卡片元数据，如描述、关联图片和网页链接 | 是 |
+| `subagents/<category>/<name>/subagent.json` | 导入/同步的子代理角色元数据（同目录包含 `agent.md`） | 是 |
 | `meta/<skill-id>.json` | 每个已安装 Skill 的 sidecar 元数据 | 是 |
 | `meta_local/<skill-id>.local.json` | 每个 Skill 的本地易变元数据覆盖文件 | 否 |
 | `agent_installs_local.json` | 技能×智能体的托管安装记录（安装方式与时间） | 否 |
+| `skill_update_backups/` | 强制更新覆盖前备份的本地已修改技能副本 | 否 |
+| `memory/main.md`、`memory/rules/<name>.md` | 可同步的主记忆与模块记忆 Markdown 文件 | 是 |
+| `memory/memory_local.json` | 本机专属记忆自动同步配置、模块启停与推送状态 | 否 |
 | `mcp/servers.json` | MCP 服务结构定义与敏感键名声明（不含密钥明文） | 是 |
 | `mcp/mcp_local.json` | 本机专属 MCP 敏感密钥值、自动同步策略与托管清单 | 否 |
-| `cache/viewstate/*.json` | 本地派生 UI / 缓存快照 | 否 |
-| `runtime/*.json`、`runtime/helper.lock` | 本地 daemon/UI 进程协调状态 | 否 |
+| `cache/viewstate/*.json`、`cache/backup_snapshot.json` | 本地派生 UI / 缓存快照与备份差异基线 | 否 |
+| `runtime/*.json`、`runtime/helper.lock`、`runtime/mcp-backups/`、`runtime/uploads/` | 本地 daemon/UI 进程协调状态、MCP 写入前备份及服务端上传暂存 | 否 |
+| `logs/skillflow.log`、`logs/skillflow.log.1` | 后端有界滚动日志文件（单文件上限 1 MB） | 否 |
 
 这个表描述的是文件职责。会参与同步的内容目录固定保存在 `<AppDataDir>` 下；而收藏仓库的 clone 数据则允许位于单独的本地 `<RepoCacheDir>`。
 
@@ -60,7 +65,7 @@
 - 它们必须被排除在云备份、Git 同步和跨设备恢复之外。
 - 如果旧版本曾把 `runtime/` 跟踪进 Git 备份，下一次推送时会自动清理掉。
 - 在 SkillFlow 完全退出时可以删除；应用下次启动会自动重建。
-- 在无头 server 构建中，如果没有配置访问口令，`daemon-service.json` 会保存配置的监听地址和生成的随机 token，并在优雅停止时被删除；如果通过 `SKILLFLOW_WEB_TOKEN` 或 `--token-file` 配置了口令，则不会写入该文件。
+- 在无头 server 构建中，只要未通过环境变量或文件传入口令（`SKILLFLOW_WEB_TOKEN` / `--token-file`），`daemon-service.json` 就会保存配置的监听地址和生成的随机 IPC token，并在优雅停止时删除；若通过 `SKILLFLOW_WEB_TOKEN` 或 `--token-file` 配置了口令则不会写入该文件（仅通过 `config_local.json` 的 `web.accessTokenHash` 配置口令时仍会写入随机 IPC token）。
 
 ## `config.json`
 
@@ -180,6 +185,7 @@
       "pushDir": "/Users/demo/.copilot/skills",
       "memoryPath": "/Users/demo/.copilot/copilot-instructions.md",
       "rulesDir": "",
+      "agentsDir": "/Users/demo/.copilot/agents",
       "mcpConfigPath": "/Users/demo/.copilot/mcp-config.json",
       "custom": false,
       "enabled": true
@@ -222,6 +228,9 @@
   "window": {
     "width": 1440,
     "height": 920
+  },
+  "web": {
+    "accessTokenHash": "pbkdf2-sha256$210000$<salt-b64>$<derived-key-b64>"
   }
 }
 ```
@@ -236,10 +245,10 @@
 | `agents[].name` | string | 智能体标识名。 |
 | `agents[].scanDirs` | string[] | 扫描该智能体外部 Skill 的本地目录列表。 |
 | `agents[].pushDir` | string | 将 Skill 安装（软链接或拷贝）到该智能体时使用的目标目录。 |
-| `agents[].memoryPath` | string | 智能体主记忆文件的本地路径，供 **我的记忆** 推送和 **我的智能体** 记忆预览使用。 |
+| `agents[].memoryPath` | string | 智能体主记忆文件的本地路径，供 **记忆** 推送和 **智能体** 记忆预览使用。 |
 | `agents[].rulesDir` | string | 智能体规则目录的本地路径，供记忆模块推送和预览使用。对于没有官方规则目录语义的内置智能体（如 Copilot、Pi、DeepSeek Harness），这里可以为空字符串。 |
 | `agents[].agentsDir` | string | 智能体子代理（persona）目录的本地路径，供 **子代理** 安装以及 **智能体 → 子代理** 预览与管理使用。留空时回退到内置默认（`~/.claude/agents`、Antigravity 的 `~/.gemini/config/agents`、`~/.config/opencode/agents`、`~/.copilot/agents`）；自定义智能体留空则不作为子代理安装目标。 |
-| `agents[].mcpConfigPath` | string | 智能体全局 MCP 配置文件的本地路径，供 **我的 MCP** 分发/扫描及 **我的智能体 → MCP** 预览使用。内置智能体留空时回退到默认值（`~/.claude.json`、`~/.gemini/config/mcp_config.json`、`~/.codex/config.toml`、`~/.config/opencode/opencode.json`、`~/.copilot/mcp-config.json`、`~/.openclaw/openclaw.json`、`~/.pi/agent/mcp.json`）；自定义智能体留空则不作为 MCP 分发目标。DeepSeek Harness 没有官方 MCP 配置文件（使用 Cordis YAML overlay），默认留空，未手动配置路径时不作为 MCP 分发目标。 |
+| `agents[].mcpConfigPath` | string | 智能体全局 MCP 配置文件的本地路径，供 **MCP** 分发/扫描及 **智能体 → MCP** 预览使用。内置智能体留空时回退到默认值（`~/.claude.json`、`~/.gemini/config/mcp_config.json`、`~/.codex/config.toml`、`~/.config/opencode/opencode.json`、`~/.copilot/mcp-config.json`、`~/.openclaw/openclaw.json`、`~/.pi/agent/mcp.json`）；自定义智能体留空则不作为 MCP 分发目标。DeepSeek Harness 没有官方 MCP 配置文件（使用 Cordis YAML overlay），默认留空，未手动配置路径时不作为 MCP 分发目标。 |
 | `agents[].custom` | boolean | `true` 表示用户创建的自定义智能体，`false` 表示内置智能体。 |
 | `agents[].enabled` | boolean | 每个智能体都会带上这个字段，但在 `config_local.json` 中它只对自定义智能体有实际意义；内置智能体的启用状态以 `config.json` 为准。 |
 | `cloudCredentialsByProvider` | object | 以 provider 名称为键的敏感凭据集合。 |
@@ -250,6 +259,10 @@
 | `window` | object | 最近一次保存的窗口尺寸。只有保存过有效尺寸后才会出现。 |
 | `window.width` | number | 窗口宽度（像素）。 |
 | `window.height` | number | 窗口高度（像素）。 |
+| `web` | object | 无界面 Linux 服务端 Web 访问配置（未设置前省略）。 |
+| `web.accessTokenHash` | string | Web 访问口令的 PBKDF2-HMAC-SHA256 哈希（`pbkdf2-sha256$<iterations>$<salt-b64>$<derived-key-b64>`）。在 **设置 → 通用 → Web 访问** 修改口令时写入，明文口令永不落盘。 |
+
+无界面服务端按以下顺序解析访问口令：`SKILLFLOW_WEB_TOKEN` → `--token-file` → `web.accessTokenHash` → 无。环境变量或口令文件存在时，页面内的修改表单会被禁用。非 loopback 监听在没有任何口令时拒绝启动。`SKILLFLOW_WEB_LISTEN` 修改监听地址，`SKILLFLOW_WEB_TLS=1` 将 Cookie 标记为 Secure，`SKILLFLOW_DATA_DIR` 覆盖数据目录。
 
 ### 只保存在 `config_local.json` 的云凭据键
 
@@ -416,7 +429,7 @@
 
 ### 重要说明
 
-`meta/<skill-id>.json` 保存的是安装状态，不是 `SKILL.md` 里的 YAML frontmatter。像 `name`、`description`、`allowed-agents` 这类 frontmatter 字段仍然保存在 Skill 内容本身。
+`meta/<skill-id>.json` 保存的是安装状态，不是 `SKILL.md` 里的 YAML frontmatter。像 `name`、`description`、`allowed-tools` 这类 frontmatter 字段仍然保存在 Skill 内容本身。
 
 ## `meta_local/<skill-id>.local.json`
 
@@ -481,11 +494,49 @@
 
 强制更新检测到库内副本被用户本地修改（内容指纹与 `ContentHash` 不一致）时，覆盖前的旧内容备份。每个技能保留最近 3 份，自动清理。本地专属目录，已加入备份排除列表，不参与云备份与 Git 同步。
 
+## `subagents/<category>/<name>/subagent.json`
+
+路径：`<AppDataDir>/subagents/<category>/<name>/subagent.json`（同目录保存 `agent.md`）
+
+保存每个已导入或同步的子代理角色可同步元数据。Markdown 正文与 YAML frontmatter 保存在同目录的 `agent.md` 中，两者均参与云备份与 Git 同步。
+
+### 示例
+
+```json
+{
+  "name": "frontend-architect",
+  "displayName": "Frontend Architect",
+  "description": "Designs scalable React and TypeScript architectures.",
+  "color": "blue",
+  "emoji": "🎨",
+  "vibe": "Pragmatic, design-system minded",
+  "source": "builtin",
+  "sourceURL": "https://github.com/msitarzewski/agency-agents.git",
+  "createdAt": "2026-12-11T10:00:00Z",
+  "updatedAt": "2026-12-11T10:00:00Z"
+}
+```
+
+### 字段说明
+
+| 键 | 类型 | 说明 |
+|----|------|------|
+| `name` | string | 角色标识（slug），安装到智能体目录时对应 `<name>.md`。 |
+| `displayName` | string | 从 frontmatter 或标题解析出的展示名称。 |
+| `description` | string | 卡片与提示框中展示的简短角色简介。 |
+| `color` | string | 可选的 frontmatter 强调色标记。 |
+| `emoji` | string | 可选的 frontmatter 图标表情。 |
+| `vibe` | string | 可选的 frontmatter 角色风格说明。 |
+| `source` | string | 来源标识（`builtin`、`manual` 或 `starred`）。 |
+| `sourceURL` | string | 来自内置合集或收藏仓库时的源仓库 URL；本地手动导入为空。 |
+| `createdAt` | string | 首次加入子代理库的 RFC3339 时间戳。 |
+| `updatedAt` | string | 最近一次更新元数据或内容的 RFC3339 时间戳。 |
+
 ## `memory/memory_local.json`
 
 本地专用记忆配置，不参与云备份和 git 同步。
 
-**路径：** `<appDataDir>/memory/memory_local.json`
+**路径：** `<AppDataDir>/memory/memory_local.json`
 
 **Schema：**
 
@@ -570,6 +621,8 @@
 | `servers[].url` | string | `http` / `sse` 模式的远程端点 URL。 |
 | `servers[].headers` | object | 允许跨设备同步的非敏感请求头。 |
 | `servers[].secretHeaderKeys` | string[] | 需要在本机 `mcp_local.json` 中配齐后才允许推送的敏感请求头键名列表。 |
+| `servers[].createdAt` | string | MCP 服务条目创建的 RFC3339 时间戳。 |
+| `servers[].updatedAt` | string | MCP 服务条目最近一次修改的 RFC3339 时间戳。 |
 
 ## `mcp/mcp_local.json`
 
@@ -608,12 +661,3 @@
 | `pushConfigs` | `<agentName>.mode` / `autoPush` | object | 各智能体的推送模式（`merge` 或 `takeover`）与自动同步开关。 |
 | `pushState` | `<agentName>.managedServers` | string[] | 该智能体配置文件中由 SkillFlow 托管的 MCP 键名集合，用于无损合并时精准增删而不误伤用户手配条目。 |
 | `pushState` | `<agentName>.lastPushedAt` / `lastPushedHash` | string | 最近一次成功推送时间与已托管集合的 SHA-256 快照。 |
-
-
-### `web.accessTokenHash`（仅无界面服务端）
-
-| 键 | 类型 | 说明 |
-|----|------|------|
-| `web.accessTokenHash` | string | Web 访问口令的 PBKDF2-HMAC-SHA256 哈希：`pbkdf2-sha256$<iterations>$<salt-b64>$<derived-key-b64>`。在设置页修改口令时写入，明文口令永不落盘。 |
-
-无界面服务端按以下顺序解析访问口令：`SKILLFLOW_WEB_TOKEN` → `--token-file` → `web.accessTokenHash` → 无。环境变量或口令文件存在时，页面内的修改表单会被禁用。非 loopback 监听在没有任何口令时拒绝启动。`SKILLFLOW_WEB_LISTEN` 修改监听地址，`SKILLFLOW_WEB_TLS=1` 将 Cookie 标记为 Secure，`SKILLFLOW_DATA_DIR` 覆盖数据目录。

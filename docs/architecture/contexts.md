@@ -6,10 +6,11 @@
 |--------|------|------|
 | `skillcatalog` | core | installed skill truth |
 | `promptcatalog` | core | prompt truth |
+| `memorycatalog` | core | main/module memories, per-agent auto-sync config, and managed memory/rules distribution |
 | `subagentcatalog` | core | subagent persona library and install/uninstall into agent persona directories |
 | `mcpcatalog` | core | MCP server library, local secret readiness gating, and surgical distribution/adoption across agent MCP config files |
-| `agentintegration` | core | agent definitions, skill install/uninstall (symlink or copy) and pull semantics, device-local install records, and agent-side skill enablement behavior |
-| `skillsource` | supporting | tracked repositories, logical skill sources, and source discovery |
+| `agentintegration` | core | agent definitions, skill install/uninstall (symlink or copy) and pull semantics, and device-local install records |
+| `skillsource` | supporting | tracked repositories (`skill` / `subagent` / `mcp`), logical skill sources, and source discovery |
 | `backup` | supporting | backup and restore planning |
 
 `Settings`, `Dashboard`, `My Agents`, and similar screens are not bounded contexts. They are composed read surfaces.
@@ -87,6 +88,39 @@ Shell concerns such as tray, window state, launch-at-login, single-instance beha
 
 - `PromptSummary`
 - `PromptCategorySummary`
+
+## `memorycatalog`
+
+### Responsibilities
+
+- own the sync-safe main memory (`memory/main.md`) and topic-based module memories (`memory/rules/<name>.md`)
+- own device-local memory distribution state (`memory/memory_local.json`: per-agent auto-sync mode, module enablement, and last pushed content hash)
+- push memories to built-in and custom agents in **Merge** (non-destructive `<skillflow-managed>` / `<skillflow-module>` blocks) or **Takeover** mode, writing `sf-*.md` module files to agent rules directories
+- prune deselected or disabled `sf-*.md` managed files during sync and open memory files in external editors
+
+### Aggregate Roots
+
+- `MainMemory`
+- `ModuleMemory`
+
+### Important Value Objects
+
+- `MemoryPushConfig` (`mode`: `merge` | `takeover`, `autoPush`)
+- `MemoryPushState` (`lastPushedAt`, `lastPushedHash`)
+- `PushStatus` (`synced` | `pendingPush` | `neverPushed`)
+
+### Domain Rules
+
+- module names follow lowercase `a-z`, `0-9`, `-` slugs and map to `sf-<name>.md` in agent rules directories
+- Merge mode preserves user-authored content outside `<skillflow-managed>` and `<skillflow-module>` blocks
+- Antigravity modules are written with `trigger: always_on` frontmatter and auto-discovered without an explicit `<skillflow-module>` block in `GEMINI.md`
+- `memory/main.md` and `memory/rules/*.md` are sync-safe; `memory/memory_local.json` stays device-local
+
+### Published Language
+
+- `MainMemoryView`
+- `ModuleMemorySummary`
+- `AgentMemoryPushStatus`
 
 ## `subagentcatalog`
 
@@ -170,7 +204,6 @@ Shell concerns such as tray, window state, launch-at-login, single-instance beha
 - own install/uninstall semantics for skills (symlink or copy), including per-agent link-support downgrade and the Windows copy fallback
 - own the cross-platform link infrastructure (create / detect / resolve / repair; Windows junction support)
 - own scan and pull semantics, including link-aware scanning and managed-install pull protection
-- own agent-side skill enable/disable semantics
 - own pull conflict detection and install overwrite warnings
 - own agent-side presence meaning (unmanaged same-name hints and pull candidates only)
 
@@ -189,7 +222,6 @@ Shell concerns such as tray, window state, launch-at-login, single-instance beha
 - `AgentSkillCandidate`
 - `AgentSkillEntry`
 - `AgentPresenceIndex`
-- `PushConflict` (legacy push port, no production callers)
 
 ### Install Records and Link Infrastructure
 
@@ -211,7 +243,6 @@ Shell concerns such as tray, window state, launch-at-login, single-instance beha
 - deleting a library skill cleans managed links and records; copy installs are kept on disk but become unmanaged
 - `PushDir/<name>` is unique per agent: two same-name library skills cannot be installed to the same agent (orchestration rejects with a structured conflict)
 - conflict detection belongs here, not in UI-facing code
-- the legacy `PushSkills` / `CheckMissingPushDirs` service methods remain as port capabilities but have no production callers; the App-facing push entries were removed
 
 ### Published Language
 
@@ -225,36 +256,35 @@ Shell concerns such as tray, window state, launch-at-login, single-instance beha
 
 ### Responsibilities
 
-- own starred GitHub repositories and other tracked external repositories
-- own logical skill sources derived from repositories
+- own starred Git repositories across three kinds (`StarRepoKind`: `skill`, `subagent`, `mcp`)
+- own logical skill sources derived from tracked skill repositories
 - own source synchronization status
-- own source-side candidate discovery
+- own source-side candidate discovery (skills, subagents, and MCP servers)
 - provide version hints for source-backed installed skills
 
 ### Aggregate Roots
 
-- `StarRepo`
-- `SkillSource`
+- `StarRepo` (carrying `Kind`: `skill` | `subagent` | `mcp`)
 
 ### Important Value Objects
 
-- `StarRepoID`
-- `SourceID`
+- `StarRepoKind` (`skill` | `subagent` | `mcp`)
 - `RepoSource`
 - `SourceSubPath`
 - `SourceSyncStatus`
 - `SourceCacheRef`
+- `SkillSource` (conceptual logical skill source identified by `repo + subpath`)
 - `SourceSkillCandidate`
 
 ### Domain Rules
 
-- this context does not own installed skill truth
-- `StarRepo` represents a tracked GitHub repository at the repository level
+- this context does not own installed library truth (skills, subagents, or MCP servers)
+- `StarRepo` represents a tracked Git repository at the repository level for one panel kind; the same repo URL may be starred in multiple kinds while sharing one local clone cache
 - `SkillSource` represents one logical skill source identified by `repo + subpath`
-- one `StarRepo` may contain many `SkillSource`
+- one `StarRepo` may expose many discovered items
 - one installed logical skill should map to exactly one `SkillSource`
 - it owns whether a starred repository is tracked and what candidates were discovered from that source
-- installed or updatable state should be derived by combining source data with `skillcatalog` and `agentintegration` published language
+- installed state should be derived by combining source data with `skillcatalog` and `agentintegration` published language
 
 ### Domain Interpretation
 
@@ -298,11 +328,9 @@ Shell concerns such as tray, window state, launch-at-login, single-instance beha
 
 Only highly stable concepts belong in `shared/`:
 
-- `LogicalSkillKey`
-- common domain error contracts
-- base domain event contracts
+- `LogicalSkillKey` (`core/shared/logicalkey`)
 
-Context-local instance IDs such as `SkillID` and `PromptID` stay inside their owning bounded contexts unless future cross-context use proves otherwise.
+Event contracts live in `core/platform/eventbus/`, domain errors live in each bounded context's `domain/` package, and context-local instance IDs such as `SkillID` and `PromptID` stay inside their owning bounded contexts.
 
 ## Unified Skill Identity and State Model
 
@@ -376,4 +404,4 @@ Examples:
 - Settings
 - source candidate list enriched with installed status and installed-agents (install record) overlays
 
-*Last updated: 2026-12-12*
+*Last updated: 2026-12-13*

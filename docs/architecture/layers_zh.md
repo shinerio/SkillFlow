@@ -12,16 +12,12 @@ cmd/skillflow/
 
 core/<context>/
   app/
-    command/
-    query/
+    service / query/（上下文拥有的用例）
     port/
-      repository/
-      gateway/
+      repository/ | gateway/ | installrepo/ | link/
   domain/
   infra/
-    repository/
-    gateway/
-    projection/
+    repository/ | gateway/ | adapters/ | discovery/ | provider/ | ...
 
 core/config/
   面向前端的设置门面
@@ -63,10 +59,8 @@ core/config/
 
 结构：
 
-- `command/` 保存写用例
-- `query/` 保存上下文拥有的读用例
-- `port/repository/` 保存持久化接口
-- `port/gateway/` 保存外部系统接口
+- 应用服务（以及按需拆分的 `query/` 子包，如 `skillcatalog/app/query`）承载上下文拥有的读写用例
+- `port/` 子包（`repository/`、`gateway/`、`installrepo/`、`link/`）保存持久化与外部系统接口
 
 ## `domain`
 
@@ -123,9 +117,9 @@ core/config/
 
 例如：
 
-- Dashboard
-- My Agents 聚合视图
-- 带安装状态的来源候选技能列表
+- `core/readmodel/skills`：Dashboard 技能卡片、智能体视图及带安装状态的来源候选列表
+- `core/readmodel/viewstate`：本地派生视图状态投影缓存
+- `core/readmodel/agentmemory`：智能体侧磁盘记忆与规则文件预览
 
 规则：
 
@@ -152,15 +146,14 @@ core/config/
 
 `platform/` 保存纯技术能力：
 
-- 日志
-- 文件系统辅助
-- Git 客户端基础能力
-- HTTP 客户端基础能力
-- 事件总线
-- settings store
-- 启动期升级辅助
-- 路径规范化
-- 更新下载基础能力
+- `appdata`：平台应用数据目录解析
+- `logging`：有界滚动日志
+- `fscopy` / `pathutil` / `configfile` / `json5util`：文件系统拷贝、路径规范化、带锁配置写入与 JSON5 辅助
+- `git`：Git 客户端基础能力
+- `eventbus`：进程内事件总线
+- `daemon` / `ipc`：HTTP loopback / server 网关、会话鉴权、上传暂存、后台定时器与 daemon/UI 进程控制 IPC
+- `shellsettings` / `websettings`：壳层与 Web 访问设置辅助
+- `upgrade`：启动期 schema 与术语割接辅助
 
 `platform/` 必须保持无业务语义。
 
@@ -168,11 +161,9 @@ core/config/
 
 `shared/` 保存最小共享内核：
 
-- 逻辑键
-- 通用领域错误
-- 基础事件契约
+- `logicalkey`：规范化 `LogicalSkillKey` 派生与匹配
 
-不要把上下文内部 ID 或具体业务行为塞进 `shared/`。
+不要把上下文内部 ID、上下文专属错误或具体业务行为塞进 `shared/`。
 
 ## 依赖规则
 
@@ -213,7 +204,7 @@ shared -> 不依赖具体上下文
 - Prompt 库存储：`repository`
 - 来源跟踪清单：`repository`
 - GitHub Releases API 客户端：`gateway`
-- 云对象存储客户端：`gateway`
+- Git 备份 provider 适配器：`gateway`
 - Agent 工作区适配器：`gateway`
 - Wails 文件选择对话框桥接：`gateway`
 
@@ -228,4 +219,4 @@ shared -> 不依赖具体上下文
 5. 在 `infra` 实现这些端口
 6. 通过 transport adapter、orchestration 服务或 read model 对外暴露
 
-*最后更新：2026-12-12*
+*最后更新：2026-12-13*

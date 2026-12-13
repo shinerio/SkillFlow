@@ -69,14 +69,43 @@ The main rule is:
 - current prompt import conflict behavior is name-based overwrite detection
 - export formatting belongs to the application layer or infrastructure, not the prompt domain model
 
+## `memorycatalog`
+
+### Commands
+
+- `SaveMainMemory`
+- `CreateModuleMemory` / `SaveModuleMemory` / `DeleteModuleMemory`
+- `SetModuleEnabled`
+- `SetAgentPushConfig`
+- `PushAllToAgent` / `BatchPushMemories`
+- `OpenMemoryInEditor`
+
+### Queries
+
+- `GetMainMemory`
+- `ListModuleMemories` / `GetModuleMemory`
+- `GetMemoryPushConfigs`
+- `GetMemoryPushStatuses`
+
+### Notes
+
+- `memory/main.md` and `memory/rules/*.md` are sync-safe; `memory/memory_local.json` stays device-local
+- `MemoryService` manages local memory authoring and `PushService` handles Merge/Takeover distribution across agent adapters
+- external editor modifications are watched in `cmd/skillflow/app_memory_external_watch.go` and broadcast via `memory:content:changed`
+
 ## `subagentcatalog`
 
 ### Commands
 
 - `ImportSubagentsFromDir`
+- `ImportSubagentsFromFiles`
+- `SyncBuiltinRepo`
+- `SwitchBuiltinSource`
 - `DeleteSubagent`
 - `InstallSubagentsToAgents`
 - `UninstallSubagentsFromAgents`
+- `RemoveAgentSubagent`
+- `ImportAgentSubagent`
 
 ### Queries
 
@@ -84,14 +113,39 @@ The main rule is:
 - `ListSubagents`
 - `ListSubagentCategories`
 - `ReadSubagentFile`
+- `GetBuiltinRepoStatus`
 - `ListSubagentInstallTargets`
 - `GetSubagentInstallStatus`
+- `PreviewAgentSubagents`
 
 ### Notes
 
-- install targets are the built-in markdown-agent persona directories (`~/.claude/agents`, `~/.gemini/config/agents` for Antigravity, `~/.config/opencode/agents`, `~/.copilot/agents`)
+- install targets are the built-in markdown-agent persona directories (`~/.claude/agents`, `~/.gemini/config/agents` for Antigravity, `~/.config/opencode/agents`, `~/.copilot/agents`) plus any custom agent with `agentsDir` configured
 - import scanning is an infrastructure concern (`infra/discovery`); the application layer only orchestrates candidate-to-card creation
-- Codex and OpenClaw require format conversion, and Pi and DeepSeek Harness have no markdown persona directory; all four are out of scope for install targets
+- Codex and OpenClaw require format conversion, and Pi and DeepSeek Harness have no markdown persona directory; all four default to empty `agentsDir` unless manually configured
+
+## `mcpcatalog`
+
+### Commands
+
+- `CreateServer` / `UpdateServer` / `DeleteServer`
+- `ToggleServerEnabled`
+- `SetServerSecrets`
+- `SetAgentPushConfig`
+- `PushToAgent` / `PushAllAutoSync`
+- `ScanAndAdoptFromAgents` / `AdoptObservedServer`
+
+### Queries
+
+- `ListServers` / `GetServerDetail`
+- `ParseSnippet`
+- `ListTargetStatuses`
+- `PreviewAgentMCP`
+
+### Notes
+
+- `mcp/servers.json` stores sync-safe server definitions; `mcp/mcp_local.json` stores local secrets, per-agent push modes (`merge` | `takeover`), and `managedServers` tracking
+- servers with missing required local secrets are gated (`IsReadyToPush == false`) before pushing to any agent config file
 
 ## `agentintegration`
 
@@ -139,6 +193,7 @@ The main rule is:
 - `UntrackStarRepoByKind`
 - `RefreshStarRepo`
 - `RefreshAllStarRepos`
+- `UpdateStarredReposByKind`
 - `MarkStarRepoSyncFailure`
 - `ClearStarRepoSyncFailure`
 
@@ -146,16 +201,16 @@ The main rule is:
 
 - `GetStarRepo`
 - `ListStarRepos`
-- `ListSkillSourcesByRepo`
-- `ListAllSkillSources`
 - `ListSourceSkillCandidates`
-- `GetSourceVersionHint`
+- `ListSourceSubagentCandidates`
+- `ListSourceMCPServerCandidates`
 
 ### Notes
 
-- `StarRepo` is the repository-level model
-- `SkillSource` is the logical per-skill source model identified by `repo + subpath`
-- installed/imported/updatable flags for source candidates should be derived by combining `skillsource` data with `skillcatalog` and `agentintegration` published language, usually in read models
+- `StarRepo` is the repository-level model (parameterized by `Kind`: `skill` | `subagent` | `mcp`)
+- `SkillSource` is the conceptual per-skill source model identified by `repo + subpath`
+- starred-repo imports (`ImportStarSkills`, `ImportStarSubagents`, `ImportStarMCPServers`) import only into their corresponding library contexts, never directly to agents
+- installed/imported flags for source candidates should be derived by combining `skillsource` data with `skillcatalog` and `agentintegration` published language, usually in read models
 
 ## `backup`
 
@@ -277,9 +332,10 @@ These flows are coordination concerns, but they are better owned by the shell co
 - source-cache settings such as `repoCacheDir` -> `skillsource`, plus shell rebuild of repo-cache-dependent runtime adapters
 - agent profiles, skill install mode (`skillInstallMode`, shared, new installs only), and recursive scan depth -> `agentintegration`; install records themselves are runtime state in `agent_installs_local.json`, not settings
 - backup provider selection, sync interval, and cloud profile split -> `backup`
-- shell preferences such as launch-at-login, proxy, log level, skipped update version, and window state -> `cmd/skillflow` and `platform/`
+- built-in subagent source language preference (`subagentSourceLang`) -> `subagentcatalog`
+- shell & web preferences such as launch-at-login, proxy, log level, skipped update version, window state, and server `web.accessTokenHash` -> `cmd/skillflow` and `platform/`
 
-Prompt persistence currently lives under `prompts/` and is not edited through the Settings page. Starred-repo identity tracking still lives under `star_repos*.json`, while the local repo-cache root is edited through Settings and must rewire cache-dependent shell services after save.
+Prompt (`prompts/`), memory (`memory/`), subagent (`subagents/`), and MCP (`mcp/`) persistence live in their own directories and are managed by their dedicated pages rather than `SaveConfig`. Starred-repo identity tracking still lives under `star_repos*.json`, while the local repo-cache root is edited through Settings and must rewire cache-dependent shell services after save.
 
 ### `StartupBootstrapSequence`
 
@@ -318,6 +374,11 @@ Combines:
 - installed-state overlays from `skillcatalog`
 - installed-agents overlays from `agentintegration` install records ("imported / installed to N agents" badges)
 
+### `AgentMemoryPreview` (`core/readmodel/agentmemory`) & `viewstate` (`core/readmodel/viewstate`)
+
+- `core/readmodel/agentmemory` combines agent memory/rules paths from `agentintegration` with on-disk file inspection for **Agents → Memory**
+- `core/readmodel/viewstate` maintains local derived view-state snapshots under `cache/viewstate/` for fast page entry
+
 ## Settings Facade
 
 `Settings` is the main exception to the "UI composition belongs in `readmodel/`" rule.
@@ -327,9 +388,9 @@ Current implementation uses `core/config` as a settings facade for `GetConfig` /
 - skill-library settings from `skillcatalog`
 - agent profiles and skill install mode from `agentintegration`
 - backup settings from `backup`
-- shell/platform settings
+- shell/platform settings (including server `web.accessTokenHash` via `core/platform/websettings`)
 
-Prompt storage and starred-repo tracking remain outside this facade unless they gain dedicated settings keys later.
+Prompt, memory, subagent, MCP, and starred-repo stores remain outside `GetConfig` / `SaveConfig` unless they expose dedicated shared settings keys.
 
 ## Transport Adapter Mapping
 
@@ -339,11 +400,16 @@ Examples:
 
 - `ListSkills` -> `readmodel/skills`
 - `ListAllStarSkills` / `ListRepoStarSkills` -> `readmodel/skills`
-- `ImportLocal` / `PullFromAgent` / `InstallSkillToAgents` / `UninstallSkillFromAgents` / `DeleteSkill(s)` / `MoveSkillCategory` / `RenameCategory` -> `core/orchestration`
+- `GetAgentMemoryPreview` -> `readmodel/agentmemory`
+- `ImportLocal` / `PullFromAgent` / `InstallSkillToAgents` / `UninstallSkillFromAgents` / `DeleteSkills` / `MoveSkillCategory` / `RenameCategory` -> `core/orchestration`
 - `ImportStarSkills` -> `orchestration/ImportSkillFromSourceOrchestrator`
 - `GetConfig` / `SaveConfig` -> `core/config` facade plus shell `SettingsSaveCoordinator`
 - `CreatePrompt` -> `promptcatalog/app`
-- `CheckAppUpdate` -> shell/platform update service
+- `SaveMainMemory` / `BatchPushMemories` -> `memorycatalog/app`
+- `InstallSubagentsToAgents` / `SyncBuiltinSubagents` -> `subagentcatalog/app`
+- `CreateMCPServer` / `PushMCPToAgent` -> `mcpcatalog/app`
+- `CheckAppUpdateAndNotify` -> shell/platform update service
+- `GetWebAccessSettings` / `SetWebAccessToken` / `ListServerDirectory` (`app_web.go`) -> server-only web bridge methods
 
 ## Design Constraints
 
@@ -352,4 +418,4 @@ Examples:
 - cross-context writes must remain explicit
 - UI labels such as `imported` may differ from internal semantics such as `installed`, but the mapping belongs outside the domain layer
 
-*Last updated: 2026-12-12*
+*Last updated: 2026-12-13*

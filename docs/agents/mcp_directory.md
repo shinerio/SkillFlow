@@ -10,7 +10,7 @@ This file records the default global MCP configuration file paths used by SkillF
 | OpenCode | `~/.config/opencode/opencode.json` | JSON (`mcp.<name>`, `command` array + `environment`) |
 | Copilot | `~/.copilot/mcp-config.json` | JSON (`mcpServers.<name>`) |
 | OpenClaw | `~/.openclaw/openclaw.json` | JSON / JSON5 (`mcp.servers.<name>`) |
-| Pi | `~/.pi/agent/mcp.json` | JSON (`mcpServers.<name>`, Stdio & Streamable HTTP; legacy SSE rejected) |
+| Pi | `~/.pi/agent/mcp.json` | JSON (`mcpServers.<name>`, Stdio & Streamable HTTP; SkillFlow writes legacy SSE with a warning because Pi rejects it) |
 | DeepSeek Harness | — | No first-party MCP config file (Cordis YAML overlays / settings UI) |
 
 Custom agents configured with a non-empty `mcpConfigPath` use the standard `mcpServers` JSON format (compatible with Cursor `~/.cursor/mcp.json`, Windsurf `~/.codeium/windsurf/mcp_config.json`, Claude Desktop, etc.).

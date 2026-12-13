@@ -35,7 +35,7 @@ SkillFlow's backend is a DDD-oriented modular monolith:
 - Server-only code must carry `//go:build server` so the desktop binaries never include it, and desktop-only entrypoint code must carry `//go:build !server` so the server binary never needs Wails.
 - The backend runtime is hosted once: `daemonHost` is shared by the desktop daemon process and the server build, and neither keeps its own wiring copy.
 - Current transport entrypoints live in `cmd/skillflow/` because of Wails binding constraints.
-- `Skill` and `Prompt` are parallel core business concepts.
+- `Skill`, `Prompt`, `Memory`, `Subagent`, and `MCPServer` are parallel core business concepts.
 - `Settings` is a UI composition surface, not a bounded context.
 - `core/config/` is a settings facade, not a source-of-truth bounded context.
 
@@ -43,4 +43,4 @@ SkillFlow's backend is a DDD-oriented modular monolith:
 
 These documents cover backend architecture only. User-facing behavior remains documented in [`docs/features.md`](../features.md), and persisted file schemas remain documented in [`docs/config.md`](../config.md).
 
-*Last updated: 2026-11-29*
+*Last updated: 2026-12-13*

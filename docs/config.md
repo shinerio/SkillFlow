@@ -22,17 +22,22 @@ All synced app content now lives under `<AppDataDir>`. Only the heavyweight star
 | File | Purpose | Synced |
 |------|---------|--------|
 | `config.json` | Shared, sync-safe settings | Yes |
-| `config_local.json` | Machine-specific paths, secrets, and local runtime state | No |
+| `config_local.json` | Machine-specific paths, secrets, web token hash, and local runtime state | No |
 | `star_repos.json` | Starred repository identity metadata | Yes |
 | `star_repos_local.json` | Local-only starred-repo runtime sync state overlay | No |
 | `prompts/<category>/<name>/prompt.json` | Prompt metadata such as description, related images, and web links | Yes |
+| `subagents/<category>/<name>/subagent.json` | Imported/synced subagent persona metadata (sibling to `agent.md`) | Yes |
 | `meta/<skill-id>.json` | One sidecar metadata file per installed skill | Yes |
 | `meta_local/<skill-id>.local.json` | Local-only per-skill volatile metadata overlay | No |
 | `agent_installs_local.json` | Managed skill x agent install records (mode and time) | No |
+| `skill_update_backups/` | Pre-overwrite backups of locally edited skills | No |
+| `memory/main.md`, `memory/rules/<name>.md` | Sync-safe main memory and module memory Markdown files | Yes |
+| `memory/memory_local.json` | Local-only memory auto-sync, module enablement, and push state | No |
 | `mcp/servers.json` | Sync-safe MCP server definitions and secret key declarations (no secret values) | Yes |
 | `mcp/mcp_local.json` | Local-only MCP secret values, auto-sync settings, and managed-server tracking | No |
-| `cache/viewstate/*.json` | Local derived UI/cache snapshots | No |
-| `runtime/*.json`, `runtime/helper.lock` | Local daemon/UI process coordination state | No |
+| `cache/viewstate/*.json`, `cache/backup_snapshot.json` | Local derived UI/cache snapshots and backup diff baseline | No |
+| `runtime/*.json`, `runtime/helper.lock`, `runtime/mcp-backups/`, `runtime/uploads/` | Local daemon/UI coordination state, MCP pre-write backups, and server upload staging | No |
+| `logs/skillflow.log`, `logs/skillflow.log.1` | Bounded rotating backend log files (max 1 MB each) | No |
 
 The table describes file roles. Synced content trees stay under `<AppDataDir>`, while starred-repo clone data may live under a separate local-only `<RepoCacheDir>`.
 
@@ -61,7 +66,7 @@ Rules:
 - `helper-control.json` and `helper.lock` are historical file names for the background process host. In the current runtime model, that host is the long-lived `daemon`.
 - They must be excluded from cloud backup, Git sync, and cross-device restore.
 - Older Git backups that once tracked `runtime/` are cleaned up on the next push.
-- In the headless server build, `daemon-service.json` holds the configured listen address and the generated random token when no access token is configured. It is removed on a graceful stop. When a token is configured through `SKILLFLOW_WEB_TOKEN` or `--token-file`, the file is not written.
+- In the headless server build, `daemon-service.json` holds the configured listen address and a generated random IPC token whenever no environment/file token is passed (`SKILLFLOW_WEB_TOKEN` or `--token-file`). It is removed on a graceful stop. When a token is configured through `SKILLFLOW_WEB_TOKEN` or `--token-file`, the file is not written (if a token is configured only via `config_local.json` `web.accessTokenHash`, `daemon-service.json` is still written with a random IPC token).
 - They may be deleted while SkillFlow is fully stopped; the app recreates them on the next launch.
 
 ## `config.json`
@@ -182,6 +187,7 @@ The same startup cutover also rewrites legacy `tools` to `agents` and deletes th
       "pushDir": "/Users/demo/.copilot/skills",
       "memoryPath": "/Users/demo/.copilot/copilot-instructions.md",
       "rulesDir": "",
+      "agentsDir": "/Users/demo/.copilot/agents",
       "mcpConfigPath": "/Users/demo/.copilot/mcp-config.json",
       "custom": false,
       "enabled": true
@@ -224,6 +230,9 @@ The same startup cutover also rewrites legacy `tools` to `agents` and deletes th
   "window": {
     "width": 1440,
     "height": 920
+  },
+  "web": {
+    "accessTokenHash": "pbkdf2-sha256$210000$<salt-b64>$<derived-key-b64>"
   }
 }
 ```
@@ -238,10 +247,10 @@ The same startup cutover also rewrites legacy `tools` to `agents` and deletes th
 | `agents[].name` | string | Agent identifier. |
 | `agents[].scanDirs` | string[] | Local directories scanned for external skills from this agent. |
 | `agents[].pushDir` | string | Local target directory used when installing skills (symlink or copy) into this agent. |
-| `agents[].memoryPath` | string | Local path to the agent's main memory file used by **My Memory** push and **My Agents** memory preview. |
+| `agents[].memoryPath` | string | Local path to the agent's main memory file used by **Memory** push and **Agents** memory preview. |
 | `agents[].rulesDir` | string | Local path to the agent's rules directory used by memory module push and preview. This may be empty for built-in agents that do not expose a first-party rules directory, such as Copilot, Pi, and DeepSeek Harness. |
 | `agents[].agentsDir` | string | Local path to the agent's subagent/persona directory used by **Subagents** install and **Agents → Subagents** inspection. Empty falls back to the built-in default (`~/.claude/agents`, `~/.gemini/config/agents` for Antigravity, `~/.config/opencode/agents`, `~/.copilot/agents`); custom agents with an empty value are not offered as subagent install targets. |
-| `agents[].mcpConfigPath` | string | Local path to the agent's global MCP config file used by **My MCP** distribution/scanning and **My Agents → MCP** preview. Built-in agents fall back to their default file (`~/.claude.json`, `~/.gemini/config/mcp_config.json`, `~/.codex/config.toml`, `~/.config/opencode/opencode.json`, `~/.copilot/mcp-config.json`, `~/.openclaw/openclaw.json`, `~/.pi/agent/mcp.json`) when empty; custom agents with an empty path are excluded from MCP distribution. DeepSeek Harness has no first-party MCP config file (it uses Cordis YAML overlays), so its default is empty and it is excluded from MCP distribution unless a path is configured. |
+| `agents[].mcpConfigPath` | string | Local path to the agent's global MCP config file used by **MCP** distribution/scanning and **Agents → MCP** preview. Built-in agents fall back to their default file (`~/.claude.json`, `~/.gemini/config/mcp_config.json`, `~/.codex/config.toml`, `~/.config/opencode/opencode.json`, `~/.copilot/mcp-config.json`, `~/.openclaw/openclaw.json`, `~/.pi/agent/mcp.json`) when empty; custom agents with an empty path are excluded from MCP distribution. DeepSeek Harness has no first-party MCP config file (it uses Cordis YAML overlays), so its default is empty and it is excluded from MCP distribution unless a path is configured. |
 | `agents[].custom` | boolean | `true` for user-created custom agents, `false` for built-in agents. |
 | `agents[].enabled` | boolean | Stored for every agent, but only meaningful for custom agents in `config_local.json`; built-in enable state comes from `config.json`. |
 | `cloudCredentialsByProvider` | object | Sensitive provider credentials keyed by provider name. |
@@ -252,6 +261,10 @@ The same startup cutover also rewrites legacy `tools` to `agents` and deletes th
 | `window` | object | Last persisted window size. This key is omitted until a valid size has been saved. |
 | `window.width` | number | Window width in pixels. |
 | `window.height` | number | Window height in pixels. |
+| `web` | object | Headless Linux server web-access configuration (omitted until configured). |
+| `web.accessTokenHash` | string | PBKDF2-HMAC-SHA256 hash of the web access token (`pbkdf2-sha256$<iterations>$<salt-b64>$<derived-key-b64>`). Written when the token is changed in **Settings → General → Web access**; the raw token is never persisted. |
+
+The headless server resolves its access token in this order: `SKILLFLOW_WEB_TOKEN` → `--token-file` → `web.accessTokenHash` → none. When an environment variable or token file is present, the in-page token form is disabled. A non-loopback listener refuses to start without any token. `SKILLFLOW_WEB_LISTEN` changes the listen address, `SKILLFLOW_WEB_TLS=1` marks cookies as Secure, and `SKILLFLOW_DATA_DIR` overrides the data directory.
 
 ### Local-only cloud credential keys
 
@@ -418,7 +431,7 @@ Each installed skill gets one JSON sidecar file named after `Skill.ID` rather th
 
 ### Important note
 
-`meta/<skill-id>.json` stores installation state, not the YAML frontmatter parsed from `SKILL.md`. Frontmatter fields such as `name`, `description`, and `allowed-agents` stay in the skill content itself.
+`meta/<skill-id>.json` stores installation state, not the YAML frontmatter parsed from `SKILL.md`. Frontmatter fields such as `name`, `description`, and `allowed-tools` stay in the skill content itself.
 
 ## `meta_local/<skill-id>.local.json`
 
@@ -483,11 +496,49 @@ Path: `<AppDataDir>/skill_update_backups/<skill-name>-<timestamp>/`
 
 Pre-overwrite backups of locally edited library copies, taken when a forced update detects user edits (live content fingerprint differs from `ContentHash`). The 3 most recent backups per skill are kept and older ones pruned. Device-local directory on the backup exclusion list; never synced via cloud backup or Git.
 
+## `subagents/<category>/<name>/subagent.json`
+
+Path: `<AppDataDir>/subagents/<category>/<name>/subagent.json` (sibling to `agent.md`)
+
+Stores sync-safe metadata for each imported or synced subagent persona. The Markdown body and YAML frontmatter live in the sibling `agent.md` file. Both files are covered by cloud backup and Git sync.
+
+### Example
+
+```json
+{
+  "name": "frontend-architect",
+  "displayName": "Frontend Architect",
+  "description": "Designs scalable React and TypeScript architectures.",
+  "color": "blue",
+  "emoji": "🎨",
+  "vibe": "Pragmatic, design-system minded",
+  "source": "builtin",
+  "sourceURL": "https://github.com/msitarzewski/agency-agents.git",
+  "createdAt": "2026-12-11T10:00:00Z",
+  "updatedAt": "2026-12-11T10:00:00Z"
+}
+```
+
+### Keys
+
+| Key | Type | Meaning |
+|-----|------|---------|
+| `name` | string | Slug/filename identifier used when installing `<name>.md` into agent directories. |
+| `displayName` | string | Human-readable persona title parsed from frontmatter or heading. |
+| `description` | string | Short persona summary displayed on cards and tooltips. |
+| `color` | string | Optional accent color hint from frontmatter. |
+| `emoji` | string | Optional emoji icon from frontmatter. |
+| `vibe` | string | Optional persona tone/style note from frontmatter. |
+| `source` | string | Origin of the persona (`builtin`, `manual`, or `starred`). |
+| `sourceURL` | string | Source repository URL when imported from a built-in or starred repo; empty for manual imports. |
+| `createdAt` | string | RFC3339 timestamp when the persona was first added to the library. |
+| `updatedAt` | string | RFC3339 timestamp when the persona metadata or content was last updated. |
+
 ## `memory/memory_local.json`
 
 Local-only memory configuration. Excluded from cloud backup and git sync.
 
-**Location:** `<appDataDir>/memory/memory_local.json`
+**Location:** `<AppDataDir>/memory/memory_local.json`
 
 **Schema:**
 
@@ -572,6 +623,8 @@ Stores sync-safe MCP server definitions. Keys declared in `secretEnvKeys` or `se
 | `servers[].url` | string | Remote endpoint URL for `http` / `sse` servers. |
 | `servers[].headers` | object | Non-secret HTTP headers safe for cross-device sync. |
 | `servers[].secretHeaderKeys` | string[] | Required secret HTTP header keys that must be configured in local `mcp_local.json` before push is allowed. |
+| `servers[].createdAt` | string | RFC3339 timestamp when the MCP server entry was created. |
+| `servers[].updatedAt` | string | RFC3339 timestamp when the MCP server entry was last modified. |
 
 ## `mcp/mcp_local.json`
 
@@ -610,12 +663,3 @@ Local-only MCP secrets and distribution state (excluded from cloud backup and gi
 | `pushConfigs` | `<agentName>.mode` / `autoPush` | object | Per-agent push mode (`merge` or `takeover`) and auto-sync toggle. |
 | `pushState` | `<agentName>.managedServers` | string[] | MCP keys managed by SkillFlow in that agent's config file, enabling surgical add/update/prune without touching unmanaged user entries. |
 | `pushState` | `<agentName>.lastPushedAt` / `lastPushedHash` | string | Timestamp and SHA-256 snapshot digest of the last push. |
-
-
-### `web.accessTokenHash` (headless server only)
-
-| Key | Type | Description |
-|-----|------|-------------|
-| `web.accessTokenHash` | string | PBKDF2-HMAC-SHA256 hash of the web access token: `pbkdf2-sha256$<iterations>$<salt-b64>$<derived-key-b64>`. Written when the token is changed in Settings; the raw token is never persisted. |
-
-The headless server resolves its access token in this order: `SKILLFLOW_WEB_TOKEN` → `--token-file` → `web.accessTokenHash` → none. When an environment variable or token file is present, the in-page token form is disabled. A non-loopback listener refuses to start without any token. `SKILLFLOW_WEB_LISTEN` changes the listen address, `SKILLFLOW_WEB_TLS=1` marks cookies as Secure, and `SKILLFLOW_DATA_DIR` overrides the data directory.

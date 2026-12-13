@@ -6,10 +6,11 @@
 |------|------|-----------|
 | `skillcatalog` | 核心域 | 已安装技能 |
 | `promptcatalog` | 核心域 | Prompt 库 |
+| `memorycatalog` | 核心域 | 主记忆与模块记忆、各智能体自动同步配置，以及受管记忆与规则文件分发 |
 | `subagentcatalog` | 核心域 | 子代理角色库，及其向各智能体 persona 目录的安装/卸载 |
 | `mcpcatalog` | 核心域 | MCP 服务定义库、本地敏感密钥门禁，以及向各智能体全局配置文件的无损合并与反向纳管 |
-| `agentintegration` | 核心域 | Agent 定义、技能安装/卸载（软链接或拷贝）与拉取语义、本机安装记录，以及 agent 侧 skill 启停行为 |
-| `skillsource` | 支撑域 | 被跟踪的仓库、逻辑 SkillSource 与来源发现状态 |
+| `agentintegration` | 核心域 | Agent 定义、技能安装/卸载（软链接或拷贝）与拉取语义，以及本机安装记录 |
+| `skillsource` | 支撑域 | 被跟踪的仓库（`skill` / `subagent` / `mcp`）、逻辑 SkillSource 与来源发现状态 |
 | `backup` | 支撑域 | 备份与恢复规划 |
 
 `Settings`、`Dashboard`、`My Agents` 等页面都不是 bounded context，它们只是组合后的读视图。
@@ -87,6 +88,39 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 
 - `PromptSummary`
 - `PromptCategorySummary`
+
+## `memorycatalog`
+
+### 职责
+
+- 拥有可同步的主记忆（`memory/main.md`）与按主题拆分的模块记忆（`memory/rules/<name>.md`）
+- 拥有仅本机保存的记忆分发状态（`memory/memory_local.json`：按智能体的自动同步模式、模块启停状态与上次推送内容哈希）
+- 支持以 **合并（Merge）**（无损 `<skillflow-managed>` / `<skillflow-module>` 区块）或 **覆盖（Takeover）** 模式向内置与自定义智能体推送，并向规则目录写入 `sf-*.md` 模块文件
+- 同步时清理取消勾选或停用的 `sf-*.md` 托管文件，并支持在外部编辑器中打开记忆文件
+
+### 聚合根
+
+- `MainMemory`
+- `ModuleMemory`
+
+### 关键值对象
+
+- `MemoryPushConfig`（`mode`：`merge` | `takeover`，`autoPush`）
+- `MemoryPushState`（`lastPushedAt`、`lastPushedHash`）
+- `PushStatus`（`synced` | `pendingPush` | `neverPushed`）
+
+### 领域规则
+
+- 模块名遵循小写 `a-z`、`0-9`、`-` 规则，落盘到智能体规则目录时映射为 `sf-<name>.md`
+- 合并模式保留 `<skillflow-managed>` 与 `<skillflow-module>` 区块外的用户手写内容
+- Antigravity 模块文件写入 `trigger: always_on` frontmatter 并自动发现，不在 `GEMINI.md` 中添加显式 `<skillflow-module>` 区块
+- `memory/main.md` 与 `memory/rules/*.md` 参与云备份；`memory/memory_local.json` 仅本机保存
+
+### 对外发布语言
+
+- `MainMemoryView`
+- `ModuleMemorySummary`
+- `AgentMemoryPushStatus`
 
 ## `subagentcatalog`
 
@@ -170,7 +204,6 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 - 拥有技能安装/卸载语义（软链接或拷贝），包括按智能体链接兼容性降级与 Windows 拷贝兜底
 - 拥有跨平台链接基础设施（创建 / 识别 / 解析 / 修复；支持 Windows junction）
 - 拥有扫描与拉取语义，包括链接感知扫描与托管安装的拉取防护
-- 拥有 agent 侧 skill 启用 / 停用语义
 - 拥有拉取冲突判定与安装覆盖警告
 - 拥有 Agent 侧存在状态的语义（仅用于非托管同名内容提示与拉取候选）
 
@@ -189,7 +222,6 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 - `AgentSkillCandidate`
 - `AgentSkillEntry`
 - `AgentPresenceIndex`
-- `PushConflict`（遗留推送端口，无生产调用方）
 
 ### 安装记录与链接基础设施
 
@@ -211,7 +243,6 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 - 删除库内技能时清理托管链接与记录；拷贝副本保留在磁盘上，但转为非托管
 - 同一智能体下 `PushDir/<name>` 唯一：两个同名库内技能不能安装到同一智能体（orchestration 以结构化冲突拒绝）
 - 冲突判定属于该上下文，不应散落到 UI 入口代码中
-- 遗留的 `PushSkills` / `CheckMissingPushDirs` 服务方法作为端口能力暂保留，但已无生产调用方；App 面的推送入口已删除
 
 ### 对外发布语言
 
@@ -225,36 +256,35 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 
 ### 职责
 
-- 拥有 GitHub Star Repo 以及其他被跟踪的外部仓库
-- 拥有从仓库中派生出的逻辑 SkillSource
+- 拥有按三种类型（`StarRepoKind`：`skill`、`subagent`、`mcp`）收藏的 Git 仓库
+- 拥有从被跟踪技能仓库派生出的逻辑 SkillSource
 - 拥有来源同步状态
-- 拥有来源侧候选技能发现结果
+- 拥有来源侧候选内容发现结果（技能、子代理与 MCP 服务）
 - 为来源驱动的已安装技能提供版本线索
 
 ### 聚合根
 
-- `StarRepo`
-- `SkillSource`
+- `StarRepo`（携带 `Kind`：`skill` | `subagent` | `mcp`）
 
 ### 关键值对象
 
-- `StarRepoID`
-- `SourceID`
+- `StarRepoKind`（`skill` | `subagent` | `mcp`）
 - `RepoSource`
 - `SourceSubPath`
 - `SourceSyncStatus`
 - `SourceCacheRef`
+- `SkillSource`（概念模型：由 `repo + subpath` 唯一标识的逻辑技能来源）
 - `SourceSkillCandidate`
 
 ### 领域规则
 
-- 该上下文不拥有已安装技能真相
-- `StarRepo` 表示一个被收藏并跟踪的 GitHub 仓库
+- 该上下文不拥有收藏库内的已安装真相（技能、子代理或 MCP 服务）
+- `StarRepo` 表示某个功能面板下的被跟踪 Git 仓库；同一个仓库地址可在多个类型下分别收藏并共享同一份本地克隆缓存
 - `SkillSource` 表示一个由 `repo + subpath` 唯一标识的逻辑技能来源
-- 一个 `StarRepo` 可以包含多个 `SkillSource`
+- 一个 `StarRepo` 可以暴露多个发现条目
 - 一个已安装逻辑 Skill 应只对应一个 `SkillSource`
-- 它拥有“某个 Star Repo 是否被跟踪”以及“该来源发现了哪些候选技能”的真相
-- 是否已安装、是否可更新，应通过与 `skillcatalog` 和 `agentintegration` 的 published language 组合得出
+- 它拥有“某个 Star Repo 是否被跟踪”以及“该来源发现了哪些候选条目”的真相
+- 是否已安装，应通过与 `skillcatalog` 和 `agentintegration` 的 published language 组合得出
 
 ### 领域解释
 
@@ -298,11 +328,9 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 
 只有高度稳定的概念才允许进入 `shared/`：
 
-- `LogicalSkillKey`
-- 通用领域错误契约
-- 基础领域事件契约
+- `LogicalSkillKey`（`core/shared/logicalkey`）
 
-`SkillID`、`PromptID` 这类上下文内部实例 ID 应保留在所属上下文中，除非未来被证明必须跨域共享。
+事件契约位于 `core/platform/eventbus/`，领域错误保留在各上下文的 `domain/` 包中，`SkillID`、`PromptID` 这类上下文内部实例 ID 保留在所属上下文中。
 
 ## 统一的 Skill 身份与状态模型
 
@@ -376,4 +404,4 @@ orchestration 按 `skillID` 串行化操作，保证强制更新（含 24h 定�
 - Settings
 - 带安装状态与已安装智能体（安装记录）覆盖的来源候选技能列表
 
-*最后更新：2026-12-12*
+*最后更新：2026-12-13*

@@ -13,6 +13,7 @@ The root directory must contain **no Go source files**. All code lives in clearl
   AGENTS.md (→ CLAUDE.md symlink)
   README.md, README_zh.md
   contributing.md, contributing_zh.md
+  REVIEW.md
   LICENSE, .gitignore, .github/
   changelog/
   chats/
@@ -20,6 +21,8 @@ The root directory must contain **no Go source files**. All code lives in clearl
     agents/
       skill_directory.md
       memory_directory.md
+      mcp_directory.md
+      skill_install_link_compatibility.md
     architecture/
       README.md
       README_zh.md
@@ -33,12 +36,14 @@ The root directory must contain **no Go source files**. All code lives in clearl
       use-cases_zh.md
       runtime-and-storage.md
       runtime-and-storage_zh.md
+    server/
+      README-server.md
+      skillflow-server.service
+    screenshots/
     features.md
     features_zh.md
     config.md
     config_zh.md
-    plans/
-    superpowers/
   core/
     config/
     platform/
@@ -50,6 +55,18 @@ The root directory must contain **no Go source files**. All code lives in clearl
       domain/
       infra/
     promptcatalog/
+      app/
+      domain/
+      infra/
+    memorycatalog/
+      app/
+      domain/
+      infra/
+    subagentcatalog/
+      app/
+      domain/
+      infra/
+    mcpcatalog/
       app/
       domain/
       infra/
@@ -68,14 +85,16 @@ The root directory must contain **no Go source files**. All code lives in clearl
   cmd/
     skillflow/
       main.go, main_wails.go, main_server.go
-      app.go, app_*.go
-      adapters.go, providers.go, events.go, version.go
+      app.go, app_*.go, app_web.go
+      adapters.go, providers.go, events.go, version.go, skill_state.go
       process_*.go
       tray_*.go
       window_*.go
       single_instance_*.go
+      web_parity_test.go
       wails.json
       build/
+      tools/
       frontend/
 ```
 
@@ -110,6 +129,9 @@ All other documentation lives under `docs/`:
 |------|---------|
 | `docs/agents/skill_directory.md` | Built-in agent scan/push directory reference |
 | `docs/agents/memory_directory.md` | Common agent memory-file reference |
+| `docs/agents/mcp_directory.md` | Built-in agent global MCP config file reference |
+| `docs/agents/skill_install_link_compatibility.md` | Built-in agent symlink/copy install compatibility reference |
+| `docs/server/README-server.md` | Headless Linux server deployment and configuration guide |
 | `docs/features.md` | Complete UI/UX feature reference in English |
 | `docs/features_zh.md` | Complete UI/UX feature reference in Chinese |
 | `docs/architecture/README.md` | Architecture index and reading order (English) |
@@ -119,8 +141,7 @@ All other documentation lives under `docs/`:
 | `docs/architecture/` | Detailed DDD architecture set: overview, contexts, layers, use cases, and storage |
 | `docs/config.md` | Persisted config and metadata file reference (English) |
 | `docs/config_zh.md` | Same in Chinese |
-| `docs/plans/` | Design and implementation plans |
-| `docs/<module>/...` | Module-scoped design notes, plans, and reference docs such as `docs/superpowers/` |
+| `docs/<module>/...` | Module-scoped design notes, plans, and reference docs |
 
 **Rules:**
 - `README.md` / `README_zh.md` are user-facing only: features overview, download/install links, skill format, cloud backup config, contributing/build instructions. No internal code snippets, no package tables, no architecture diagrams.
@@ -154,7 +175,7 @@ SkillFlow ships on three platforms: **Windows desktop**, **macOS desktop**, and 
 
 **Rules:**
 - Never ship a desktop-only implementation and defer "web parity" to a later commit. If a capability cannot be identical (e.g. opening the server host's file manager from a browser), implement the closest working web equivalent, make the limitation visible in the UI, and document it in `docs/features.md` / `docs/features_zh.md`.
-- Any frontend call to a Wails shell API (`window.go.main.App.*`, `window.runtime.*`, generated Wails bindings) is a **platform boundary**. Adding or changing one requires a matching web-shell implementation in the server build (currently `cmd/skillflow/main_server_dev_shim.go`, later `lib/shell.ts`) and a test that fails when coverage drifts. `TestDevShimCoversEveryFrontendShellMethod` is the guarding test; extend it rather than hardcoding a parallel list.
+- Any frontend call to a Wails shell API (`window.go.main.App.*`, `window.runtime.*`, generated Wails bindings) is a **platform boundary**. All shell calls must go through `cmd/skillflow/frontend/src/lib/shell.ts` (with a matching web-shell implementation), and business calls must go through `cmd/skillflow/frontend/src/lib/backend.ts`. `TestEveryAppMethodIsClassifiedForWeb` and `TestFrontendWailsImportsAreCentralized` in `cmd/skillflow/web_parity_test.go` guard this boundary; extend them rather than bypassing them.
 - Any new backend method intended for the frontend must be checked against `daemonAppMethodAllowlist` in `cmd/skillflow/app_daemon_service.go`. Business methods belong in the allowlist; desktop-only UI methods must have an explicit web bridge method when the web flow needs them.
 - Any new or changed event type must be delivered on Web through the daemon event stream (`GET /events`, ndjson) with the same callback payload shape as `runtime.EventsEmit`. Silent event loss in the browser is a regression.
 - File-system features (directory pickers, file import/export, path opening) need explicit web semantics: server-side path entry or upload, never a silent no-op or a rejected promise.
@@ -198,7 +219,7 @@ Any persisted schema, terminology, or config-structure upgrade that changes repo
 Any repo-tracked file that can be backed up or synced across devices must avoid machine-specific absolute paths.
 
 - Synced files such as `config.json`, `meta/*.json`, `star_repos.json`, and future backup or sync data files must store local filesystem paths as **forward-slash relative paths** whenever the target is inside the synchronized root.
-- The synchronized root is normally `config.AppDataDir()`. When `SkillsStorageDir` is moved outside that directory, treat the shared parent of `skills/` and `meta/` as the synchronized root for persisted skill metadata.
+- The synchronized root is `config.AppDataDir()`. All synced content (`skills/`, `meta/`, `prompts/`, `memory/`, `subagents/`, `mcp/`, `config.json`, `star_repos.json`) lives under it.
 - Any path that points **outside** the synchronized root is platform-specific and must live only in `config_local.json`.
 - `config_local.json` is local-only and must remain excluded from cloud backup and git sync.
 - Runtime APIs may expand persisted relative paths back to absolute paths before returning them to frontend or backend callers, but the on-disk synced representation must stay relative.
@@ -276,8 +297,9 @@ Any Python-related work in this repository must use `uv` for interpreter managem
 ```bash
 make dev              # Run in dev mode (hot-reload for Go + frontend)
 make build            # Build production binary
+make build-version    # Build desktop binary with VERSION="vX.Y.Z"
 make build-server     # Build headless Linux server binaries (no Wails CLI or cgo needed)
-make test             # Run core Go tests and frontend unit tests
+make test             # Run Go tests (./core/..., ./cmd/skillflow) and frontend unit tests
 make test-server      # Run Go tests for the headless server build (-tags server)
 make tidy             # Sync Go module dependencies
 make generate         # Regenerate TypeScript bindings after App method changes
@@ -330,9 +352,9 @@ npm run build      # production build (output: cmd/skillflow/frontend/dist/)
 
 ## Architecture
 
-SkillFlow is a Wails v2 desktop app (Go 1.25). The Go backend exposes methods directly to the React frontend via Wails bindings. There is **no REST API**.
+SkillFlow is a Wails v2 desktop app (Go 1.26). The Go backend exposes methods directly to the React frontend via Wails bindings. There is **no REST API**.
 
-An optional headless server build (`go build -tags server`, see `docs/plans/2026-11-29-headless-web-server-design.md`) turns the same package into a single HTTP process for machines without a desktop session. It reuses the daemon runtime and the existing `/invoke` and `/events` gateway; it does not add a REST API either.
+An optional headless server build (`go build -tags server`, see `docs/server/README-server.md` and `docs/architecture/runtime-and-storage.md`) turns the same package into a single HTTP process for machines without a desktop session. It reuses the daemon runtime and the existing `/invoke` and `/events` gateway; it does not add a REST API either.
 
 Build-tag rules for `cmd/skillflow/`:
 
@@ -363,21 +385,21 @@ Any change touching skill identity, install/import/push/pull state, starred repo
 - For repository-backed skills, `LogicalSkillKey` is derived from `SkillSourceRef` using the canonical form `git:<repo-source>#<subpath>` and should not be persisted as a separate field when `SkillSourceRef` already exists.
 - For manually imported or non-repository-backed skills, generate `LogicalSkillKey` at import time as a stable content-based key such as `content:<hash>`, computed from a canonicalized content snapshot rather than absolute paths or local-only metadata.
 - `imported` is the external-source wording alias for `installed`.
-- `pushed` means the logical skill exists in an agent's configured `PushDir`.
-- `seenInAgentScan` means the logical skill was detected in an agent's configured `ScanDirs`; it does **not** imply SkillFlow previously pushed it.
-- Git-backed update detection must be keyed by normalized repo source plus subpath, and compare installed source state against the latest known remote state for that same logical source.
+- `installedToAgent` / `installedAgents` is backed by device-local managed install records (`agent_installs_local.json`), not directory presence alone.
+- `seenInAgentScan` means the logical skill was detected in an agent's configured `ScanDirs`; it does **not** imply SkillFlow previously installed it.
+- Git-backed automatic forced updates must be keyed by normalized repo source plus subpath, compare installed source state against the latest cached remote state for that same logical source, back up local edits before overwriting, and propagate to managed installs.
 - One logical source identified by `repo + subpath` should correspond to exactly one installed skill in the library. Re-importing the same logical source must be treated as an already-installed conflict or update path, not as a second installed instance.
 
 ### Key Design Decisions
 
 - Wails-bound transport adapters remain in `cmd/skillflow/` because bindings require a single `package main` directory.
 - `cmd/skillflow/App` methods should stay thin and delegate to one bounded context, `core/orchestration/`, `core/readmodel/`, or `core/config`.
-- Bounded contexts are `skillcatalog`, `promptcatalog`, `agentintegration`, `skillsource`, and `backup`.
-- `Skill` and `Prompt` are parallel core business concepts.
-- `Settings`, `Dashboard`, and `My Agents` are composed UI read surfaces, not bounded contexts.
+- Bounded contexts are `skillcatalog`, `promptcatalog`, `memorycatalog`, `subagentcatalog`, `mcpcatalog`, `agentintegration`, `skillsource`, and `backup`.
+- `Skill`, `Prompt`, `Memory`, `Subagent`, and `MCPServer` are parallel core business concepts.
+- `Settings`, `Dashboard`, and `Agents` are composed UI read surfaces, not bounded contexts.
 - `core/config` is a settings facade for transport and shell coordination, not a source-of-truth bounded context.
 - Shell concerns such as tray, window state, launch-at-login, single-instance behavior, and app update stay in `cmd/skillflow/` and `core/platform/`.
-- In `skillsource`, `StarRepo` is the repository-level model and `SkillSource` is the skill-level source model identified by `repo + subpath`.
+- In `skillsource`, `StarRepo` (with `Kind`: `skill` | `subagent` | `mcp`) is the repository-level model and `SkillSource` is the conceptual skill-level source identified by `repo + subpath`.
 - The long-term settings model is context-owned configuration namespaces stored through a platform settings store, not one global domain config object.
 - Wails bindings are auto-generated. After adding or removing exported methods on `App`, run `make generate` to update `cmd/skillflow/frontend/wailsjs/go/main/App.{js,d.ts}`.
 
@@ -385,8 +407,9 @@ Any change touching skill identity, install/import/push/pull state, starred repo
 
 1. Add an exported method to `App` in `cmd/skillflow/app.go` or another flat `package main` file under `cmd/skillflow/`.
 2. Keep that method as a thin transport adapter: validate inputs, convert DTOs, and delegate to one bounded context application service, `core/orchestration/`, `core/readmodel/`, or `core/config`.
-3. Run `make generate` or `cd cmd/skillflow && wails generate module` to update `cmd/skillflow/frontend/wailsjs/go/main/App.{js,d.ts}`.
-4. Import and call it from the frontend via `../../wailsjs/go/main/App`.
+3. Register the method in `daemonAppMethodAllowlist` (`cmd/skillflow/app_daemon_service.go`) if it is a business method, or classify it as a desktop-only shell method in `web_parity_test.go` (and provide a web bridge method in `app_web.go` + `lib/shell.ts` when Web needs it).
+4. Run `make generate` or `cd cmd/skillflow && wails generate module` to update `cmd/skillflow/frontend/wailsjs/go/main/App.{js,d.ts}`.
+5. Expose and call business methods through `cmd/skillflow/frontend/src/lib/backend.ts` (`backendClient.invoke`), or shell methods through `cmd/skillflow/frontend/src/lib/shell.ts` — never import `wailsjs/go/main/App` directly from pages or components (guarded by `TestFrontendWailsImportsAreCentralized`).
 
 ### Adding a New Cloud Provider
 
@@ -396,6 +419,5 @@ Any change touching skill identity, install/import/push/pull state, starred repo
 
 ### Adding a New Agent Adapter
 
-1. Implement the adapter under `core/agentintegration/infra/`.
-2. Wire it from the shell composition root in `cmd/skillflow/`.
-3. Keep scan, push, pull, and conflict semantics inside `agentintegration`, not in `App` methods or UI DTO builders.
+1. Add the built-in agent profile defaults in `core/agentintegration/domain/defaults.go` and symlink compatibility in `core/agentintegration/domain/install.go`, and wire adapters in `core/memorycatalog/infra/adapters/`, `core/mcpcatalog/infra/adapters/`, and `cmd/skillflow/` as applicable.
+2. Keep scan, install/uninstall, pull, and presence semantics inside `agentintegration`, not in `App` methods or UI DTO builders.

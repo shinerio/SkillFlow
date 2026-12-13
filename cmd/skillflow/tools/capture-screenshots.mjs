@@ -7,11 +7,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const BASE = process.env.SKILLFLOW_BASE || 'http://192.168.85.2:7390'
+const BASE = process.env.SKILLFLOW_BASE || 'http://127.0.0.1:7390'
 const TOKEN = process.env.SKILLFLOW_TOKEN || ''
+const THEME = process.env.SKILLFLOW_THEME || 'titanium'
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const OUT = path.join(REPO_ROOT, 'docs', 'screenshots')
-const PORT = 9333
+const PORT = Number(process.env.CDP_PORT || 9333)
 const VIEWPORT = { width: 1440, height: 900 }
 
 const CHROME_CANDIDATES = [
@@ -77,13 +78,15 @@ class CDP {
 }
 
 const PAGES = [
-  { key: 'dashboard', route: '/', wait: 2200 },
-  { key: 'prompts', route: '/prompts', wait: 1800 },
-  { key: 'memory', route: '/memory', wait: 1800 },
-  { key: 'subagents', route: '/subagents', wait: 1800 },
-  { key: 'starred', route: '/starred', wait: 1800 },
-  { key: 'backup', route: '/backup', wait: 1800 },
-  { key: 'settings', route: '/settings', wait: 1600 },
+  { key: 'agents', route: '/tools', wait: 1600 },
+  { key: 'dashboard', route: '/', wait: 1800 },
+  { key: 'memory', route: '/memory', wait: 1400 },
+  { key: 'mcp', route: '/mcp', wait: 1600 },
+  { key: 'subagents', route: '/subagents', wait: 1400 },
+  { key: 'prompts', route: '/prompts', wait: 1400 },
+  { key: 'starred', route: '/starred', wait: 1600 },
+  { key: 'backup', route: '/backup', wait: 1400 },
+  { key: 'settings', route: '/settings', wait: 1400 },
 ]
 
 async function main() {
@@ -133,23 +136,57 @@ async function main() {
     console.log('login:', login)
     if (!String(login).includes('true')) throw new Error('login failed')
 
+    await cdp.eval(`
+      localStorage.setItem('skillflow-theme-v3', ${JSON.stringify(THEME)});
+      localStorage.setItem('subagentLastSyncAt', String(Date.now()));
+      true
+    `)
+
     for (const lang of ['zh', 'en']) {
       const dir = path.join(OUT, lang)
       fs.mkdirSync(dir, { recursive: true })
-      await cdp.eval(`localStorage.setItem('skillflow-lang', ${JSON.stringify(lang)}); true`)
+      await cdp.eval(`
+        localStorage.setItem('skillflow-lang', ${JSON.stringify(lang)});
+        localStorage.setItem('skillflow-theme-v3', ${JSON.stringify(THEME)});
+        localStorage.setItem('subagentLastSyncAt', String(Date.now()));
+        true
+      `)
+      // Reload once per language so React mounts cleanly with the target language & theme.
+      await cdp.send('Page.navigate', { url: BASE + PAGES[0].route })
+      await sleep(1000)
       for (const pageCfg of PAGES) {
-        await cdp.send('Page.navigate', { url: BASE + pageCfg.route })
-        await sleep(pageCfg.wait)
-        // Wait until the React app has painted non-empty text.
-        for (let i = 0; i < 10; i++) {
-          const len = await cdp.eval('document.body ? document.body.innerText.trim().length : 0')
-          if (len > 40) break
-          await sleep(300)
+        // Use SPA sidebar navigation to keep a single session & /events stream.
+        const clicked = await cdp.eval(`(() => {
+          const link = document.querySelector('aside a[href=' + JSON.stringify(${JSON.stringify(pageCfg.route)}) + ']')
+          if (link) { link.click(); return true }
+          return false
+        })()`)
+        if (!clicked) {
+          await cdp.send('Page.navigate', { url: BASE + pageCfg.route })
         }
-        await sleep(400)
+        await sleep(800)
+        // Wait until authenticated shell (<aside>), loaded <main> content, and images are ready.
+        for (let i = 0; i < 40; i++) {
+          const ready = await cdp.eval(`(() => {
+            const aside = document.querySelector('aside')
+            const main = document.querySelector('main')
+            if (!aside || !main) return false
+            if (window.location.pathname !== ${JSON.stringify(pageCfg.route)}) return false
+            const text = main.innerText.trim()
+            if (text.length < 25) return false
+            if (/^(Loading\\.\\.\\.|加载中\\.\\.\\.)$/.test(text)) return false
+            if (main.querySelector('.animate-spin')) return false
+            const imgs = Array.from(document.querySelectorAll('img'))
+            if (imgs.some((img) => !img.complete || img.naturalWidth === 0)) return false
+            return true
+          })()`)
+          if (ready) break
+          await sleep(250)
+        }
+        await sleep(500)
         const shot = await cdp.send('Page.captureScreenshot', {
           format: 'png',
-          captureBeyondViewport: true,
+          captureBeyondViewport: false,
         })
         const file = path.join(dir, `${pageCfg.key}.png`)
         fs.writeFileSync(file, Buffer.from(shot.data, 'base64'))
@@ -157,17 +194,42 @@ async function main() {
       }
     }
 
-    // Login page screenshot: clear cookie, reload root.
+    // Login page screenshots (zh, en, and shared default): clear cookie, reload root.
     await cdp.send('Network.enable').catch(() => {})
     await cdp.send('Network.deleteCookies', { name: 'skillflow_session', url: BASE }).catch(() => {})
-    await cdp.send('Page.navigate', { url: BASE + '/' })
-    await sleep(1500)
-    const loginShot = await cdp.send('Page.captureScreenshot', {
-      format: 'png',
-      captureBeyondViewport: true,
-    })
-    fs.writeFileSync(path.join(OUT, 'login.png'), Buffer.from(loginShot.data, 'base64'))
-    console.log(`saved ${path.join(OUT, 'login.png')}`)
+    for (const lang of ['zh', 'en']) {
+      await cdp.eval(`
+        localStorage.setItem('skillflow-lang', ${JSON.stringify(lang)});
+        localStorage.setItem('skillflow-theme-v3', ${JSON.stringify(THEME)});
+        true
+      `)
+      await cdp.send('Page.navigate', { url: BASE + '/' })
+      await sleep(800)
+      for (let i = 0; i < 20; i++) {
+        const ready = await cdp.eval(`(() => {
+          const input = document.querySelector('input')
+          const imgs = Array.from(document.querySelectorAll('img'))
+          if (!input) return false
+          if (imgs.some((img) => !img.complete || img.naturalWidth === 0)) return false
+          return true
+        })()`)
+        if (ready) break
+        await sleep(200)
+      }
+      await sleep(300)
+      const loginShot = await cdp.send('Page.captureScreenshot', {
+        format: 'png',
+        captureBeyondViewport: false,
+      })
+      const buf = Buffer.from(loginShot.data, 'base64')
+      const langLoginFile = path.join(OUT, lang, 'login.png')
+      fs.writeFileSync(langLoginFile, buf)
+      console.log(`saved ${langLoginFile}`)
+      if (lang === 'en') {
+        fs.writeFileSync(path.join(OUT, 'login.png'), buf)
+        console.log(`saved ${path.join(OUT, 'login.png')}`)
+      }
+    }
 
     ws.close()
   } finally {

@@ -48,12 +48,12 @@ core/
 - the headless server build (`-tags server`) hosts the same backend runtime as the desktop daemon through the shared `daemonHost` and serves the same frontend over the gateway. It has no tray, window, or separate UI process.
 - `Settings` is not a bounded context. It is a UI composition surface over multiple contexts.
 
-In the current product shape, `skillsource` contains two different domain concepts:
+In the current product shape, `skillsource` tracks Git repositories across three kinds (`StarRepoKind`: `skill`, `subagent`, `mcp`) and distinguishes repository-level tracking from item-level source identity:
 
-- `StarRepo`: the user-tracked GitHub repository
-- `SkillSource`: the logical source of one skill, identified by `repo + subpath`
+- `StarRepo`: a user-tracked Git repository (carrying a `Kind` of `skill`, `subagent`, or `mcp`)
+- `SkillSource` (conceptual): the logical source of one skill, identified by `repo + subpath`
 
-One `StarRepo` may expose many `SkillSource` records.
+One `StarRepo` may expose many skills, subagents, or MCP server definitions depending on its panel kind.
 
 Skill installation into agents is record-backed: device-local install records (symlink by default, copy fallback) are the source of truth for "installed to agent" state, while filesystem presence only drives unmanaged-content warnings and pull candidates. Updates from tracked sources are force-applied automatically (startup, starred-repo refresh, and a daemon-only 24h ticker) and propagate to managed installs; there is no auto-push pipeline.
 
@@ -85,8 +85,8 @@ Only stable concepts shared by multiple contexts belong in `shared/`, such as lo
 
 ## Core Business Concepts
 
-`Skill` and `Prompt` are parallel first-class business concepts. They should not be collapsed into a generic `Asset` domain model at the domain layer.
+`Skill`, `Prompt`, `Memory`, `Subagent`, and `MCPServer` are parallel first-class business concepts. They should not be collapsed into a generic `Asset` domain model at the domain layer.
 
 If a unified content view is needed, build it in `readmodel/` or application queries rather than by forcing a common domain parent type.
 
-*Last updated: 2026-12-12*
+*Last updated: 2026-12-13*
