@@ -65,17 +65,19 @@ export default function ServerDirectoryPicker() {
             icon={<ArrowUp />}
           />
         </div>
-        <div className="min-h-0 rounded-lg overflow-auto max-h-64" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}>
+        <div className="min-h-0 rounded-xl overflow-auto max-h-64" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}>
           {loading && <div className="p-4 text-sm" style={{ color: 'var(--text-muted)' }}>{t('common.loading')}</div>}
           {!loading && entries.length === 0 && <div className="p-4 text-sm" style={{ color: 'var(--text-muted)' }}>{t('web.directoryPicker.empty')}</div>}
           {entries.map((entry) => (
             <button
               key={entry.path}
               onClick={() => setPath(entry.path)}
-              className="w-full flex items-center gap-2 px-3 py-2 text-left text-sm hover:opacity-80"
+              className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors duration-150 hover:bg-[var(--bg-hover)] cursor-pointer"
             >
-              {entry.isDir ? <Folder size={15} /> : <FolderOpen size={15} />}
-              <span className="truncate">{entry.name}</span>
+              {entry.isDir
+                ? <Folder size={15} strokeWidth={1.75} style={{ color: 'var(--accent-primary)' }} />
+                : <FolderOpen size={15} strokeWidth={1.75} style={{ color: 'var(--text-muted)' }} />}
+              <span className="truncate font-mono text-xs">{entry.name}</span>
             </button>
           ))}
         </div>

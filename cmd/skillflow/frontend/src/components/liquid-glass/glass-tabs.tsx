@@ -22,9 +22,9 @@ const sizes = {
 }
 
 const stacked = {
-  sm: 'rounded-[18px]',
-  md: 'rounded-[20px]',
-  lg: 'rounded-[24px]',
+  sm: 'rounded-[10px]',
+  md: 'rounded-[12px]',
+  lg: 'rounded-[14px]',
 }
 
 export function GlassTabs<T extends string>({
@@ -34,12 +34,12 @@ export function GlassTabs<T extends string>({
   orientation = 'horizontal',
   name,
   size = 'md',
-  highlightClassName = 'bg-white dark:bg-neutral-700',
+  highlightClassName = 'bg-white dark:bg-[#1a222d]',
   className = '',
   ...aria
 }: GlassTabsProps<T>) {
   const vertical = orientation === 'vertical'
-  const corners = /(^|\s)!?rounded-/.test(className) ? '' : vertical ? stacked[size] : 'rounded-full'
+  const corners = /(^|\s)!?rounded-/.test(className) ? '' : vertical ? stacked[size] : 'rounded-[11px]'
   return (
     <SegmentedControl<T>
       aria-label={aria['aria-label']}
@@ -49,7 +49,7 @@ export function GlassTabs<T extends string>({
       }}
       orientation={orientation}
       name={name}
-      className={`relative isolate inline-flex ${vertical ? 'flex-col items-stretch' : 'items-center'} gap-1 ${corners} border border-black/8 bg-black/[0.05] p-1 backdrop-blur-md dark:border-white/10 dark:bg-white/[0.08] ${className}`}
+      className={`relative isolate inline-flex ${vertical ? 'flex-col items-stretch' : 'items-center'} gap-1 ${corners} border border-[var(--border-base)] bg-black/[0.04] p-1 backdrop-blur-md dark:border-white/10 dark:bg-white/[0.04] ${className}`}
     >
       {options.map((o) => {
         const selected = o.value === value
@@ -58,16 +58,16 @@ export function GlassTabs<T extends string>({
             key={o.value}
             value={o.value}
             aria-label={o['aria-label']}
-            className={`relative inline-flex cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap transition-colors duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-[#3291FF] [&_svg]:shrink-0 ${sizes[size]} ${
+            className={`relative inline-flex cursor-pointer items-center justify-center rounded-[8px] font-medium whitespace-nowrap transition-colors duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] [&_svg]:shrink-0 ${sizes[size]} ${
               selected
-                ? 'text-neutral-900 dark:text-white'
-                : 'text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white'
+                ? 'text-neutral-900 dark:text-slate-50'
+                : 'text-neutral-500 hover:text-neutral-900 dark:text-slate-400 dark:hover:text-slate-100'
             }`}
           >
             {selected && (
               <span
                 aria-hidden
-                className={`absolute inset-0 rounded-full shadow-[0_1px_3px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,0.45)] transition-all duration-150 ${highlightClassName}`}
+                className={`absolute inset-0 rounded-[8px] border border-[var(--border-accent)]/40 shadow-[0_1px_3px_rgba(0,0,0,0.16),inset_0_1px_0_rgba(255,255,255,0.18)] transition-all duration-150 ${highlightClassName}`}
               />
             )}
             {o.icon && <span className="relative z-10 flex">{o.icon}</span>}

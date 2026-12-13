@@ -34,17 +34,41 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg-base)', color: 'var(--text-primary)' }}>
-      <form onSubmit={event => event.preventDefault()} className="w-[min(420px,92vw)] rounded-xl p-7 shadow-xl" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)' }}>
+    <div
+      className="precision-canvas min-h-screen flex items-center justify-center relative"
+      style={{ background: 'var(--app-shell)', color: 'var(--text-primary)' }}
+    >
+      <form
+        onSubmit={event => event.preventDefault()}
+        className="relative z-10 w-[min(420px,92vw)] rounded-2xl p-7 backdrop-blur-xl"
+        style={{
+          background: 'color-mix(in srgb, var(--bg-elevated) 92%, transparent)',
+          border: '1px solid var(--border-base)',
+          boxShadow: 'var(--shadow-dialog), var(--specular-top)',
+        }}
+      >
+        <div
+          className="absolute inset-x-6 top-0 h-px"
+          style={{ background: 'linear-gradient(90deg, transparent, var(--shell-divider), transparent)' }}
+        />
         <div className="flex items-center gap-3 mb-6">
-          <img src={wordmarkIcon} alt="SkillFlow" className="w-10 h-10" />
+          <span
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
+            style={{
+              background: 'var(--accent-glow)',
+              border: '1px solid var(--border-accent)',
+              boxShadow: 'var(--glow-accent-sm), var(--specular-top)',
+            }}
+          >
+            <img src={wordmarkIcon} alt="SkillFlow" className="w-6 h-6 select-none" draggable={false} />
+          </span>
           <div>
-            <h1 className="text-lg font-semibold">SkillFlow</h1>
+            <h1 className="text-lg font-semibold tracking-[0.01em]">SkillFlow</h1>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('web.login.subtitle')}</p>
           </div>
         </div>
         <Field name="access-token">
-          <FieldLabel className="mb-2 block text-sm">{t('web.login.token')}</FieldLabel>
+          <FieldLabel className="mb-2 block text-sm font-medium">{t('web.login.token')}</FieldLabel>
           <GlassInput
             type="password"
             value={token}
@@ -55,11 +79,11 @@ export default function Login() {
           />
         </Field>
         {error && <p className="text-sm mt-2" style={{ color: 'var(--color-error)' }}>{error}</p>}
-        <div className="mt-4 flex justify-center">
+        <div className="mt-5 flex justify-center">
           <GlassActionButton
             type="submit"
             material="tinted"
-            className="bg-[var(--btn-primary-bg)] text-white"
+            className="w-full bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-white"
             disabled={!token}
             pendingLabel={t('common.loading')}
             onAction={submit}

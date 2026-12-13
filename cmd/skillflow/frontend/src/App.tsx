@@ -1,7 +1,24 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, NavLink, useLocation } from 'react-router-dom'
-import { AnimatePresence, motion } from 'framer-motion'
-import { Package, Cloud, Settings, Star, Download, RefreshCw, AlertTriangle, MessageSquareWarning, Wrench, Palette, Languages, FileText, Brain, Bot, Plug } from 'lucide-react'
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
+import {
+  AlertTriangle,
+  Bot,
+  BrainCircuit,
+  Check,
+  Cloud,
+  Cpu,
+  Download,
+  Languages,
+  Layers,
+  MessageSquareWarning,
+  Palette,
+  PlugZap,
+  RefreshCw,
+  Settings,
+  Star,
+  TerminalSquare,
+} from 'lucide-react'
 import wordmarkIcon from './assets/branding/skillflow-wordmark-icon.png'
 import { isWeb, register, shell } from './lib/shell'
 import Login from './pages/Login'
@@ -11,11 +28,12 @@ import { ThemeProvider, useThemeContext } from './contexts/ThemeContext'
 import { LanguageProvider, useLanguage } from './contexts/LanguageContext'
 import { SkillStatusVisibilityProvider } from './contexts/SkillStatusVisibilityContext'
 import type { Translations } from './i18n'
-import { THEME_LABELS, getNextTheme } from './hooks/useTheme'
+import { THEMES, THEME_LABELS, THEME_SWATCHES } from './hooks/useTheme'
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
+import { GlassMenu, GlassMenuContent, GlassMenuItem, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
 import { GlassToaster } from '@/components/liquid-glass/glass-toast'
-import { pageVariants } from './lib/motionVariants'
+import { navPillTransition, pageVariants } from './lib/motionVariants'
 import { subscribeToEvents } from './lib/wailsEvents'
 import { GetGitConflictPending, ResolveGitConflict, SetSkippedUpdateVersion } from './lib/backend'
 
@@ -79,7 +97,7 @@ function parseAppUpdatePayload(data: unknown): main.AppUpdateInfo {
 
 function AppContent() {
   const { t, lang, setLang } = useLanguage()
-  const { theme, cycleTheme } = useThemeContext()
+  const { theme, setTheme } = useThemeContext()
   const [authenticated, setAuthenticated] = useState(!isWeb)
   const [noTokenBanner, setNoTokenBanner] = useState(false)
   const [dialogState, setDialogState] = useState<UpdateDialogState>('idle')
@@ -88,7 +106,6 @@ function AppContent() {
   const [conflictOpen, setConflictOpen] = useState(false)
   const [conflictInfo, setConflictInfo] = useState<GitConflictInfo>({ message: '', files: [] })
   const [resolveError, setResolveError] = useState('')
-  const nextTheme = getNextTheme(theme)
 
   useEffect(() => {
     if (!isWeb) return
@@ -279,7 +296,7 @@ function AppContent() {
       <div className="flex flex-1 overflow-hidden relative">
         {/* Sidebar */}
         <aside
-          className="w-56 flex flex-col p-4 gap-1 relative"
+          className="w-56 flex flex-col p-3.5 gap-1 relative z-10 shrink-0"
           style={{
             background: 'var(--bg-surface)',
             borderRight: '1px solid var(--sidebar-border)',
@@ -290,54 +307,101 @@ function AppContent() {
             className="absolute top-0 left-0 right-0 h-px"
             style={{ background: 'linear-gradient(90deg, transparent, var(--shell-divider), transparent)', opacity: 0.9 }}
           />
-          <div className="mb-6 flex items-center justify-between gap-2">
+          <div
+            className="mb-4 flex items-center justify-between gap-2 pb-3.5"
+            style={{ borderBottom: '1px solid var(--sidebar-border)' }}
+          >
             <h1
-              className="inline-flex min-w-0 items-center gap-2 text-[16px] font-semibold tracking-[0.02em]"
+              className="inline-flex min-w-0 items-center gap-2.5 text-[15px] font-semibold tracking-[0.02em]"
               style={{ color: 'var(--brand-color)', textShadow: 'var(--brand-shadow)' }}
             >
-              <img
-                src={wordmarkIcon}
-                alt="SkillFlow"
-                className="h-[1.22em] w-auto shrink-0 select-none"
-                draggable={false}
-              />
-              SkillFlow
+              <span
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                style={{
+                  background: 'var(--accent-glow)',
+                  border: '1px solid var(--border-accent)',
+                  boxShadow: 'var(--specular-top)',
+                }}
+              >
+                <img
+                  src={wordmarkIcon}
+                  alt="SkillFlow"
+                  className="h-4 w-4 shrink-0 select-none"
+                  draggable={false}
+                />
+              </span>
+              <span className="truncate">SkillFlow</span>
             </h1>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <GlassButton
                 size="sm"
-                material="tinted"
-                className="w-8 !px-0 bg-[var(--bg-overlay)] text-[var(--text-muted)]"
+                material="clear"
+                className="w-8 !px-0 text-[var(--text-muted)]"
                 aria-label={t('nav.switchLangTitle')}
                 title={t('nav.switchLangTitle')}
                 onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}
-                icon={<Languages />}
+                icon={<Languages strokeWidth={1.75} />}
               />
-              <GlassButton
-                size="sm"
-                material="tinted"
-                className="w-8 !px-0 bg-[var(--bg-overlay)] text-[var(--text-muted)]"
-                aria-label={t('nav.switchThemeTitle', { theme: THEME_LABELS[nextTheme] })}
-                title={t('nav.switchThemeTitle', { theme: THEME_LABELS[nextTheme] })}
-                onClick={cycleTheme}
-                icon={<Palette />}
-              />
+              <GlassMenu>
+                <GlassMenuTrigger
+                  asChild
+                  aria-label={t('nav.selectThemeTitle')}
+                  title={t('nav.selectThemeTitle')}
+                >
+                  <GlassButton
+                    size="sm"
+                    material="clear"
+                    className="w-8 !px-0 text-[var(--text-muted)]"
+                    icon={<Palette strokeWidth={1.75} />}
+                  />
+                </GlassMenuTrigger>
+                <GlassMenuContent side="bottom" align="end" className="min-w-44 z-50">
+                  {THEMES.map((themeId) => {
+                    const swatch = THEME_SWATCHES[themeId]
+                    const active = theme === themeId
+                    return (
+                      <GlassMenuItem
+                        key={themeId}
+                        onSelect={() => setTheme(themeId)}
+                        className="justify-between"
+                      >
+                        <span className="inline-flex items-center gap-2.5">
+                          <span
+                            className="inline-flex h-4 w-4 items-center justify-center rounded-md border border-white/20 shadow-xs"
+                            style={{ background: swatch.base }}
+                          >
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{ background: swatch.accent }}
+                            />
+                          </span>
+                          <span>{THEME_LABELS[themeId]}</span>
+                        </span>
+                        {active && <Check size={14} style={{ color: 'var(--accent-primary)' }} />}
+                      </GlassMenuItem>
+                    )
+                  })}
+                </GlassMenuContent>
+              </GlassMenu>
             </div>
           </div>
-          <NavItem to="/tools" icon={<Wrench size={16} />} label={t('nav.myTools')} end={false} pageKey="tools" />
-          <NavItem to="/" icon={<Package size={16} />} label={t('nav.mySkills')} pageKey="dashboard" />
-          <NavItem to="/memory" icon={<Brain size={16} />} label={t('nav.myMemory')} pageKey="memory" />
-          <NavItem to="/mcp" icon={<Plug size={16} />} label={t('nav.myMCP')} end={false} pageKey="mcp" />
-          <NavItem to="/subagents" icon={<Bot size={16} />} label={t('nav.mySubagents')} end={false} pageKey="subagents" />
-          <NavItem to="/prompts" icon={<FileText size={16} />} label={t('nav.myPrompts')} pageKey="prompts" />
-          <NavItem to="/starred" icon={<Star size={16} />} label={t('nav.starred')} end={false} pageKey="starred" />
+          <NavItem to="/tools" icon={<Cpu size={16} strokeWidth={1.75} />} label={t('nav.myTools')} end={false} pageKey="tools" />
+          <NavItem to="/" icon={<Layers size={16} strokeWidth={1.75} />} label={t('nav.mySkills')} pageKey="dashboard" />
+          <NavItem to="/memory" icon={<BrainCircuit size={16} strokeWidth={1.75} />} label={t('nav.myMemory')} pageKey="memory" />
+          <NavItem to="/mcp" icon={<PlugZap size={16} strokeWidth={1.75} />} label={t('nav.myMCP')} end={false} pageKey="mcp" />
+          <NavItem to="/subagents" icon={<Bot size={16} strokeWidth={1.75} />} label={t('nav.mySubagents')} end={false} pageKey="subagents" />
+          <NavItem to="/prompts" icon={<TerminalSquare size={16} strokeWidth={1.75} />} label={t('nav.myPrompts')} pageKey="prompts" />
+          <NavItem to="/starred" icon={<Star size={16} strokeWidth={1.75} />} label={t('nav.starred')} end={false} pageKey="starred" />
           <div className="flex-1" />
-          <div className="flex flex-col gap-1">
-            <NavItem to="/backup" icon={<Cloud size={16} />} label={t('nav.backup')} pageKey="backup" />
-            <NavItem to="/settings" icon={<Settings size={16} />} label={t('nav.settings')} pageKey="settings" />
+          <div
+            className="flex flex-col gap-1 pt-2.5"
+            style={{ borderTop: '1px solid var(--sidebar-border)' }}
+          >
+            <NavItem to="/backup" icon={<Cloud size={16} strokeWidth={1.75} />} label={t('nav.backup')} pageKey="backup" />
+            <NavItem to="/settings" icon={<Settings size={16} strokeWidth={1.75} />} label={t('nav.settings')} pageKey="settings" />
             <button
               onClick={() => { void shell.OpenURL(feedbackIssueURL) }}
-              className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors"
+              className="group flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-sm transition-all duration-150 cursor-pointer"
               style={{ color: 'var(--text-muted)' }}
               onMouseEnter={e => {
                 e.currentTarget.style.backgroundColor = 'var(--bg-hover)'
@@ -348,15 +412,17 @@ function AppContent() {
                 e.currentTarget.style.color = 'var(--text-muted)'
               }}
             >
-              <MessageSquareWarning size={16} />
+              <MessageSquareWarning size={16} strokeWidth={1.75} className="transition-transform duration-150 group-hover:translate-x-0.5" />
               {t('nav.feedback')}
             </button>
           </div>
         </aside>
 
         {/* Main content with page transitions */}
-        <main className="flex-1 overflow-auto relative">
-          <AnimatedRoutes />
+        <main className="precision-canvas flex-1 overflow-auto relative">
+          <div className="relative z-10 h-full">
+            <AnimatedRoutes />
+          </div>
         </main>
       </div>
       <GlassToaster
@@ -372,7 +438,7 @@ function AnimatedRoutes() {
   const location = useLocation()
   const { t } = useLanguage()
   return (
-    <AnimatePresence mode="wait">
+    <AnimatePresence mode="wait" initial={false}>
       <motion.div
         key={location.pathname}
         variants={pageVariants}
@@ -411,15 +477,17 @@ function AnimatedRoutes() {
 
 export default function App() {
   return (
-    <LanguageProvider>
-      <ThemeProvider>
-        <SkillStatusVisibilityProvider>
-          <BrowserRouter>
-            <AppContent />
-          </BrowserRouter>
-        </SkillStatusVisibilityProvider>
-      </ThemeProvider>
-    </LanguageProvider>
+    <MotionConfig reducedMotion="user">
+      <LanguageProvider>
+        <ThemeProvider>
+          <SkillStatusVisibilityProvider>
+            <BrowserRouter>
+              <AppContent />
+            </BrowserRouter>
+          </SkillStatusVisibilityProvider>
+        </ThemeProvider>
+      </LanguageProvider>
+    </MotionConfig>
   )
 }
 
@@ -517,19 +585,13 @@ function NavItem({ to, icon, label, end = true, pageKey }: { to: string; icon: R
       to={to}
       end={end}
       className={({ isActive }) =>
-        `flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-all duration-200 ${
+        `group relative flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-sm font-medium transition-colors duration-150 ${
           isActive ? 'nav-active' : 'nav-inactive'
         }`
       }
-      style={({ isActive }) => isActive ? {
-        backgroundColor: 'var(--active-surface)',
-        color: 'var(--active-text)',
-        border: '1px solid var(--active-border)',
-        boxShadow: 'var(--active-shadow)',
-      } : {
-        color: 'var(--text-muted)',
-        border: '1px solid transparent',
-      }}
+      style={({ isActive }) => ({
+        color: isActive ? 'var(--active-text)' : 'var(--text-muted)',
+      })}
       onMouseEnter={e => {
         if (pageKey) prefetchPage(pageKey)
         const el = e.currentTarget
@@ -546,8 +608,38 @@ function NavItem({ to, icon, label, end = true, pageKey }: { to: string; icon: R
         }
       }}
     >
-      {icon}
-      {label}
+      {({ isActive }) => (
+        <>
+          {isActive && (
+            <motion.span
+              layoutId="sidebar-active-pill"
+              transition={navPillTransition}
+              aria-hidden
+              className="pointer-events-none absolute inset-0 rounded-[10px]"
+              style={{
+                backgroundColor: 'var(--active-surface)',
+                border: '1px solid var(--active-border)',
+                boxShadow: 'var(--active-shadow), var(--specular-top)',
+              }}
+            >
+              <span
+                className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full"
+                style={{
+                  backgroundColor: 'var(--accent-primary)',
+                  boxShadow: '0 0 8px var(--accent-primary)',
+                }}
+              />
+            </motion.span>
+          )}
+          <span
+            className="relative z-10 flex shrink-0 transition-transform duration-150 group-hover:translate-x-0.5"
+            style={isActive ? { color: 'var(--accent-primary)' } : undefined}
+          >
+            {icon}
+          </span>
+          <span className="relative z-10 truncate">{label}</span>
+        </>
+      )}
     </NavLink>
   )
 }

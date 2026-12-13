@@ -52,15 +52,15 @@ const BLUR = 18
 const MOTION =
   'transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] data-[starting-style]:scale-[0.94] data-[starting-style]:opacity-0 data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0 data-[ending-style]:duration-150 motion-reduce:transition-none motion-reduce:scale-100!'
 
-const PANE_LAYOUT = 'flex-col gap-4 rounded-[30px] px-[22px] pt-[23px] pb-3.5'
+const PANE_LAYOUT = 'flex-col gap-4 rounded-2xl px-6 pt-6 pb-4'
 const WIDTH = { dialog: 'w-[min(28rem,calc(100%-2rem))]', alert: 'w-[min(20rem,calc(100%-2rem))]' }
 const ACTION =
-  'inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold whitespace-nowrap outline-none transition-[background-color,transform,filter] duration-150 select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] active:scale-[0.97] motion-reduce:active:scale-100 disabled:cursor-not-allowed disabled:opacity-40 data-[pending]:opacity-60 [&_svg]:size-4 [&_svg]:shrink-0'
+  'inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-[10px] px-4 text-sm font-medium whitespace-nowrap outline-none transition-[background-color,transform,filter,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] active:scale-[0.97] motion-reduce:active:scale-100 disabled:cursor-not-allowed disabled:opacity-40 data-[pending]:opacity-60 [&_svg]:size-4 [&_svg]:shrink-0'
 
 const LOOK = {
-  quiet: 'bg-black/[0.07] text-neutral-900 hover:bg-black/[0.12] dark:bg-white/[0.1] dark:text-white dark:hover:bg-white/[0.16]',
-  solid: 'bg-[#0088ff] text-white hover:brightness-95 dark:bg-[#0091ff] dark:hover:brightness-110',
-  destructive: 'bg-neutral-900/10 text-[#ff383c] hover:bg-neutral-900/15 dark:bg-white/10 dark:text-[#ff4245] dark:hover:bg-white/15',
+  quiet: 'border border-[var(--border-base)] bg-black/[0.05] text-neutral-900 hover:bg-black/[0.1] dark:bg-white/[0.07] dark:text-slate-100 dark:hover:bg-white/[0.13]',
+  solid: 'bg-[var(--btn-primary-bg)] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] hover:bg-[var(--btn-primary-hover)]',
+  destructive: 'border border-rose-500/25 bg-rose-500/12 text-rose-600 hover:bg-rose-500/18 dark:text-rose-400 dark:hover:bg-rose-500/20',
 }
 
 const DIALOG = { Backdrop: DialogBackdrop, Content: DialogContent, Title: DialogTitle, Description: DialogDescription, Close: DialogClose }

@@ -154,7 +154,7 @@ export function GlassActionButton({
       aria-disabled={state !== 'idle' || undefined}
       disabled={disabled}
       onClick={run}
-      className={`inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap outline-none select-none focus-visible:ring-2 focus-visible:ring-[#3291FF] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-default [&_svg]:shrink-0 ${GLASS_PRESS_MOTION} ${sizes[size]} ${materials[material]} ${className}`}
+      className={`inline-flex shrink-0 cursor-pointer items-center justify-center rounded-[10px] font-medium whitespace-nowrap outline-none select-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-default [&_svg]:shrink-0 ${GLASS_PRESS_MOTION} ${sizes[size]} ${materials[material]} ${className}`}
       {...rest}
     >
       <span>{label}</span>

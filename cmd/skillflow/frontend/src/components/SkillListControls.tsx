@@ -52,7 +52,7 @@ export default function SkillListControls({
       />
 
       {resultLabel && (
-        <span className="text-xs whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>
+        <span className="font-mono text-xs whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>
           {resultLabel}
         </span>
       )}

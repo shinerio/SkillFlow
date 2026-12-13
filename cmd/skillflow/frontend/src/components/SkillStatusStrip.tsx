@@ -21,19 +21,19 @@ interface Props {
 
 const toneStyles: Record<BadgeTone, CSSProperties> = {
   accent: {
-    background: 'rgba(14, 165, 233, 0.15)',
-    color: 'var(--accent-secondary)',
-    border: '1px solid rgba(14, 165, 233, 0.25)',
+    background: 'var(--accent-glow)',
+    color: 'var(--accent-primary)',
+    border: '1px solid var(--border-accent)',
   },
   success: {
-    background: 'rgba(52, 211, 153, 0.15)',
+    background: 'color-mix(in srgb, var(--color-success) 14%, transparent)',
     color: 'var(--color-success)',
-    border: '1px solid rgba(52, 211, 153, 0.25)',
+    border: '1px solid color-mix(in srgb, var(--color-success) 30%, transparent)',
   },
   warning: {
-    background: 'rgba(251, 191, 36, 0.16)',
+    background: 'color-mix(in srgb, var(--color-warning) 15%, transparent)',
     color: 'var(--color-warning)',
-    border: '1px solid rgba(251, 191, 36, 0.28)',
+    border: '1px solid color-mix(in srgb, var(--color-warning) 32%, transparent)',
   },
   muted: {
     background: 'var(--bg-overlay)',
@@ -41,9 +41,9 @@ const toneStyles: Record<BadgeTone, CSSProperties> = {
     border: '1px solid var(--border-base)',
   },
   info: {
-    background: 'rgba(59, 130, 246, 0.12)',
+    background: 'var(--accent-glow)',
     color: 'var(--accent-primary)',
-    border: '1px solid rgba(59, 130, 246, 0.22)',
+    border: '1px solid var(--border-accent)',
   },
 }
 

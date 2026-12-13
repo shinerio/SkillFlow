@@ -45,7 +45,7 @@ export function GlassSelect({
       <div className={`flex w-64 flex-col gap-2 ${className}`}>
         <SelectLabel className="text-sm font-medium text-neutral-900 dark:text-white">{label}</SelectLabel>
         <SelectTrigger
-          className={`flex h-10 w-full cursor-pointer items-center justify-between rounded-full pr-3.5 pl-4 text-sm font-medium outline-none select-none focus-visible:ring-2 focus-visible:ring-[#3291FF] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 ${GLASS_CLEAR_CONTROL} ${GLASS_PRESS_MOTION}`}
+          className={`flex h-10 w-full cursor-pointer items-center justify-between rounded-[10px] pr-3.5 pl-3.5 text-sm font-medium outline-none select-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40 ${GLASS_CLEAR_CONTROL} ${GLASS_PRESS_MOTION}`}
         >
           <SelectValue />
           <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-4 shrink-0 opacity-60">
@@ -55,15 +55,15 @@ export function GlassSelect({
       </div>
       <SelectContent
         sideOffset={8}
-        className={`z-50 min-w-[var(--reference-width,14rem)] rounded-2xl p-1.5 text-sm outline-none ${GLASS_POPUP_SURFACE} ${GLASS_POPUP_MOTION}`}
+        className={`z-50 min-w-[var(--reference-width,14rem)] rounded-xl p-1.5 text-sm outline-none ${GLASS_POPUP_SURFACE} ${GLASS_POPUP_MOTION}`}
       >
-        <SelectList className="max-h-72 overflow-y-auto rounded-xl outline-none">
+        <SelectList className="max-h-72 overflow-y-auto rounded-lg outline-none">
           {options.map((o) => (
             <SelectItem
               key={o.value}
               value={o.value}
               disabled={o.disabled}
-              className="relative flex h-9 cursor-pointer items-center rounded-xl px-3 font-medium outline-none select-none transition-colors duration-100 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 data-[highlighted]:bg-black/[0.07] data-[selected]:font-semibold dark:data-[highlighted]:bg-white/[0.12]"
+              className="relative flex h-9 cursor-pointer items-center rounded-lg px-3 font-medium outline-none select-none transition-colors duration-100 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 data-[highlighted]:bg-black/[0.07] data-[selected]:font-semibold dark:data-[highlighted]:bg-white/[0.1]"
             >
               {o.label}
             </SelectItem>

@@ -94,14 +94,14 @@ export function GlassInput({
   }
 
   const showClear = clearable && !disabled && !readOnly && filled
-  const corners = /(^|\s)!?rounded-/.test(className) ? '' : 'rounded-full'
+  const corners = /(^|\s)!?rounded-/.test(className) ? '' : 'rounded-[10px]'
   const width = /(^|\s)!?(w-|max-w-full)/.test(className) ? '' : 'w-72 max-w-full'
 
   return (
     <InputGroup
       ref={hostRef}
       onClick={focusInput}
-      className={`relative inline-flex shrink-0 cursor-text items-center gap-2 ${s.h} ${s.pad} ${corners} ${width} transition-[border-color,box-shadow,background-color] duration-150 focus-within:ring-2 focus-within:ring-[#3291FF]/60 has-[input:disabled]:cursor-not-allowed has-[input:disabled]:opacity-40 ${materials[material]} ${className}`}
+      className={`relative inline-flex shrink-0 cursor-text items-center gap-2 ${s.h} ${s.pad} ${corners} ${width} transition-[border-color,box-shadow,background-color] duration-150 focus-within:border-[var(--border-accent)] focus-within:ring-2 focus-within:ring-[var(--accent-glow)] has-[input:disabled]:cursor-not-allowed has-[input:disabled]:opacity-40 ${materials[material]} ${className}`}
     >
       {start && <span className={`inline-flex shrink-0 items-center opacity-65 select-none ${s.icon}`}>{start}</span>}
       <Input
