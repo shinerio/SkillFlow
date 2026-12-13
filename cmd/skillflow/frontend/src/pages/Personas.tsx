@@ -1,0 +1,1463 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  AlertTriangle,
+  BookOpen,
+  Brain,
+  Check,
+  Download,
+  FileCode2,
+  FolderOpen,
+  FolderPlus,
+  Layers,
+  Lock,
+  Plus,
+  RefreshCw,
+  Save,
+  ScanSearch,
+  Settings2,
+  Shield,
+  Trash2,
+  UserRoundCog,
+} from 'lucide-react'
+import { GlassButton } from '@/components/liquid-glass'
+import {
+  GlassDialog,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog'
+import { toast } from '@/components/liquid-glass/glass-toast'
+import { VaultDialog, VaultStatusBar, type VaultDialogMode } from '../components/VaultDialog'
+import { useLanguage } from '../contexts/LanguageContext'
+import {
+  AddLibrarySkillsToPersona,
+  AdoptPersona,
+  BindRestoredPersona,
+  DeletePersona,
+  DeletePersonaFile,
+  DiscoverPersonas,
+  GetPersonaDefaultRestorePath,
+  GetPersonaDetail,
+  GetPersonaPlatformRoots,
+  GetVaultStatus,
+  ListPersonas,
+  ListSkills,
+  ReadPersonaFile,
+  RemovePersonaSkill,
+  ResolvePersonaConflict,
+  SavePersonaFile,
+  SavePersonaPlatformRoots,
+  SyncAllPersonas,
+  SyncPersona,
+  type DiscoveredPersona,
+  type PersonaConflictView,
+  type PersonaDetail,
+  type PersonaPlatform,
+  type PersonaPlatformRoots,
+  type PersonaSummary,
+  type PersonaSyncReport,
+  type VaultStatus,
+} from '../lib/backend'
+import { shell } from '../lib/shell'
+
+type DetailTab = 'core' | 'memory' | 'skills' | 'secret' | 'conflicts'
+
+const PLATFORMS: Array<'all' | PersonaPlatform> = ['all', 'orca', 'openclaw', 'hermes', 'custom']
+
+let cachedPersonas: PersonaSummary[] | null = null
+
+export default function Personas() {
+  const { t } = useLanguage()
+
+  const [personas, setPersonas] = useState<PersonaSummary[]>(cachedPersonas ?? [])
+  const [loading, setLoading] = useState(cachedPersonas === null)
+  const [loadError, setLoadError] = useState('')
+  const [platformFilter, setPlatformFilter] = useState<'all' | PersonaPlatform>('all')
+  const [syncingAll, setSyncingAll] = useState(false)
+  const [syncingId, setSyncingId] = useState<string | null>(null)
+
+  const [vaultStatus, setVaultStatus] = useState<VaultStatus>({ initialized: false, unlocked: false })
+  const [vaultDialogOpen, setVaultDialogOpen] = useState(false)
+  const [vaultDialogMode, setVaultDialogMode] = useState<VaultDialogMode>('init')
+
+  // Discover dialog
+  const [discoverOpen, setDiscoverOpen] = useState(false)
+  const [discovering, setDiscovering] = useState(false)
+  const [discovered, setDiscovered] = useState<DiscoveredPersona[]>([])
+  const [adoptingPath, setAdoptingPath] = useState<string | null>(null)
+
+  // Add directory dialog
+  const [addOpen, setAddOpen] = useState(false)
+  const [addPlatform, setAddPlatform] = useState<PersonaPlatform>('orca')
+  const [addPath, setAddPath] = useState('')
+  const [addName, setAddName] = useState('')
+  const [addSubmitting, setAddSubmitting] = useState(false)
+
+  // Platform roots dialog
+  const [rootsOpen, setRootsOpen] = useState(false)
+  const [roots, setRoots] = useState<PersonaPlatformRoots>({ orca: '', openclaw: '', hermes: '' })
+  const [savingRoots, setSavingRoots] = useState(false)
+
+  // Restore unbound persona dialog
+  const [restoreTarget, setRestoreTarget] = useState<PersonaSummary | null>(null)
+  const [restorePath, setRestorePath] = useState('')
+  const [restoring, setRestoring] = useState(false)
+
+  // Delete dialog
+  const [deleteTarget, setDeleteTarget] = useState<PersonaSummary | null>(null)
+  const [deleteMirror, setDeleteMirror] = useState(false)
+  const [deleteLocal, setDeleteLocal] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+
+  // Detail modal
+  const [detail, setDetail] = useState<PersonaDetail | null>(null)
+  const [detailTab, setDetailTab] = useState<DetailTab>('core')
+  const [selectedFile, setSelectedFile] = useState<string>('')
+  const [fileContent, setFileContent] = useState<string>('')
+  const [fileDirty, setFileDirty] = useState(false)
+  const [fileLoading, setFileLoading] = useState(false)
+  const [fileError, setFileError] = useState('')
+  const [fileSaving, setFileSaving] = useState(false)
+  const [newMemoryPath, setNewMemoryPath] = useState('')
+  const [addingMemory, setAddingMemory] = useState(false)
+
+  // Conflicts merge editor
+  const [selectedConflict, setSelectedConflict] = useState<string>('')
+  const [mergeDraft, setMergeDraft] = useState<string>('')
+  const [resolvingConflict, setResolvingConflict] = useState(false)
+
+  // Add skills from library dialog
+  const [skillPickerOpen, setSkillPickerOpen] = useState(false)
+  const [librarySkills, setLibrarySkills] = useState<Array<{ id: string; name: string; category: string }>>([])
+  const [selectedSkillIDs, setSelectedSkillIDs] = useState<string[]>([])
+  const [addingSkills, setAddingSkills] = useState(false)
+
+  const loadList = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true)
+    setLoadError('')
+    try {
+      const [list, vStatus] = await Promise.all([ListPersonas(), GetVaultStatus()])
+      const safe = list ?? []
+      cachedPersonas = safe
+      setPersonas(safe)
+      setVaultStatus(vStatus)
+    } catch (err: any) {
+      setLoadError(String(err?.message ?? err))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadList(cachedPersonas !== null)
+  }, [loadList])
+
+  const openVaultDialog = (mode: VaultDialogMode) => {
+    setVaultDialogMode(mode)
+    setVaultDialogOpen(true)
+  }
+
+  const handleVaultStatusChange = (next: VaultStatus) => {
+    setVaultStatus(next)
+    void loadList(true)
+    if (detail) {
+      void refreshDetail(detail.id, selectedFile)
+    }
+  }
+
+  const notifyReport = (report: PersonaSyncReport) => {
+    if (report.conflicts?.length > 0) {
+      toast.error(t('personas.syncHasConflicts', { count: report.conflicts.length }))
+      return
+    }
+    if (report.lockedSecrets?.length > 0) {
+      toast.info(t('personas.syncHasLocked', { count: report.lockedSecrets.length }))
+      return
+    }
+    toast.success(
+      t('personas.syncCompleted', {
+        toMirror: (report.localToMirror?.length ?? 0) + (report.deletedFromMirror?.length ?? 0),
+        toLocal: (report.mirrorToLocal?.length ?? 0) + (report.deletedFromLocal?.length ?? 0),
+      }),
+    )
+  }
+
+  const handleOpenDiscover = async () => {
+    setDiscoverOpen(true)
+    setDiscovering(true)
+    try {
+      const items = await DiscoverPersonas()
+      setDiscovered(items ?? [])
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    } finally {
+      setDiscovering(false)
+    }
+  }
+
+  const handleAdoptDiscovered = async (item: DiscoveredPersona) => {
+    setAdoptingPath(item.localPath)
+    try {
+      const res = await AdoptPersona({
+        platform: item.platform,
+        localPath: item.localPath,
+        name: item.name,
+        slug: item.slug,
+      })
+      notifyReport(res.report)
+      setDiscovered(prev => prev.map(d => (d.localPath === item.localPath ? { ...d, alreadyManaged: true } : d)))
+      await loadList(true)
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    } finally {
+      setAdoptingPath(null)
+    }
+  }
+
+  const handleAddDirSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!addPath.trim()) return
+    setAddSubmitting(true)
+    try {
+      const res = await AdoptPersona({
+        platform: addPlatform,
+        localPath: addPath.trim(),
+        name: addName.trim() || undefined,
+      })
+      notifyReport(res.report)
+      setAddOpen(false)
+      setAddPath('')
+      setAddName('')
+      await loadList(true)
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    } finally {
+      setAddSubmitting(false)
+    }
+  }
+
+  const handleOpenRoots = async () => {
+    try {
+      const current = await GetPersonaPlatformRoots()
+      setRoots(current)
+      setRootsOpen(true)
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    }
+  }
+
+  const handleSaveRoots = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSavingRoots(true)
+    try {
+      const saved = await SavePersonaPlatformRoots(roots)
+      setRoots(saved)
+      setRootsOpen(false)
+      toast.success(t('common.save'))
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    } finally {
+      setSavingRoots(false)
+    }
+  }
+
+  const handleSyncAll = async () => {
+    setSyncingAll(true)
+    try {
+      const reports = await SyncAllPersonas()
+      let toMirror = 0
+      let toLocal = 0
+      let conflicts = 0
+      let locked = 0
+      for (const r of reports ?? []) {
+        toMirror += (r.localToMirror?.length ?? 0) + (r.deletedFromMirror?.length ?? 0)
+        toLocal += (r.mirrorToLocal?.length ?? 0) + (r.deletedFromLocal?.length ?? 0)
+        conflicts += r.conflicts?.length ?? 0
+        locked += r.lockedSecrets?.length ?? 0
+      }
+      if (conflicts > 0) {
+        toast.error(t('personas.syncHasConflicts', { count: conflicts }))
+      } else if (locked > 0) {
+        toast.info(t('personas.syncHasLocked', { count: locked }))
+      } else {
+        toast.success(t('personas.syncCompleted', { toMirror, toLocal }))
+      }
+      await loadList(true)
+      if (detail) await refreshDetail(detail.id, selectedFile)
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    } finally {
+      setSyncingAll(false)
+    }
+  }
+
+  const handleSyncOne = async (personaID: string) => {
+    setSyncingId(personaID)
+    try {
+      const report = await SyncPersona(personaID)
+      notifyReport(report)
+      await loadList(true)
+      if (detail?.id === personaID) {
+        await refreshDetail(personaID, selectedFile)
+      }
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    } finally {
+      setSyncingId(null)
+    }
+  }
+
+  const handleOpenRestore = async (p: PersonaSummary) => {
+    setRestoreTarget(p)
+    try {
+      const def = await GetPersonaDefaultRestorePath(p.id)
+      setRestorePath(def ?? '')
+    } catch {
+      setRestorePath('')
+    }
+  }
+
+  const handleConfirmRestore = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!restoreTarget) return
+    setRestoring(true)
+    try {
+      const res = await BindRestoredPersona({
+        personaId: restoreTarget.id,
+        localPath: restorePath.trim() || undefined,
+      })
+      notifyReport(res.report)
+      setRestoreTarget(null)
+      await loadList(true)
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    } finally {
+      setRestoring(false)
+    }
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
+    try {
+      await DeletePersona(deleteTarget.id, deleteMirror, deleteLocal)
+      if (detail?.id === deleteTarget.id) setDetail(null)
+      setDeleteTarget(null)
+      setDeleteMirror(false)
+      setDeleteLocal(false)
+      await loadList(true)
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  const loadFileContent = useCallback(async (personaID: string, relPath: string) => {
+    setSelectedFile(relPath)
+    setFileDirty(false)
+    setFileError('')
+    if (!relPath) {
+      setFileContent('')
+      return
+    }
+    setFileLoading(true)
+    try {
+      const content = await ReadPersonaFile(personaID, relPath)
+      setFileContent(content ?? '')
+    } catch (err: any) {
+      setFileContent('')
+      setFileError(String(err?.message ?? err))
+    } finally {
+      setFileLoading(false)
+    }
+  }, [])
+
+  const refreshDetail = useCallback(async (personaID: string, preferredFile?: string) => {
+    const next = await GetPersonaDetail(personaID)
+    setDetail(next)
+    if (next.conflicts?.length > 0) {
+      const targetConflict = next.conflicts.find(c => c.relPath === selectedConflict) ?? next.conflicts[0]
+      setSelectedConflict(targetConflict.relPath)
+      setMergeDraft(targetConflict.localContent || targetConflict.mirrorContent || '')
+    }
+    if (preferredFile) {
+      await loadFileContent(personaID, preferredFile)
+    }
+  }, [loadFileContent, selectedConflict])
+
+  const openDetail = async (p: PersonaSummary, initialTab?: DetailTab) => {
+    try {
+      const d = await GetPersonaDetail(p.id)
+      setDetail(d)
+      const tab: DetailTab = initialTab ?? (d.conflicts?.length > 0 ? 'conflicts' : 'core')
+      setDetailTab(tab)
+      if (d.conflicts?.length > 0) {
+        setSelectedConflict(d.conflicts[0].relPath)
+        setMergeDraft(d.conflicts[0].localContent || d.conflicts[0].mirrorContent || '')
+      }
+      const firstInTab = d.files.find(f =>
+        tab === 'core' ? (f.group === 'core' || f.group === 'other') : f.group === tab,
+      )
+      if (firstInTab && !firstInTab.locked) {
+        await loadFileContent(d.id, firstInTab.relPath)
+      } else {
+        setSelectedFile(firstInTab?.relPath ?? '')
+        setFileContent('')
+        setFileError(firstInTab?.locked ? t('personas.secretLockedBanner') : '')
+      }
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    }
+  }
+
+  const handleSaveFile = async () => {
+    if (!detail || !selectedFile) return
+    setFileSaving(true)
+    try {
+      const updated = await SavePersonaFile(detail.id, selectedFile, fileContent)
+      setDetail(updated)
+      setFileDirty(false)
+      toast.success(t('personas.fileSaved'))
+      await loadList(true)
+    } catch (err: any) {
+      const msg = String(err?.message ?? err)
+      if (msg.includes('modified locally')) {
+        toast.error(t('personas.fileConflictError'))
+        await refreshDetail(detail.id)
+        setDetailTab('conflicts')
+      } else {
+        toast.error(msg)
+      }
+    } finally {
+      setFileSaving(false)
+    }
+  }
+
+  const handleCreateMemoryFile = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!detail || !newMemoryPath.trim()) return
+    const rel = newMemoryPath.trim()
+    setAddingMemory(true)
+    try {
+      const updated = await SavePersonaFile(detail.id, rel, `# ${rel}\n\n`)
+      setDetail(updated)
+      setNewMemoryPath('')
+      await loadFileContent(detail.id, rel)
+      await loadList(true)
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    } finally {
+      setAddingMemory(false)
+    }
+  }
+
+  const handleDeleteFile = async (relPath: string) => {
+    if (!detail) return
+    try {
+      const updated = await DeletePersonaFile(detail.id, relPath)
+      setDetail(updated)
+      if (selectedFile === relPath) {
+        setSelectedFile('')
+        setFileContent('')
+        setFileDirty(false)
+      }
+      await loadList(true)
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    }
+  }
+
+  const handleOpenSkillPicker = async () => {
+    try {
+      const all = await ListSkills()
+      const existingNames = new Set((detail?.skills ?? []).map(s => s.name))
+      setLibrarySkills(
+        (all ?? [])
+          .filter((s: any) => !existingNames.has(s.name))
+          .map((s: any) => ({ id: s.id, name: s.name, category: s.category })),
+      )
+      setSelectedSkillIDs([])
+      setSkillPickerOpen(true)
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    }
+  }
+
+  const handleAddSkillsFromLibrary = async () => {
+    if (!detail || selectedSkillIDs.length === 0) return
+    setAddingSkills(true)
+    try {
+      const updated = await AddLibrarySkillsToPersona(detail.id, selectedSkillIDs)
+      setDetail(updated)
+      setSkillPickerOpen(false)
+      toast.success(t('common.save'))
+      await loadList(true)
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    } finally {
+      setAddingSkills(false)
+    }
+  }
+
+  const handleRemoveSkill = async (skillName: string) => {
+    if (!detail) return
+    try {
+      const updated = await RemovePersonaSkill(detail.id, skillName)
+      setDetail(updated)
+      await loadList(true)
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    }
+  }
+
+  const handleResolveConflict = async (
+    conflict: PersonaConflictView,
+    resolution: 'keep_local' | 'use_mirror' | 'manual_merge',
+  ) => {
+    if (!detail) return
+    setResolvingConflict(true)
+    try {
+      const updated = await ResolvePersonaConflict({
+        personaId: detail.id,
+        relPath: conflict.relPath,
+        resolution,
+        mergedContent: resolution === 'manual_merge' ? mergeDraft : undefined,
+      })
+      setDetail(updated)
+      if (updated.conflicts?.length > 0) {
+        setSelectedConflict(updated.conflicts[0].relPath)
+        setMergeDraft(updated.conflicts[0].localContent || updated.conflicts[0].mirrorContent || '')
+      } else {
+        setSelectedConflict('')
+        setMergeDraft('')
+      }
+      toast.success(t('personas.conflictResolved'))
+      await loadList(true)
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    } finally {
+      setResolvingConflict(false)
+    }
+  }
+
+  const filteredPersonas = useMemo(() => {
+    if (platformFilter === 'all') return personas
+    return personas.filter(p => p.platform === platformFilter)
+  }, [personas, platformFilter])
+
+  const platformLabel = (platform: PersonaPlatform) => {
+    switch (platform) {
+      case 'orca': return t('personas.platformOrca')
+      case 'openclaw': return t('personas.platformOpenClaw')
+      case 'hermes': return t('personas.platformHermes')
+      default: return t('personas.platformCustom')
+    }
+  }
+
+  const renderStatusPill = (p: PersonaSummary) => {
+    switch (p.syncStatus) {
+      case 'synced':
+        return (
+          <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+            style={{ color: 'var(--color-success)', background: 'rgba(74,222,128,0.12)' }}>
+            <Check size={11} /> {t('personas.statusSynced')}
+          </span>
+        )
+      case 'conflict':
+        return (
+          <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+            style={{ color: 'var(--color-error)', background: 'rgba(248,113,113,0.12)' }}>
+            <AlertTriangle size={11} /> {t('personas.statusConflict', { count: p.conflictCount })}
+          </span>
+        )
+      case 'locked_secret':
+        return (
+          <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+            style={{ color: 'var(--color-warning)', background: 'rgba(251,191,36,0.12)' }}>
+            <Lock size={11} /> {t('personas.statusLockedSecret', { count: p.lockedCount })}
+          </span>
+        )
+      case 'unbound':
+        return (
+          <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+            style={{ color: 'var(--text-secondary)', background: 'var(--bg-elevated)' }}>
+            <Download size={11} /> {t('personas.statusUnbound')}
+          </span>
+        )
+      case 'local_ahead':
+        return (
+          <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+            style={{ color: 'var(--accent-primary)', background: 'var(--accent-glow)' }}>
+            {t('personas.statusLocalAhead', { count: p.localAhead })}
+          </span>
+        )
+      case 'mirror_ahead':
+        return (
+          <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+            style={{ color: 'var(--accent-primary)', background: 'var(--accent-glow)' }}>
+            {t('personas.statusMirrorAhead', { count: p.mirrorAhead })}
+          </span>
+        )
+      default:
+        return (
+          <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+            style={{ color: 'var(--color-warning)', background: 'rgba(251,191,36,0.12)' }}>
+            {t('personas.statusDiverged')}
+          </span>
+        )
+    }
+  }
+
+  const tabFiles = useMemo(() => {
+    if (!detail) return []
+    return detail.files.filter(f => {
+      if (detailTab === 'core') return f.group === 'core' || f.group === 'other'
+      if (detailTab === 'memory') return f.group === 'memory'
+      if (detailTab === 'secret') return f.group === 'secret'
+      return false
+    })
+  }, [detail, detailTab])
+
+  const activeConflict = useMemo(() => {
+    if (!detail?.conflicts?.length) return null
+    return detail.conflicts.find(c => c.relPath === selectedConflict) ?? detail.conflicts[0]
+  }, [detail, selectedConflict])
+
+  const browseInto = async (setter: (val: string) => void) => {
+    const dir = await shell.OpenFolderDialog('')
+    if (dir) setter(dir)
+  }
+
+  return (
+    <div className="flex h-full flex-col gap-5 p-6 overflow-auto">
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-2.5 text-xl font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+            <UserRoundCog size={20} style={{ color: 'var(--accent-primary)' }} />
+            {t('personas.title')}
+          </h2>
+          <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+            {t('personas.subtitle')}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <GlassButton size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" onClick={handleOpenDiscover} icon={<ScanSearch size={14} />}>
+            {t('personas.discover')}
+          </GlassButton>
+          <GlassButton size="sm" onClick={() => setAddOpen(true)} icon={<FolderPlus size={14} />}>
+            {t('personas.addDir')}
+          </GlassButton>
+          <GlassButton size="sm" onClick={handleSyncAll} disabled={syncingAll} icon={<RefreshCw size={14} className={syncingAll ? 'animate-spin' : ''} />}>
+            {t('personas.syncAll')}
+          </GlassButton>
+          <GlassButton size="sm" onClick={handleOpenRoots} icon={<Settings2 size={14} />}>
+            {t('personas.rootsSettings')}
+          </GlassButton>
+        </div>
+      </div>
+
+      {/* Master Password Vault Status Bar */}
+      <VaultStatusBar
+        status={vaultStatus}
+        onStatusChange={handleVaultStatusChange}
+        onOpenDialog={openVaultDialog}
+      />
+
+      {/* Platform Filter Tabs */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {PLATFORMS.map(pf => {
+          const active = platformFilter === pf
+          return (
+            <button
+              key={pf}
+              type="button"
+              onClick={() => setPlatformFilter(pf)}
+              className="rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer"
+              style={{
+                background: active ? 'var(--accent-glow)' : 'var(--bg-surface)',
+                color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                border: active ? '1px solid var(--border-accent)' : '1px solid var(--border-base)',
+              }}
+            >
+              {pf === 'all' ? t('personas.filterAll') : platformLabel(pf)}
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Main Content */}
+      {loading ? (
+        <div className="flex flex-1 items-center justify-center text-sm" style={{ color: 'var(--text-muted)' }}>
+          {t('common.loading')}
+        </div>
+      ) : loadError && personas.length === 0 ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-sm" style={{ color: 'var(--text-muted)' }}>
+          <p>{t('common.loadFailed')}: {loadError}</p>
+          <GlassButton size="sm" onClick={() => void loadList()}>{t('common.retry')}</GlassButton>
+        </div>
+      ) : filteredPersonas.length === 0 ? (
+        <div
+          className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl p-10 text-center"
+          style={{ background: 'var(--bg-surface)', border: '1px dashed var(--border-base)' }}
+        >
+          <UserRoundCog size={32} style={{ color: 'var(--text-muted)' }} />
+          <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{t('personas.empty')}</p>
+          <p className="max-w-md text-xs" style={{ color: 'var(--text-muted)' }}>{t('personas.emptyHint')}</p>
+          <div className="mt-2 flex items-center gap-2">
+            <GlassButton size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" onClick={handleOpenDiscover} icon={<ScanSearch size={14} />}>
+              {t('personas.discover')}
+            </GlassButton>
+            <GlassButton size="sm" onClick={() => setAddOpen(true)} icon={<FolderPlus size={14} />}>
+              {t('personas.addDir')}
+            </GlassButton>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {filteredPersonas.map(p => (
+            <div
+              key={p.id}
+              onClick={() => void openDetail(p)}
+              className="group flex flex-col justify-between gap-3 rounded-2xl p-4 transition-all cursor-pointer"
+              style={{
+                background: 'var(--bg-surface)',
+                border: '1px solid var(--border-base)',
+              }}
+            >
+              <div className="flex flex-col gap-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
+                        style={{ background: 'var(--accent-glow)', color: 'var(--accent-primary)' }}
+                      >
+                        {platformLabel(p.platform)}
+                      </span>
+                      {p.agent && (
+                        <span
+                          className="rounded-md px-1.5 py-0.5 text-[10px]"
+                          style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+                        >
+                          {p.agent}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="mt-1.5 truncate text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      {p.name}
+                    </h3>
+                    <p className="truncate font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      {p.bound ? p.localPath : p.slug}
+                    </p>
+                  </div>
+                  {renderStatusPill(p)}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  <span>{t('personas.filesCount', { count: p.fileCount })}</span>
+                  <span>·</span>
+                  <span>{t('personas.memoryCount', { count: p.memoryCount })}</span>
+                  <span>·</span>
+                  <span>{t('personas.skillsCount', { count: p.skillCount })}</span>
+                  {p.secretCount > 0 && (
+                    <>
+                      <span>·</span>
+                      <span className="inline-flex items-center gap-1" style={{ color: p.lockedCount > 0 ? 'var(--color-warning)' : 'var(--text-secondary)' }}>
+                        <Shield size={11} />
+                        {t('personas.secretsCount', { count: p.secretCount })}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div
+                className="flex items-center justify-between gap-2 pt-2.5"
+                style={{ borderTop: '1px solid var(--border-base)' }}
+                onClick={e => e.stopPropagation()}
+              >
+                <div className="flex items-center gap-1.5">
+                  {p.bound ? (
+                    <GlassButton
+                      size="sm"
+                      disabled={syncingId === p.id}
+                      onClick={() => void handleSyncOne(p.id)}
+                      icon={<RefreshCw size={12} className={syncingId === p.id ? 'animate-spin' : ''} />}
+                    >
+                      {t('personas.syncNow')}
+                    </GlassButton>
+                  ) : (
+                    <GlassButton
+                      size="sm"
+                      material="tinted" className="bg-[var(--btn-primary-bg)] text-white"
+                      onClick={() => void handleOpenRestore(p)}
+                      icon={<Download size={12} />}
+                    >
+                      {t('personas.restoreToLocal')}
+                    </GlassButton>
+                  )}
+                  {p.conflictCount > 0 && (
+                    <GlassButton
+                      size="sm"
+                      onClick={() => void openDetail(p, 'conflicts')}
+                      icon={<AlertTriangle size={12} />}
+                    >
+                      {t('personas.tabConflicts')}
+                    </GlassButton>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1">
+                  {p.bound && p.localPath && (
+                    <GlassButton
+                      size="sm"
+                      material="clear"
+                      title={t('personas.openDir')}
+                      onClick={() => { void shell.OpenPath(p.localPath!) }}
+                      icon={<FolderOpen size={13} />}
+                    />
+                  )}
+                  <GlassButton
+                    size="sm"
+                    material="clear"
+                    title={t('common.delete')}
+                    onClick={() => {
+                      setDeleteTarget(p)
+                      setDeleteMirror(false)
+                      setDeleteLocal(false)
+                    }}
+                    icon={<Trash2 size={13} />}
+                  />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Vault Password Dialog */}
+      <VaultDialog
+        open={vaultDialogOpen}
+        mode={vaultDialogMode}
+        onOpenChange={setVaultDialogOpen}
+        onStatusChange={handleVaultStatusChange}
+      />
+
+      {/* Discover Dialog */}
+      <GlassDialog open={discoverOpen} onOpenChange={setDiscoverOpen}>
+        <GlassDialogContent className="w-[min(38rem,calc(100%-2rem))]">
+          <GlassDialogTitle>{t('personas.discoverTitle')}</GlassDialogTitle>
+          <GlassDialogDescription>{t('personas.discoverDesc')}</GlassDialogDescription>
+          <div className="flex max-h-80 flex-col gap-2 overflow-y-auto">
+            {discovering ? (
+              <p className="py-8 text-center text-xs" style={{ color: 'var(--text-muted)' }}>{t('common.loading')}</p>
+            ) : discovered.length === 0 ? (
+              <p className="py-8 text-center text-xs" style={{ color: 'var(--text-muted)' }}>{t('personas.discoverEmpty')}</p>
+            ) : (
+              discovered.map(item => (
+                <div
+                  key={item.localPath}
+                  className="flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5"
+                  style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase"
+                        style={{ background: 'var(--accent-glow)', color: 'var(--accent-primary)' }}>
+                        {platformLabel(item.platform)}
+                      </span>
+                      <span className="truncate text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{item.name}</span>
+                      {item.hasSecrets && <Lock size={12} style={{ color: 'var(--color-warning)' }} />}
+                    </div>
+                    <p className="truncate font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>{item.localPath}</p>
+                    <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                      {t('personas.filesCount', { count: item.fileCount })} · {t('personas.skillsCount', { count: item.skillCount })}
+                    </p>
+                  </div>
+                  {item.alreadyManaged ? (
+                    <span className="text-xs font-medium shrink-0" style={{ color: 'var(--color-success)' }}>
+                      {t('personas.alreadyManaged')}
+                    </span>
+                  ) : (
+                    <GlassButton
+                      size="sm"
+                      material="tinted" className="bg-[var(--btn-primary-bg)] text-white"
+                      disabled={adoptingPath === item.localPath}
+                      onClick={() => void handleAdoptDiscovered(item)}
+                    >
+                      {t('personas.adopt')}
+                    </GlassButton>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+          <GlassDialogFooter>
+            <GlassButton size="sm" onClick={() => setDiscoverOpen(false)}>{t('common.close')}</GlassButton>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Add Local Folder Dialog */}
+      <GlassDialog open={addOpen} onOpenChange={setAddOpen}>
+        <GlassDialogContent className="w-[min(32rem,calc(100%-2rem))]">
+          <GlassDialogTitle>{t('personas.addDirTitle')}</GlassDialogTitle>
+          <GlassDialogDescription>{t('personas.addDirDesc')}</GlassDialogDescription>
+          <form onSubmit={handleAddDirSubmit} className="flex flex-col gap-3">
+            <label className="flex flex-col gap-1 text-xs">
+              <span style={{ color: 'var(--text-secondary)' }}>{t('personas.fieldPlatform')}</span>
+              <select
+                value={addPlatform}
+                onChange={e => setAddPlatform(e.target.value as PersonaPlatform)}
+                className="rounded-lg px-3 py-2 text-sm outline-none"
+                style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
+              >
+                <option value="orca">Orca</option>
+                <option value="openclaw">OpenClaw</option>
+                <option value="hermes">Hermes Agent</option>
+                <option value="custom">{t('personas.platformCustom')}</option>
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1 text-xs">
+              <span style={{ color: 'var(--text-secondary)' }}>{t('personas.fieldLocalPath')}</span>
+              <div className="flex gap-2">
+                <input
+                  value={addPath}
+                  onChange={e => setAddPath(e.target.value)}
+                  required
+                  placeholder="~/.orca/bots/my-bot"
+                  className="flex-1 rounded-lg px-3 py-2 font-mono text-xs outline-none"
+                  style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
+                />
+                <GlassButton type="button" size="sm" onClick={() => void browseInto(setAddPath)}>
+                  {t('personas.browse')}
+                </GlassButton>
+              </div>
+            </label>
+
+            <label className="flex flex-col gap-1 text-xs">
+              <span style={{ color: 'var(--text-secondary)' }}>{t('personas.fieldDisplayName')}</span>
+              <input
+                value={addName}
+                onChange={e => setAddName(e.target.value)}
+                className="rounded-lg px-3 py-2 text-sm outline-none"
+                style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
+              />
+            </label>
+
+            <GlassDialogFooter>
+              <GlassButton type="button" size="sm" onClick={() => setAddOpen(false)}>{t('common.cancel')}</GlassButton>
+              <GlassButton type="submit" size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" disabled={addSubmitting}>
+                {addSubmitting ? t('common.saving') : t('personas.adopt')}
+              </GlassButton>
+            </GlassDialogFooter>
+          </form>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Platform Roots Dialog */}
+      <GlassDialog open={rootsOpen} onOpenChange={setRootsOpen}>
+        <GlassDialogContent className="w-[min(34rem,calc(100%-2rem))]">
+          <GlassDialogTitle>{t('personas.rootsTitle')}</GlassDialogTitle>
+          <GlassDialogDescription>{t('personas.rootsDesc')}</GlassDialogDescription>
+          <form onSubmit={handleSaveRoots} className="flex flex-col gap-3">
+            {(['orca', 'openclaw', 'hermes'] as const).map(key => (
+              <label key={key} className="flex flex-col gap-1 text-xs">
+                <span className="capitalize" style={{ color: 'var(--text-secondary)' }}>{platformLabel(key)}</span>
+                <div className="flex gap-2">
+                  <input
+                    value={roots[key]}
+                    onChange={e => setRoots(prev => ({ ...prev, [key]: e.target.value }))}
+                    className="flex-1 rounded-lg px-3 py-2 font-mono text-xs outline-none"
+                    style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
+                  />
+                  <GlassButton
+                    type="button"
+                    size="sm"
+                    onClick={() => void browseInto(val => setRoots(prev => ({ ...prev, [key]: val })))}
+                  >
+                    {t('personas.browse')}
+                  </GlassButton>
+                </div>
+              </label>
+            ))}
+            <GlassDialogFooter>
+              <GlassButton type="button" size="sm" onClick={() => setRootsOpen(false)}>{t('common.cancel')}</GlassButton>
+              <GlassButton type="submit" size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" disabled={savingRoots}>
+                {savingRoots ? t('common.saving') : t('common.save')}
+              </GlassButton>
+            </GlassDialogFooter>
+          </form>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Restore Unbound Persona Dialog */}
+      <GlassDialog open={restoreTarget !== null} onOpenChange={open => { if (!open) setRestoreTarget(null) }}>
+        <GlassDialogContent className="w-[min(32rem,calc(100%-2rem))]">
+          <GlassDialogTitle>{t('personas.restoreTitle')}</GlassDialogTitle>
+          <GlassDialogDescription>{t('personas.restoreDesc')}</GlassDialogDescription>
+          {restoreTarget && restoreTarget.secretCount > 0 && !vaultStatus.unlocked && (
+            <div className="rounded-lg px-3 py-2 text-xs"
+              style={{ color: 'var(--color-warning)', background: 'rgba(251,191,36,0.1)', border: '1px solid rgba(251,191,36,0.3)' }}>
+              {t('personas.restoreVaultHint')}
+            </div>
+          )}
+          <form onSubmit={handleConfirmRestore} className="flex flex-col gap-3">
+            <label className="flex flex-col gap-1 text-xs">
+              <span style={{ color: 'var(--text-secondary)' }}>{t('personas.fieldLocalPath')}</span>
+              <div className="flex gap-2">
+                <input
+                  value={restorePath}
+                  onChange={e => setRestorePath(e.target.value)}
+                  required
+                  className="flex-1 rounded-lg px-3 py-2 font-mono text-xs outline-none"
+                  style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
+                />
+                <GlassButton type="button" size="sm" onClick={() => void browseInto(setRestorePath)}>
+                  {t('personas.browse')}
+                </GlassButton>
+              </div>
+            </label>
+            <GlassDialogFooter>
+              <GlassButton type="button" size="sm" onClick={() => setRestoreTarget(null)}>{t('common.cancel')}</GlassButton>
+              <GlassButton type="submit" size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" disabled={restoring}>
+                {restoring ? t('common.saving') : t('personas.restoreToLocal')}
+              </GlassButton>
+            </GlassDialogFooter>
+          </form>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Delete Persona Dialog */}
+      <GlassDialog open={deleteTarget !== null} onOpenChange={open => { if (!open) setDeleteTarget(null) }}>
+        <GlassDialogContent className="w-[min(30rem,calc(100%-2rem))]">
+          <GlassDialogTitle>{t('personas.deleteTitle', { name: deleteTarget?.name ?? '' })}</GlassDialogTitle>
+          <GlassDialogDescription>{t('personas.deleteDesc')}</GlassDialogDescription>
+          <div className="flex flex-col gap-2.5 text-xs" style={{ color: 'var(--text-secondary)' }}>
+            <label className="flex items-start gap-2 cursor-pointer">
+              <input type="checkbox" checked={deleteMirror} onChange={e => setDeleteMirror(e.target.checked)} className="mt-0.5" />
+              <span>{t('personas.deleteMirrorOpt')}</span>
+            </label>
+            {deleteTarget?.bound && (
+              <label className="flex items-start gap-2 cursor-pointer" style={{ color: 'var(--color-error)' }}>
+                <input type="checkbox" checked={deleteLocal} onChange={e => setDeleteLocal(e.target.checked)} className="mt-0.5" />
+                <span>{t('personas.deleteLocalOpt')}</span>
+              </label>
+            )}
+          </div>
+          <GlassDialogFooter>
+            <GlassButton size="sm" onClick={() => setDeleteTarget(null)}>{t('common.cancel')}</GlassButton>
+            <GlassButton size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" disabled={deleting} onClick={() => void handleConfirmDelete()}>
+              {t('common.delete')}
+            </GlassButton>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Persona Detail Modal */}
+      <GlassDialog open={detail !== null} onOpenChange={open => { if (!open) setDetail(null) }}>
+        <GlassDialogContent className="w-[min(64rem,calc(100%-2rem))] max-h-[85vh]">
+          {detail && (
+            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <GlassDialogTitle>{detail.name}</GlassDialogTitle>
+                    <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase"
+                      style={{ background: 'var(--accent-glow)', color: 'var(--accent-primary)' }}>
+                      {platformLabel(detail.platform)}
+                    </span>
+                    {renderStatusPill(detail)}
+                  </div>
+                  <p className="truncate font-mono text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                    {detail.bound ? detail.localPath : detail.slug}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {detail.bound && (
+                    <GlassButton size="sm" onClick={() => void handleSyncOne(detail.id)} icon={<RefreshCw size={13} />}>
+                      {t('personas.syncNow')}
+                    </GlassButton>
+                  )}
+                  <GlassButton size="sm" onClick={() => setDetail(null)}>{t('common.close')}</GlassButton>
+                </div>
+              </div>
+
+              {/* Detail Tabs */}
+              <div className="flex flex-wrap items-center gap-1.5 border-b pb-2" style={{ borderColor: 'var(--border-base)' }}>
+                {([
+                  { key: 'core', label: t('personas.tabCore'), Icon: BookOpen },
+                  { key: 'memory', label: `${t('personas.tabMemory')} (${detail.memoryCount})`, Icon: Brain },
+                  { key: 'skills', label: `${t('personas.tabSkills')} (${detail.skillCount})`, Icon: Layers },
+                  { key: 'secret', label: `${t('personas.tabSecrets')} (${detail.secretCount})`, Icon: Shield },
+                  { key: 'conflicts', label: `${t('personas.tabConflicts')} (${detail.conflictCount})`, Icon: AlertTriangle },
+                ] as const).map(tab => {
+                  const active = detailTab === tab.key
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => {
+                        setDetailTab(tab.key)
+                        if (tab.key === 'core' || tab.key === 'memory' || tab.key === 'secret') {
+                          const first = detail.files.find(f =>
+                            tab.key === 'core' ? (f.group === 'core' || f.group === 'other') : f.group === tab.key,
+                          )
+                          if (first && !first.locked) {
+                            void loadFileContent(detail.id, first.relPath)
+                          } else {
+                            setSelectedFile(first?.relPath ?? '')
+                            setFileContent('')
+                            setFileError(first?.locked ? t('personas.secretLockedBanner') : '')
+                          }
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer"
+                      style={{
+                        background: active ? 'var(--accent-glow)' : 'transparent',
+                        color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                      }}
+                    >
+                      <tab.Icon size={13} />
+                      {tab.label}
+                    </button>
+                  )
+                })}
+              </div>
+
+              {/* Tab Body: Core / Memory / Secret File Editor */}
+              {(detailTab === 'core' || detailTab === 'memory' || detailTab === 'secret') && (
+                <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden md:grid-cols-[15rem_1fr]">
+                  <div className="flex min-h-0 flex-col gap-2 overflow-y-auto rounded-xl p-2"
+                    style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}>
+                    {detailTab === 'memory' && (
+                      <form onSubmit={handleCreateMemoryFile} className="flex gap-1.5 pb-1">
+                        <input
+                          value={newMemoryPath}
+                          onChange={e => setNewMemoryPath(e.target.value)}
+                          placeholder={t('personas.newMemoryPlaceholder')}
+                          className="min-w-0 flex-1 rounded-md px-2 py-1 font-mono text-[11px] outline-none"
+                          style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
+                        />
+                        <GlassButton type="submit" size="sm" disabled={addingMemory} icon={<Plus size={12} />} />
+                      </form>
+                    )}
+                    {tabFiles.length === 0 ? (
+                      <p className="p-3 text-center text-xs" style={{ color: 'var(--text-muted)' }}>{t('personas.noFilesInTab')}</p>
+                    ) : (
+                      tabFiles.map(f => {
+                        const active = selectedFile === f.relPath
+                        return (
+                          <div
+                            key={f.relPath}
+                            onClick={() => {
+                              if (f.locked) {
+                                setSelectedFile(f.relPath)
+                                setFileContent('')
+                                setFileError(t('personas.secretLockedBanner'))
+                              } else {
+                                void loadFileContent(detail.id, f.relPath)
+                              }
+                            }}
+                            className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs cursor-pointer"
+                            style={{
+                              background: active ? 'var(--accent-glow)' : 'transparent',
+                              color: active ? 'var(--accent-primary)' : 'var(--text-primary)',
+                            }}
+                          >
+                            <span className="flex items-center gap-1.5 min-w-0 truncate font-mono text-[11px]">
+                              {f.encrypted ? <Lock size={11} /> : <FileCode2 size={11} />}
+                              <span className="truncate">{f.relPath}</span>
+                            </span>
+                            {detailTab === 'memory' && f.relPath !== 'MEMORY.md' && (
+                              <button
+                                type="button"
+                                onClick={e => { e.stopPropagation(); void handleDeleteFile(f.relPath) }}
+                                className="opacity-60 hover:opacity-100 cursor-pointer"
+                              >
+                                <Trash2 size={11} />
+                              </button>
+                            )}
+                          </div>
+                        )
+                      })
+                    )}
+                  </div>
+
+                  <div className="flex min-h-[20rem] flex-col gap-2 overflow-hidden rounded-xl p-3"
+                    style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}>
+                    {selectedFile ? (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
+                            {selectedFile}
+                          </span>
+                          {!fileError && (
+                            <GlassButton
+                              size="sm"
+                              material="tinted" className="bg-[var(--btn-primary-bg)] text-white"
+                              disabled={!fileDirty || fileSaving}
+                              onClick={() => void handleSaveFile()}
+                              icon={<Save size={12} />}
+                            >
+                              {fileSaving ? t('common.saving') : t('personas.saveFile')}
+                            </GlassButton>
+                          )}
+                        </div>
+                        {fileLoading ? (
+                          <div className="flex flex-1 items-center justify-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                            {t('common.loading')}
+                          </div>
+                        ) : fileError ? (
+                          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-xs" style={{ color: 'var(--color-warning)' }}>
+                            <Lock size={24} />
+                            <p>{fileError}</p>
+                            {!vaultStatus.unlocked && (
+                              <GlassButton
+                                size="sm"
+                                material="tinted" className="bg-[var(--btn-primary-bg)] text-white"
+                                onClick={() => openVaultDialog(vaultStatus.initialized ? 'unlock' : 'init')}
+                              >
+                                {vaultStatus.initialized ? t('vault.actionUnlock') : t('vault.actionInit')}
+                              </GlassButton>
+                            )}
+                          </div>
+                        ) : (
+                          <textarea
+                            value={fileContent}
+                            onChange={e => { setFileContent(e.target.value); setFileDirty(true) }}
+                            spellCheck={false}
+                            className="min-h-0 flex-1 resize-none rounded-lg p-3 font-mono text-xs leading-relaxed outline-none"
+                            style={{
+                              background: 'var(--bg-elevated)',
+                              border: '1px solid var(--border-base)',
+                              color: 'var(--text-primary)',
+                            }}
+                          />
+                        )}
+                      </>
+                    ) : (
+                      <div className="flex flex-1 items-center justify-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                        {t('personas.noFilesInTab')}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Tab Body: Scoped Skills */}
+              {detailTab === 'skills' && (
+                <div className="flex min-h-[18rem] flex-1 flex-col gap-3 overflow-y-auto">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      {t('personas.addSkillDesc')}
+                    </p>
+                    <GlassButton size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" onClick={() => void handleOpenSkillPicker()} icon={<Plus size={13} />}>
+                      {t('personas.addSkillFromLib')}
+                    </GlassButton>
+                  </div>
+                  {detail.skills.length === 0 ? (
+                    <div className="flex flex-1 items-center justify-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                      {t('personas.noSkills')}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                      {detail.skills.map(sk => (
+                        <div
+                          key={sk.name}
+                          className="flex items-start justify-between gap-2 rounded-xl p-3"
+                          style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{sk.name}</p>
+                            <p className="mt-0.5 text-xs line-clamp-2" style={{ color: 'var(--text-muted)' }}>
+                              {sk.description || sk.relDir}
+                            </p>
+                          </div>
+                          <GlassButton
+                            size="sm"
+                            material="clear"
+                            title={t('personas.removeSkill')}
+                            onClick={() => void handleRemoveSkill(sk.name)}
+                            icon={<Trash2 size={13} />}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Tab Body: Three-Way Conflicts */}
+              {detailTab === 'conflicts' && (
+                <div className="flex min-h-[20rem] flex-1 flex-col gap-3 overflow-y-auto">
+                  {detail.conflicts.length === 0 ? (
+                    <div className="flex flex-1 items-center justify-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                      {t('personas.noConflicts')}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap gap-1.5">
+                        {detail.conflicts.map(c => (
+                          <button
+                            key={c.relPath}
+                            type="button"
+                            onClick={() => {
+                              setSelectedConflict(c.relPath)
+                              setMergeDraft(c.localContent || c.mirrorContent || '')
+                            }}
+                            className="rounded-lg px-2.5 py-1 font-mono text-xs cursor-pointer"
+                            style={{
+                              background: activeConflict?.relPath === c.relPath ? 'rgba(248,113,113,0.16)' : 'var(--bg-surface)',
+                              color: activeConflict?.relPath === c.relPath ? 'var(--color-error)' : 'var(--text-secondary)',
+                              border: '1px solid var(--border-base)',
+                            }}
+                          >
+                            {c.relPath}
+                          </button>
+                        ))}
+                      </div>
+
+                      {activeConflict && (
+                        activeConflict.locked ? (
+                          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-xs" style={{ color: 'var(--color-warning)' }}>
+                            <Lock size={22} />
+                            <p>{t('personas.secretLockedBanner')}</p>
+                            <GlassButton size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" onClick={() => openVaultDialog(vaultStatus.initialized ? 'unlock' : 'init')}>
+                              {vaultStatus.initialized ? t('vault.actionUnlock') : t('vault.actionInit')}
+                            </GlassButton>
+                          </div>
+                        ) : (
+                          <div className="flex flex-col gap-3">
+                            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                              <div className="flex flex-col gap-1">
+                                <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                                  {t('personas.conflictLocal')}
+                                </span>
+                                <pre
+                                  className="h-44 overflow-auto rounded-lg p-2.5 font-mono text-[11px] whitespace-pre-wrap"
+                                  style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
+                                >
+                                  {activeConflict.localExists ? activeConflict.localContent : t('common.emptyContent')}
+                                </pre>
+                              </div>
+                              <div className="flex flex-col gap-1">
+                                <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                                  {t('personas.conflictMirror')}
+                                </span>
+                                <pre
+                                  className="h-44 overflow-auto rounded-lg p-2.5 font-mono text-[11px] whitespace-pre-wrap"
+                                  style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
+                                >
+                                  {activeConflict.mirrorExists ? activeConflict.mirrorContent : t('common.emptyContent')}
+                                </pre>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-col gap-1">
+                              <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                                {t('personas.conflictMergeLabel')}
+                              </span>
+                              <textarea
+                                value={mergeDraft}
+                                onChange={e => setMergeDraft(e.target.value)}
+                                spellCheck={false}
+                                className="h-36 resize-none rounded-lg p-2.5 font-mono text-xs outline-none"
+                                style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
+                              />
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-end gap-2">
+                              <GlassButton
+                                size="sm"
+                                disabled={resolvingConflict}
+                                onClick={() => void handleResolveConflict(activeConflict, 'keep_local')}
+                              >
+                                {t('personas.conflictKeepLocal')}
+                              </GlassButton>
+                              <GlassButton
+                                size="sm"
+                                disabled={resolvingConflict}
+                                onClick={() => void handleResolveConflict(activeConflict, 'use_mirror')}
+                              >
+                                {t('personas.conflictUseMirror')}
+                              </GlassButton>
+                              <GlassButton
+                                size="sm"
+                                material="tinted" className="bg-[var(--btn-primary-bg)] text-white"
+                                disabled={resolvingConflict}
+                                onClick={() => void handleResolveConflict(activeConflict, 'manual_merge')}
+                              >
+                                {t('personas.conflictSaveMerge')}
+                              </GlassButton>
+                            </div>
+                          </div>
+                        )
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Add Library Skills Picker Dialog */}
+      <GlassDialog open={skillPickerOpen} onOpenChange={setSkillPickerOpen}>
+        <GlassDialogContent className="w-[min(32rem,calc(100%-2rem))]">
+          <GlassDialogTitle>{t('personas.addSkillTitle')}</GlassDialogTitle>
+          <GlassDialogDescription>{t('personas.addSkillDesc')}</GlassDialogDescription>
+          <div className="flex max-h-72 flex-col gap-1.5 overflow-y-auto">
+            {librarySkills.length === 0 ? (
+              <p className="py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>{t('dashboard.empty')}</p>
+            ) : (
+              librarySkills.map(sk => {
+                const checked = selectedSkillIDs.includes(sk.id)
+                return (
+                  <label
+                    key={sk.id}
+                    className="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs cursor-pointer"
+                    style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={e => {
+                          if (e.target.checked) {
+                            setSelectedSkillIDs(prev => [...prev, sk.id])
+                          } else {
+                            setSelectedSkillIDs(prev => prev.filter(id => id !== sk.id))
+                          }
+                        }}
+                      />
+                      <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>{sk.name}</span>
+                    </span>
+                    <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{sk.category}</span>
+                  </label>
+                )
+              })
+            )}
+          </div>
+          <GlassDialogFooter>
+            <GlassButton size="sm" onClick={() => setSkillPickerOpen(false)}>{t('common.cancel')}</GlassButton>
+            <GlassButton
+              size="sm"
+              material="tinted" className="bg-[var(--btn-primary-bg)] text-white"
+              disabled={selectedSkillIDs.length === 0 || addingSkills}
+              onClick={() => void handleAddSkillsFromLibrary()}
+            >
+              {addingSkills ? t('common.saving') : `${t('common.add')} (${selectedSkillIDs.length})`}
+            </GlassButton>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+    </div>
+  )
+}

@@ -17,7 +17,7 @@
 
 ---
 
-**SkillFlow** is a cross-platform desktop app (plus a single-binary headless Linux Web server) for managing reusable **Skills**, **Prompts**, **Memories**, **Subagents**, and **MCP Servers** across AI coding tools. Instead of scattering configs across `~/.claude`, `~/.codex`, `~/.gemini/config`, and cloud notes, you curate your AI workflow assets once and keep every agent and every machine in sync.
+**SkillFlow** is a cross-platform desktop app (plus a single-binary headless Linux Web server) for managing reusable **Skills**, **Prompts**, **Memories**, **Subagents**, **Personas**, and **MCP Servers** across AI coding tools. Instead of scattering configs across `~/.claude`, `~/.codex`, `~/.gemini/config`, `~/.orca/bots`, and cloud notes, you curate your AI workflow assets once and keep every agent and every machine in sync.
 
 ![SkillFlow Overview](docs/screenshots/social-preview.png)
 
@@ -49,7 +49,8 @@
 - **🔌 Central MCP hub with secret gating**: Paste README JSON snippets or adopt existing local configs in one click; sync server structures safely via cloud backup while keeping secrets strictly local and gated before surgical merge into JSON, JSON5, and TOML agent configs.
 - **🧠 Modular memory system**: Maintain one shared **Main Memory** plus toggleable **Module Memories**, automatically synced to each agent in **Merge** (non-destructive) or **Takeover** mode.
 - **⚡ Stay fresh automatically**: Track Git skill repositories and let upstream updates apply themselves — library copies and every managed agent install are force-updated hands-free, with your local edits backed up first.
-- **☁️ Consistent across devices**: Back up all sync-safe assets to a **Git repository** while keeping machine paths and credentials strictly local.
+- **🤖 Personas & Master Password Encrypted Sync**: Manage and two-way sync stateful **Orca** bots, **OpenClaw** workspaces, and **Hermes Agent** profiles (`AGENTS.md`, `SOUL.md`, independent memory, self-contained `skills/`, and sensitive configs encrypted via an in-memory-only master password) with three-way conflict resolution and cross-host restoration.
+- **☁️ Consistent across devices**: Back up all sync-safe assets to a **Git repository** while keeping machine paths local and encrypting sensitive payloads with a master password that never touches disk.
 - **🖥️ Desktop & Headless Linux parity**: Native desktop experience on macOS and Windows with tray residency, plus a single static HTTP server binary for remote Linux workstations and servers.
 
 ---

@@ -25,5 +25,6 @@ func (a *App) handleRestoredCloudState(before cloudRestoreState, source string) 
 		ProxyURL: a.gitProxyURL(),
 	})
 	a.syncMCPAutoPushAgents()
+	a.applyPersonasAfterRestore()
 	return err
 }

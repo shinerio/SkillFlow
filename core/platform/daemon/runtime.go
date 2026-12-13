@@ -16,6 +16,7 @@ import (
 	"github.com/shinerio/skillflow/core/platform/eventbus"
 	"github.com/shinerio/skillflow/core/platform/logging"
 	"github.com/shinerio/skillflow/core/platform/upgrade"
+	"github.com/shinerio/skillflow/core/platform/vault"
 	"github.com/shinerio/skillflow/core/readmodel/viewstate"
 	skillcatalogapp "github.com/shinerio/skillflow/core/skillcatalog/app"
 	skillrepo "github.com/shinerio/skillflow/core/skillcatalog/infra/repository"
@@ -50,6 +51,7 @@ type Runtime struct {
 	ViewCache         *viewstate.Manager
 	MemoryService     *memorycatalogapp.MemoryService
 	MemoryPushService *memorycatalogapp.PushService
+	Vault             *vault.Manager
 	startupOnce       sync.Once
 	stopAutoSync      chan struct{}
 	stopSkillUpdate   chan struct{}
@@ -120,6 +122,7 @@ func NewRuntime(dataDir string, deps Dependencies) (*Runtime, error) {
 	)
 	rt.ViewCache = viewstate.NewManager(filepath.Join(rt.CacheDir, "viewstate"))
 	rt.MemoryService, rt.MemoryPushService = newMemoryServices(cfgService, dataDir)
+	rt.Vault = vault.NewManager(dataDir)
 	if deps.RegisterAdapters != nil {
 		deps.RegisterAdapters()
 	}

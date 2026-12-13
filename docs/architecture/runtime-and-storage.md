@@ -121,6 +121,7 @@ The server build does not add a per-resource REST API. Browser clients use the s
     memorycatalog/
     subagentcatalog/
     mcpcatalog/
+    personacatalog/
     agentintegration/
     skillsource/
     backup/
@@ -194,11 +195,19 @@ Current persisted layout is split between the fixed app-data root and the option
   mcp/
     servers.json        # sync-safe MCP server definitions (no secret values)
     mcp_local.json      # local-only MCP secrets, push configs, and managed keys
+  vault.json            # sync-safe Master Password Vault metadata (Argon2id salt + KEK-wrapped DEK; no password on disk)
+  personas_local.json   # local-only platform discovery roots and personaId -> localPath bindings
+  personas/
+    <persona-id>/
+      persona.json      # sync-safe persona metadata (no absolute paths)
+      files/**          # mirrored persona files (sensitive files stored as *.sfenc envelopes)
+      sync_state_local.json # local-only three-way sync base hashes and pending conflicts
   cache/
     viewstate/
     backup_snapshot.json
   runtime/
     mcp-backups/        # pre-write backups of modified agent MCP configs
+    persona-backups/    # pre-overwrite backups of local persona files during Mirror -> Local sync
     uploads/            # temporary browser upload staging in server mode
   logs/
 

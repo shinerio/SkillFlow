@@ -70,6 +70,10 @@ The root directory must contain **no Go source files**. All code lives in clearl
       app/
       domain/
       infra/
+    personacatalog/
+      app/
+      domain/
+      infra/
     agentintegration/
       app/
       domain/
@@ -219,10 +223,21 @@ Any persisted schema, terminology, or config-structure upgrade that changes repo
 Any repo-tracked file that can be backed up or synced across devices must avoid machine-specific absolute paths.
 
 - Synced files such as `config.json`, `meta/*.json`, `star_repos.json`, and future backup or sync data files must store local filesystem paths as **forward-slash relative paths** whenever the target is inside the synchronized root.
-- The synchronized root is `config.AppDataDir()`. All synced content (`skills/`, `meta/`, `prompts/`, `memory/`, `subagents/`, `mcp/`, `config.json`, `star_repos.json`) lives under it.
+- The synchronized root is `config.AppDataDir()`. All synced content (`skills/`, `meta/`, `prompts/`, `memory/`, `subagents/`, `mcp/`, `personas/`, `vault.json`, `config.json`, `star_repos.json`) lives under it.
 - Any path that points **outside** the synchronized root is platform-specific and must live only in `config_local.json`.
 - `config_local.json` is local-only and must remain excluded from cloud backup and git sync.
 - Runtime APIs may expand persisted relative paths back to absolute paths before returning them to frontend or backend callers, but the on-disk synced representation must stay relative.
+
+## Secret Backup Encryption Rule - MANDATORY
+
+Any sensitive configuration or secret payload that is intended to be backed up or synced across hosts (including via Git or cloud backup) MUST be protected using the shared **Master Password Vault** (`core/platform/vault/`).
+
+**Rules:**
+- **Master password never touches disk**: The user's master password and derived/unwrapped plaintext keys MUST live strictly in daemon/server memory while unlocked and MUST NEVER be persisted to any config file, cache file, or log file.
+- **Envelope encryption**: `<AppDataDir>/vault.json` (synced) stores only KDF parameters (`Argon2id` + random salt) and a KEK-wrapped random 256-bit DEK (`AES-256-GCM`). Encrypted data files inside the synced root (e.g. `*.sfenc`) are encrypted with that DEK using authenticated AAD bound to the resource path.
+- **Locked by default**: On daemon/server startup the vault starts locked (`initialized: true, unlocked: false`). When locked or uninitialized, sync/backup operations MUST skip sensitive payloads with a clear UI/API indicator rather than silently writing plaintext into synced directories.
+- **Reusable standard**: Any existing or future sensitive configuration in SkillFlow (such as persona `.orca/bot-tools.json`, Hermes `config.yaml`, or future encrypted backups of MCP/cloud/other secrets) MUST adopt `core/platform/vault/` rather than introducing ad-hoc per-module encryption or persisting passwords on disk.
+- **Cross-host restoration**: Because `vault.json` and `*.sfenc` payloads live under `<AppDataDir>` and travel cleanly with Git/cloud sync, another host can restore and decrypt them seamlessly by unlocking with the same master password.
 
 ## Logging Rule - MANDATORY
 
@@ -394,8 +409,8 @@ Any change touching skill identity, install/import/push/pull state, starred repo
 
 - Wails-bound transport adapters remain in `cmd/skillflow/` because bindings require a single `package main` directory.
 - `cmd/skillflow/App` methods should stay thin and delegate to one bounded context, `core/orchestration/`, `core/readmodel/`, or `core/config`.
-- Bounded contexts are `skillcatalog`, `promptcatalog`, `memorycatalog`, `subagentcatalog`, `mcpcatalog`, `agentintegration`, `skillsource`, and `backup`.
-- `Skill`, `Prompt`, `Memory`, `Subagent`, and `MCPServer` are parallel core business concepts.
+- Bounded contexts are `skillcatalog`, `promptcatalog`, `memorycatalog`, `subagentcatalog`, `mcpcatalog`, `personacatalog`, `agentintegration`, `skillsource`, and `backup`.
+- `Skill`, `Prompt`, `Memory`, `Subagent`, `MCPServer`, and `Persona` are parallel core business concepts.
 - `Settings`, `Dashboard`, and `Agents` are composed UI read surfaces, not bounded contexts.
 - `core/config` is a settings facade for transport and shell coordination, not a source-of-truth bounded context.
 - Shell concerns such as tray, window state, launch-at-login, single-instance behavior, and app update stay in `cmd/skillflow/` and `core/platform/`.

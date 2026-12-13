@@ -9,6 +9,7 @@
 | `memorycatalog` | core | main/module memories, per-agent auto-sync config, and managed memory/rules distribution |
 | `subagentcatalog` | core | subagent persona library and install/uninstall into agent persona directories |
 | `mcpcatalog` | core | MCP server library, local secret readiness gating, and surgical distribution/adoption across agent MCP config files |
+| `personacatalog` | core | stateful AI personas (Orca bots, OpenClaw workspaces, Hermes profiles, custom), three-way bidirectional sync, conflict resolution, and encrypted sensitive file mirroring via `core/platform/vault` |
 | `agentintegration` | core | agent definitions, skill install/uninstall (symlink or copy) and pull semantics, and device-local install records |
 | `skillsource` | supporting | tracked repositories (`skill` / `subagent` / `mcp`), logical skill sources, and source discovery |
 | `backup` | supporting | backup and restore planning |
