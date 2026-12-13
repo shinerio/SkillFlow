@@ -167,3 +167,137 @@ export const ScanAllAgentMCPServers = () => backendClient.invoke<any[]>('ScanAll
 export const ImportMCPFromAgents = (cmd: any) => backendClient.invoke<any>('ImportMCPFromAgents', cmd)
 export const GetAgentMCPPreview = (agentName: string) => backendClient.invoke<any>('GetAgentMCPPreview', agentName)
 export const RemoveAgentMCPServer = (agentName: string, serverName: string) => backendClient.invoke<void>('RemoveAgentMCPServer', agentName, serverName)
+
+export type VaultStatus = {
+  initialized: boolean
+  unlocked: boolean
+}
+
+export type PersonaPlatform = 'orca' | 'openclaw' | 'hermes' | 'custom'
+
+export type PersonaPlatformRoots = {
+  orca: string
+  openclaw: string
+  hermes: string
+}
+
+export type DiscoveredPersona = {
+  platform: PersonaPlatform
+  slug: string
+  name: string
+  agent?: string
+  avatar?: string
+  localPath: string
+  fileCount: number
+  skillCount: number
+  hasSecrets: boolean
+  alreadyManaged: boolean
+}
+
+export type PersonaSummary = {
+  id: string
+  platform: PersonaPlatform
+  slug: string
+  name: string
+  description?: string
+  avatar?: string
+  agent?: string
+  bound: boolean
+  localPath?: string
+  syncStatus: 'synced' | 'local_ahead' | 'mirror_ahead' | 'diverged' | 'conflict' | 'locked_secret' | 'unbound'
+  fileCount: number
+  memoryCount: number
+  skillCount: number
+  secretCount: number
+  conflictCount: number
+  lockedCount: number
+  localAhead: number
+  mirrorAhead: number
+  lastSyncedAt?: string
+  lastSyncError?: string
+  updatedAt?: string
+}
+
+export type PersonaFileEntry = {
+  relPath: string
+  group: 'core' | 'memory' | 'skills' | 'secret' | 'other'
+  encrypted: boolean
+  locked: boolean
+  inLocal: boolean
+  inMirror: boolean
+  status: string
+  size: number
+}
+
+export type PersonaSkillEntry = {
+  name: string
+  description: string
+  relDir: string
+}
+
+export type PersonaConflictView = {
+  relPath: string
+  kind: 'both_modified' | 'local_modified_mirror_deleted' | 'mirror_modified_local_deleted'
+  encrypted: boolean
+  locked: boolean
+  localExists: boolean
+  mirrorExists: boolean
+  localContent: string
+  mirrorContent: string
+}
+
+export type PersonaDetail = PersonaSummary & {
+  files: PersonaFileEntry[]
+  skills: PersonaSkillEntry[]
+  conflicts: PersonaConflictView[]
+}
+
+export type PersonaSyncReport = {
+  personaId: string
+  localToMirror: string[]
+  mirrorToLocal: string[]
+  deletedFromMirror: string[]
+  deletedFromLocal: string[]
+  conflicts: string[]
+  lockedSecrets: string[]
+}
+
+export const GetVaultStatus = () => backendClient.invoke<VaultStatus>('GetVaultStatus')
+export const InitializeVault = (password: string) => backendClient.invoke<VaultStatus>('InitializeVault', password)
+export const UnlockVault = (password: string) => backendClient.invoke<VaultStatus>('UnlockVault', password)
+export const LockVault = () => backendClient.invoke<VaultStatus>('LockVault')
+export const ChangeVaultPassword = (oldPassword: string, newPassword: string) =>
+  backendClient.invoke<VaultStatus>('ChangeVaultPassword', oldPassword, newPassword)
+
+export const GetPersonaPlatformRoots = () => backendClient.invoke<PersonaPlatformRoots>('GetPersonaPlatformRoots')
+export const SavePersonaPlatformRoots = (roots: PersonaPlatformRoots) =>
+  backendClient.invoke<PersonaPlatformRoots>('SavePersonaPlatformRoots', roots)
+export const DiscoverPersonas = () => backendClient.invoke<DiscoveredPersona[]>('DiscoverPersonas')
+export const ListPersonas = () => backendClient.invoke<PersonaSummary[]>('ListPersonas')
+export const GetPersonaDetail = (personaID: string) => backendClient.invoke<PersonaDetail>('GetPersonaDetail', personaID)
+export const AdoptPersona = (cmd: { platform: PersonaPlatform; localPath: string; name?: string; slug?: string }) =>
+  backendClient.invoke<{ persona: PersonaSummary; report: PersonaSyncReport }>('AdoptPersona', cmd)
+export const GetPersonaDefaultRestorePath = (personaID: string) =>
+  backendClient.invoke<string>('GetPersonaDefaultRestorePath', personaID)
+export const BindRestoredPersona = (cmd: { personaId: string; localPath?: string }) =>
+  backendClient.invoke<{ persona: PersonaSummary; report: PersonaSyncReport }>('BindRestoredPersona', cmd)
+export const DeletePersona = (personaID: string, deleteMirror: boolean, deleteLocal: boolean) =>
+  backendClient.invoke<void>('DeletePersona', personaID, deleteMirror, deleteLocal)
+export const SyncPersona = (personaID: string) => backendClient.invoke<PersonaSyncReport>('SyncPersona', personaID)
+export const SyncAllPersonas = () => backendClient.invoke<PersonaSyncReport[]>('SyncAllPersonas')
+export const ReadPersonaFile = (personaID: string, relPath: string) =>
+  backendClient.invoke<string>('ReadPersonaFile', personaID, relPath)
+export const SavePersonaFile = (personaID: string, relPath: string, content: string) =>
+  backendClient.invoke<PersonaDetail>('SavePersonaFile', personaID, relPath, content)
+export const DeletePersonaFile = (personaID: string, relPath: string) =>
+  backendClient.invoke<PersonaDetail>('DeletePersonaFile', personaID, relPath)
+export const ResolvePersonaConflict = (cmd: {
+  personaId: string
+  relPath: string
+  resolution: 'keep_local' | 'use_mirror' | 'manual_merge'
+  mergedContent?: string
+}) => backendClient.invoke<PersonaDetail>('ResolvePersonaConflict', cmd)
+export const AddLibrarySkillsToPersona = (personaID: string, skillIDs: string[]) =>
+  backendClient.invoke<PersonaDetail>('AddLibrarySkillsToPersona', personaID, skillIDs)
+export const RemovePersonaSkill = (personaID: string, skillName: string) =>
+  backendClient.invoke<PersonaDetail>('RemovePersonaSkill', personaID, skillName)

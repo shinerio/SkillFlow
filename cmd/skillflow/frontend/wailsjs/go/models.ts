@@ -1,5 +1,23 @@
 export namespace app {
 	
+	export class AdoptPersonaCommand {
+	    platform: string;
+	    localPath: string;
+	    name?: string;
+	    slug?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AdoptPersonaCommand(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.platform = source["platform"];
+	        this.localPath = source["localPath"];
+	        this.name = source["name"];
+	        this.slug = source["slug"];
+	    }
+	}
 	export class ObservedKeyInfo {
 	    key: string;
 	    likelySecret: boolean;
@@ -166,6 +184,20 @@ export namespace app {
 		    }
 		    return a;
 		}
+	}
+	export class BindPersonaCommand {
+	    personaId: string;
+	    localPath: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BindPersonaCommand(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.personaId = source["personaId"];
+	        this.localPath = source["localPath"];
+	    }
 	}
 	export class CloudConfig {
 	    provider: string;
@@ -520,6 +552,24 @@ export namespace app {
 		    }
 		    return a;
 		}
+	}
+	export class ResolveConflictCommand {
+	    personaId: string;
+	    relPath: string;
+	    resolution: string;
+	    mergedContent?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ResolveConflictCommand(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.personaId = source["personaId"];
+	        this.relPath = source["relPath"];
+	        this.resolution = source["resolution"];
+	        this.mergedContent = source["mergedContent"];
+	    }
 	}
 	export class SaveServerCommand {
 	    originalName: string;
@@ -882,6 +932,62 @@ export namespace domain {
 	        this.seenInAgentScan = source["seenInAgentScan"];
 	    }
 	}
+	export class ConflictView {
+	    relPath: string;
+	    kind: string;
+	    encrypted: boolean;
+	    locked: boolean;
+	    localExists: boolean;
+	    mirrorExists: boolean;
+	    localContent: string;
+	    mirrorContent: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ConflictView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.relPath = source["relPath"];
+	        this.kind = source["kind"];
+	        this.encrypted = source["encrypted"];
+	        this.locked = source["locked"];
+	        this.localExists = source["localExists"];
+	        this.mirrorExists = source["mirrorExists"];
+	        this.localContent = source["localContent"];
+	        this.mirrorContent = source["mirrorContent"];
+	    }
+	}
+	export class DiscoveredPersona {
+	    platform: string;
+	    slug: string;
+	    name: string;
+	    agent?: string;
+	    avatar?: string;
+	    localPath: string;
+	    fileCount: number;
+	    skillCount: number;
+	    hasSecrets: boolean;
+	    alreadyManaged: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new DiscoveredPersona(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.platform = source["platform"];
+	        this.slug = source["slug"];
+	        this.name = source["name"];
+	        this.agent = source["agent"];
+	        this.avatar = source["avatar"];
+	        this.localPath = source["localPath"];
+	        this.fileCount = source["fileCount"];
+	        this.skillCount = source["skillCount"];
+	        this.hasSecrets = source["hasSecrets"];
+	        this.alreadyManaged = source["alreadyManaged"];
+	    }
+	}
 	export class InstallResult {
 	    agentName: string;
 	    mode: string;
@@ -976,6 +1082,194 @@ export namespace domain {
 	        this.serverName = source["serverName"];
 	        this.kind = source["kind"];
 	        this.key = source["key"];
+	    }
+	}
+	export class PersonaSkillEntry {
+	    name: string;
+	    description: string;
+	    relDir: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PersonaSkillEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.relDir = source["relDir"];
+	    }
+	}
+	export class PersonaFileEntry {
+	    relPath: string;
+	    group: string;
+	    encrypted: boolean;
+	    locked: boolean;
+	    inLocal: boolean;
+	    inMirror: boolean;
+	    status: string;
+	    size: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new PersonaFileEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.relPath = source["relPath"];
+	        this.group = source["group"];
+	        this.encrypted = source["encrypted"];
+	        this.locked = source["locked"];
+	        this.inLocal = source["inLocal"];
+	        this.inMirror = source["inMirror"];
+	        this.status = source["status"];
+	        this.size = source["size"];
+	    }
+	}
+	export class PersonaDetail {
+	    id: string;
+	    platform: string;
+	    slug: string;
+	    name: string;
+	    description?: string;
+	    avatar?: string;
+	    agent?: string;
+	    bound: boolean;
+	    localPath?: string;
+	    syncStatus: string;
+	    fileCount: number;
+	    memoryCount: number;
+	    skillCount: number;
+	    secretCount: number;
+	    conflictCount: number;
+	    lockedCount: number;
+	    localAhead: number;
+	    mirrorAhead: number;
+	    lastSyncedAt?: string;
+	    lastSyncError?: string;
+	    updatedAt?: string;
+	    files: PersonaFileEntry[];
+	    skills: PersonaSkillEntry[];
+	    conflicts: ConflictView[];
+	
+	    static createFrom(source: any = {}) {
+	        return new PersonaDetail(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.platform = source["platform"];
+	        this.slug = source["slug"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.avatar = source["avatar"];
+	        this.agent = source["agent"];
+	        this.bound = source["bound"];
+	        this.localPath = source["localPath"];
+	        this.syncStatus = source["syncStatus"];
+	        this.fileCount = source["fileCount"];
+	        this.memoryCount = source["memoryCount"];
+	        this.skillCount = source["skillCount"];
+	        this.secretCount = source["secretCount"];
+	        this.conflictCount = source["conflictCount"];
+	        this.lockedCount = source["lockedCount"];
+	        this.localAhead = source["localAhead"];
+	        this.mirrorAhead = source["mirrorAhead"];
+	        this.lastSyncedAt = source["lastSyncedAt"];
+	        this.lastSyncError = source["lastSyncError"];
+	        this.updatedAt = source["updatedAt"];
+	        this.files = this.convertValues(source["files"], PersonaFileEntry);
+	        this.skills = this.convertValues(source["skills"], PersonaSkillEntry);
+	        this.conflicts = this.convertValues(source["conflicts"], ConflictView);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
+	export class PersonaSummary {
+	    id: string;
+	    platform: string;
+	    slug: string;
+	    name: string;
+	    description?: string;
+	    avatar?: string;
+	    agent?: string;
+	    bound: boolean;
+	    localPath?: string;
+	    syncStatus: string;
+	    fileCount: number;
+	    memoryCount: number;
+	    skillCount: number;
+	    secretCount: number;
+	    conflictCount: number;
+	    lockedCount: number;
+	    localAhead: number;
+	    mirrorAhead: number;
+	    lastSyncedAt?: string;
+	    lastSyncError?: string;
+	    updatedAt?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PersonaSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.platform = source["platform"];
+	        this.slug = source["slug"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.avatar = source["avatar"];
+	        this.agent = source["agent"];
+	        this.bound = source["bound"];
+	        this.localPath = source["localPath"];
+	        this.syncStatus = source["syncStatus"];
+	        this.fileCount = source["fileCount"];
+	        this.memoryCount = source["memoryCount"];
+	        this.skillCount = source["skillCount"];
+	        this.secretCount = source["secretCount"];
+	        this.conflictCount = source["conflictCount"];
+	        this.lockedCount = source["lockedCount"];
+	        this.localAhead = source["localAhead"];
+	        this.mirrorAhead = source["mirrorAhead"];
+	        this.lastSyncedAt = source["lastSyncedAt"];
+	        this.lastSyncError = source["lastSyncError"];
+	        this.updatedAt = source["updatedAt"];
+	    }
+	}
+	export class PlatformRoots {
+	    orca: string;
+	    openclaw: string;
+	    hermes: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PlatformRoots(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.orca = source["orca"];
+	        this.openclaw = source["openclaw"];
+	        this.hermes = source["hermes"];
 	    }
 	}
 	export class PromptLink {
@@ -1196,6 +1490,30 @@ export namespace domain {
 		    return a;
 		}
 	}
+	export class SyncReport {
+	    personaId: string;
+	    localToMirror: string[];
+	    mirrorToLocal: string[];
+	    deletedFromMirror: string[];
+	    deletedFromLocal: string[];
+	    conflicts: string[];
+	    lockedSecrets: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new SyncReport(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.personaId = source["personaId"];
+	        this.localToMirror = source["localToMirror"];
+	        this.mirrorToLocal = source["mirrorToLocal"];
+	        this.deletedFromMirror = source["deletedFromMirror"];
+	        this.deletedFromLocal = source["deletedFromLocal"];
+	        this.conflicts = source["conflicts"];
+	        this.lockedSecrets = source["lockedSecrets"];
+	    }
+	}
 
 }
 
@@ -1393,6 +1711,38 @@ export namespace main {
 	        this.enabled = source["enabled"];
 	        this.updatedAt = source["updatedAt"];
 	    }
+	}
+	export class PersonaAdoptResultDTO {
+	    persona?: domain.PersonaSummary;
+	    report?: domain.SyncReport;
+	
+	    static createFrom(source: any = {}) {
+	        return new PersonaAdoptResultDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.persona = this.convertValues(source["persona"], domain.PersonaSummary);
+	        this.report = this.convertValues(source["report"], domain.SyncReport);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class PromptImportPrepareResult {
 	    sessionId: string;
@@ -1815,6 +2165,25 @@ export namespace skills {
 	        this.pushed = source["pushed"];
 	        this.pushedAgents = source["pushedAgents"];
 	        this.installedAgents = source["installedAgents"];
+	    }
+	}
+
+}
+
+export namespace vault {
+	
+	export class Status {
+	    initialized: boolean;
+	    unlocked: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Status(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.initialized = source["initialized"];
+	        this.unlocked = source["unlocked"];
 	    }
 	}
 

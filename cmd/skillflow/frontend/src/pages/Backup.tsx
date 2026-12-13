@@ -4,8 +4,9 @@ import { Cloud, Download, RefreshCw, Upload } from 'lucide-react'
 import { GlassButton } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { useLanguage } from '../contexts/LanguageContext'
+import { VaultDialog, VaultStatusBar, type VaultDialogMode } from '../components/VaultDialog'
 import { subscribeToEvents } from '../lib/wailsEvents'
-import { BackupNow, GetConfig, GetLastBackupChanges, GetLastBackupCompletedAt, RestoreFromCloud } from '../lib/backend'
+import { BackupNow, GetConfig, GetLastBackupChanges, GetLastBackupCompletedAt, GetVaultStatus, RestoreFromCloud, type VaultStatus } from '../lib/backend'
 
 type BackupChange = {
   path: string
@@ -67,6 +68,9 @@ export default function Backup() {
   const [isGit, setIsGit] = useState(false)
   const [lastCompletedAt, setLastCompletedAt] = useState('')
   const [loading, setLoading] = useState(true)
+  const [vaultStatus, setVaultStatus] = useState<VaultStatus>({ initialized: false, unlocked: false })
+  const [vaultDialogOpen, setVaultDialogOpen] = useState(false)
+  const [vaultDialogMode, setVaultDialogMode] = useState<VaultDialogMode>('init')
 
   // Latest provider/language for the event handlers, which subscribe once on mount.
   const notifyContextRef = useRef({ isGit, t })
@@ -104,13 +108,14 @@ export default function Backup() {
   useEffect(() => {
     let active = true
 
-    Promise.all([GetConfig(), GetLastBackupChanges(), GetLastBackupCompletedAt()])
-      .then(([cfg, changes, completedAt]) => {
+    Promise.all([GetConfig(), GetLastBackupChanges(), GetLastBackupCompletedAt(), GetVaultStatus()])
+      .then(([cfg, changes, completedAt, vStatus]) => {
         if (!active) return
         setCloudEnabled(cfg?.cloud?.enabled ?? false)
         setIsGit(cfg?.cloud?.provider === 'git')
         setFiles(normalizeChanges(changes))
         setLastCompletedAt(completedAt ?? '')
+        setVaultStatus(vStatus)
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -180,6 +185,17 @@ export default function Backup() {
           {t('backup.notEnabled')}
         </div>
       )}
+
+      <div className="mb-6">
+        <VaultStatusBar
+          status={vaultStatus}
+          onStatusChange={setVaultStatus}
+          onOpenDialog={(mode: VaultDialogMode) => {
+            setVaultDialogMode(mode)
+            setVaultDialogOpen(true)
+          }}
+        />
+      </div>
 
       <div className="flex flex-wrap gap-3 mb-8">
         <GlassButton
@@ -289,6 +305,13 @@ export default function Backup() {
           {t('backup.noChanges')}
         </p>
       )}
+
+      <VaultDialog
+        open={vaultDialogOpen}
+        mode={vaultDialogMode}
+        onOpenChange={setVaultDialogOpen}
+        onStatusChange={setVaultStatus}
+      />
     </div>
   )
 }

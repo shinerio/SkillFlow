@@ -33,6 +33,11 @@
 | `memory/memory_local.json` | 本机专属记忆自动同步配置、模块启停与推送状态 | 否 |
 | `mcp/servers.json` | MCP 服务结构定义与敏感键名声明（不含密钥明文） | 是 |
 | `mcp/mcp_local.json` | 本机专属 MCP 敏感密钥值、自动同步策略与托管清单 | 否 |
+| `vault.json` | 主密码加密库元数据（Argon2id 盐值与 KEK 封装后的 DEK，绝不保存主密码明文） | 是 |
+| `personas/<id>/persona.json` | 可同步的数字分身元数据（平台、slug、名称、智能体、头像、可选同步规则，不含绝对路径） | 是 |
+| `personas/<id>/files/**` | 数字分身双向同步镜像文件树（`AGENTS.md`、`SOUL.md`、`MEMORY.md`、`memory/**`、`skills/**` 及 `*.sfenc` 加密敏感配置） | 是 |
+| `personas/<id>/sync_state_local.json` | 本机专属三方同步基准哈希表与待解决冲突记录 | 否 |
+| `personas_local.json` | 本机专属平台扫描根目录与 `personaId -> localPath` 绑定关系 | 否 |
 | `cache/viewstate/*.json`、`cache/backup_snapshot.json` | 本地派生 UI / 缓存快照与备份差异基线 | 否 |
 | `runtime/*.json`、`runtime/helper.lock`、`runtime/mcp-backups/`、`runtime/uploads/` | 本地 daemon/UI 进程协调状态、MCP 写入前备份及服务端上传暂存 | 否 |
 | `logs/skillflow.log`、`logs/skillflow.log.1` | 后端有界滚动日志文件（单文件上限 1 MB） | 否 |
@@ -661,3 +666,48 @@
 | `pushConfigs` | `<agentName>.mode` / `autoPush` | object | 各智能体的推送模式（`merge` 或 `takeover`）与自动同步开关。 |
 | `pushState` | `<agentName>.managedServers` | string[] | 该智能体配置文件中由 SkillFlow 托管的 MCP 键名集合，用于无损合并时精准增删而不误伤用户手配条目。 |
 | `pushState` | `<agentName>.lastPushedAt` / `lastPushedHash` | string | 最近一次成功推送时间与已托管集合的 SHA-256 快照。 |
+
+## `vault.json`
+
+路径：`<AppDataDir>/vault.json`
+
+**主密码加密库（Master Password Vault，`core/platform/vault`）** 的可同步元数据文件。随 Git / 云备份同步到其他设备，以便使用同一主密码解锁并还原所有 `*.sfenc` 加密文件。主密码和明文 DEK **全程绝不落盘**，仅在解锁期间驻留于后台进程内存中。
+
+```json
+{
+  "version": 1,
+  "kdf": {
+    "name": "argon2id",
+    "time": 3,
+    "memory": 65536,
+    "threads": 4,
+    "keyLen": 32,
+    "salt": "<base64-16-bytes>"
+  },
+  "wrappedDek": "<base64-aes-256-gcm-ciphertext>",
+  "nonce": "<base64-12-bytes>",
+  "createdAt": "2026-12-13T12:00:00Z",
+  "updatedAt": "2026-12-13T12:00:00Z"
+}
+```
+
+## `personas/<id>/persona.json` 与 `personas/<id>/files/**`
+
+路径：`<AppDataDir>/personas/<id>/`
+
+**数字分身（Personas）** 的可同步镜像目录，覆盖 Orca bots、OpenClaw workspace、Hermes Agent profile 以及自定义分身目录。
+
+- `persona.json` 记录 `id`、`platform`（`orca` | `openclaw` | `hermes` | `custom`）、`slug`、`name`、`description`、`avatar`、`agent`、可选 `syncRules`、`createdAt` 与 `updatedAt`，绝不保存机器相关绝对路径。
+- `files/**` 按平台白名单镜像受管文件（如 `bot.json`、`AGENTS.md`、`CLAUDE.md`、`SOUL.md`、`MEMORY.md`、`memory/**`、`skills/**`、`import/**`）。
+- 平台策略标记为敏感的文件（如 Orca 的 `.orca/bot-tools.json`、Hermes 的 `config.yaml`）会经主密码加密库以 `AES-256-GCM` 加密后落盘为 `*.sfenc` JSON 信封（AAD 为 `persona:<id>:<relPath>`）。
+- 运行时绝对路径投影软链（如 Orca 的 `.agents/skills/*` 与 `.claude/skills/*`）不进入镜像，在同步或恢复到目标主机时自动重建。
+
+## `personas_local.json` 与 `personas/<id>/sync_state_local.json`
+
+路径：`<AppDataDir>/personas_local.json` 与 `<AppDataDir>/personas/<id>/sync_state_local.json`
+
+仅本机保存的数字分身本地状态（均匹配 `*local.json`，自动排除在云备份与 Git 同步之外）：
+
+- `personas_local.json` 保存各平台扫描根目录 `platformRoots`（`orca`、`openclaw`、`hermes`）以及本机路径绑定 `bindings`（`localPath`、`lastSyncedAt`、`lastSyncError`）。
+- `sync_state_local.json` 保存三方同步使用的明文 SHA-256 基准哈希（`files`）与挂起冲突记录（`conflicts`）。
+- 从镜像覆盖写回本机文件前，原文件会自动快照备份到 `<AppDataDir>/runtime/persona-backups/<id>/<timestamp>/`（仅本机保存，每个分身最多保留 5 份）。

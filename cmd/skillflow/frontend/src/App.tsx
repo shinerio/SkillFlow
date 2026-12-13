@@ -18,6 +18,7 @@ import {
   Settings,
   Star,
   TerminalSquare,
+  UserRoundCog,
 } from 'lucide-react'
 import wordmarkIcon from './assets/branding/skillflow-wordmark-icon.png'
 import { isWeb, register, shell } from './lib/shell'
@@ -57,6 +58,7 @@ const pageImporters = {
   prompts: () => import('./pages/Prompts'),
   memory: () => import('./pages/Memory'),
   subagents: () => import('./pages/Subagents'),
+  personas: () => import('./pages/Personas'),
   mcp: () => import('./pages/MCP'),
 }
 type PageKey = keyof typeof pageImporters
@@ -69,6 +71,7 @@ const ToolSkills = lazy(pageImporters.tools)
 const Prompts = lazy(pageImporters.prompts)
 const Memory = lazy(pageImporters.memory)
 const Subagents = lazy(pageImporters.subagents)
+const Personas = lazy(pageImporters.personas)
 const MCP = lazy(pageImporters.mcp)
 
 const prefetchedPages = new Set<PageKey>()
@@ -389,6 +392,7 @@ function AppContent() {
           <NavItem to="/" icon={<Layers size={16} strokeWidth={1.75} />} label={t('nav.mySkills')} pageKey="dashboard" />
           <NavItem to="/memory" icon={<BrainCircuit size={16} strokeWidth={1.75} />} label={t('nav.myMemory')} pageKey="memory" />
           <NavItem to="/mcp" icon={<PlugZap size={16} strokeWidth={1.75} />} label={t('nav.myMCP')} end={false} pageKey="mcp" />
+          <NavItem to="/personas" icon={<UserRoundCog size={16} strokeWidth={1.75} />} label={t('nav.myPersonas')} end={false} pageKey="personas" />
           <NavItem to="/subagents" icon={<Bot size={16} strokeWidth={1.75} />} label={t('nav.mySubagents')} end={false} pageKey="subagents" />
           <NavItem to="/prompts" icon={<TerminalSquare size={16} strokeWidth={1.75} />} label={t('nav.myPrompts')} pageKey="prompts" />
           <NavItem to="/starred" icon={<Star size={16} strokeWidth={1.75} />} label={t('nav.starred')} end={false} pageKey="starred" />
@@ -467,6 +471,7 @@ function AnimatedRoutes() {
             <Route path="/prompts" element={<Prompts />} />
             <Route path="/memory" element={<Memory />} />
             <Route path="/subagents" element={<Subagents />} />
+            <Route path="/personas" element={<Personas />} />
             <Route path="/mcp" element={<MCP />} />
           </Routes>
         </Suspense>

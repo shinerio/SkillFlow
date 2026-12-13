@@ -35,6 +35,11 @@ All synced app content now lives under `<AppDataDir>`. Only the heavyweight star
 | `memory/memory_local.json` | Local-only memory auto-sync, module enablement, and push state | No |
 | `mcp/servers.json` | Sync-safe MCP server definitions and secret key declarations (no secret values) | Yes |
 | `mcp/mcp_local.json` | Local-only MCP secret values, auto-sync settings, and managed-server tracking | No |
+| `vault.json` | Sync-safe Master Password Vault metadata (Argon2id salt + KEK-wrapped DEK; never stores the master password) | Yes |
+| `personas/<id>/persona.json` | Sync-safe Persona metadata (platform, slug, name, agent, avatar, optional sync rules; no absolute paths) | Yes |
+| `personas/<id>/files/**` | Two-way synced Persona mirror files (`AGENTS.md`, `SOUL.md`, `MEMORY.md`, `memory/**`, `skills/**`, and encrypted `*.sfenc` sensitive configs) | Yes |
+| `personas/<id>/sync_state_local.json` | Local-only per-persona three-way sync base hashes and pending conflict records | No |
+| `personas_local.json` | Local-only platform discovery roots and `personaId -> localPath` bindings | No |
 | `cache/viewstate/*.json`, `cache/backup_snapshot.json` | Local derived UI/cache snapshots and backup diff baseline | No |
 | `runtime/*.json`, `runtime/helper.lock`, `runtime/mcp-backups/`, `runtime/uploads/` | Local daemon/UI coordination state, MCP pre-write backups, and server upload staging | No |
 | `logs/skillflow.log`, `logs/skillflow.log.1` | Bounded rotating backend log files (max 1 MB each) | No |
@@ -663,3 +668,48 @@ Local-only MCP secrets and distribution state (excluded from cloud backup and gi
 | `pushConfigs` | `<agentName>.mode` / `autoPush` | object | Per-agent push mode (`merge` or `takeover`) and auto-sync toggle. |
 | `pushState` | `<agentName>.managedServers` | string[] | MCP keys managed by SkillFlow in that agent's config file, enabling surgical add/update/prune without touching unmanaged user entries. |
 | `pushState` | `<agentName>.lastPushedAt` / `lastPushedHash` | string | Timestamp and SHA-256 snapshot digest of the last push. |
+
+## `vault.json`
+
+Location: `<AppDataDir>/vault.json`
+
+Sync-safe metadata for the **Master Password Vault** (`core/platform/vault`). Travels with Git and cloud backup so any host can unlock and decrypt `*.sfenc` payloads using the same master password. The master password and plaintext DEK are **never written to disk** — they live only in daemon/server memory while unlocked.
+
+```json
+{
+  "version": 1,
+  "kdf": {
+    "name": "argon2id",
+    "time": 3,
+    "memory": 65536,
+    "threads": 4,
+    "keyLen": 32,
+    "salt": "<base64-16-bytes>"
+  },
+  "wrappedDek": "<base64-aes-256-gcm-ciphertext>",
+  "nonce": "<base64-12-bytes>",
+  "createdAt": "2026-12-13T12:00:00Z",
+  "updatedAt": "2026-12-13T12:00:00Z"
+}
+```
+
+## `personas/<id>/persona.json` and `personas/<id>/files/**`
+
+Location: `<AppDataDir>/personas/<id>/`
+
+Sync-safe mirror for managed **Personas** (Orca bots, OpenClaw workspaces, Hermes Agent profiles, or custom persona folders).
+
+- `persona.json` stores `id`, `platform` (`orca` | `openclaw` | `hermes` | `custom`), `slug`, `name`, `description`, `avatar`, `agent`, optional `syncRules`, `createdAt`, and `updatedAt`. It never stores machine-specific absolute paths.
+- `files/**` mirrors included relative files (`bot.json`, `AGENTS.md`, `CLAUDE.md`, `SOUL.md`, `MEMORY.md`, `memory/**`, `skills/**`, `import/**`, etc.).
+- Sensitive files declared by platform policy (such as Orca `.orca/bot-tools.json` or Hermes `config.yaml`) are stored as `*.sfenc` JSON envelopes encrypted with `AES-256-GCM` under the Master Password Vault and authenticated with AAD `persona:<id>:<relPath>`.
+- Runtime projection symlinks (such as Orca `.agents/skills/*` and `.claude/skills/*`) are excluded from the mirror and reconstructed locally on sync/restore.
+
+## `personas_local.json` and `personas/<id>/sync_state_local.json`
+
+Locations: `<AppDataDir>/personas_local.json` and `<AppDataDir>/personas/<id>/sync_state_local.json`
+
+Local-only persona state (both match `*local.json` and are excluded from cloud backup and Git sync):
+
+- `personas_local.json` stores local `platformRoots` (`orca`, `openclaw`, `hermes`) and per-persona `bindings` (`localPath`, `lastSyncedAt`, `lastSyncError`).
+- `sync_state_local.json` stores plaintext SHA-256 `baseHash` records (`files`) and pending `conflicts` used by the three-way sync engine.
+- Overwritten local files are snapshotted to `<AppDataDir>/runtime/persona-backups/<id>/<timestamp>/` (local-only, capped at 5 snapshots per persona).

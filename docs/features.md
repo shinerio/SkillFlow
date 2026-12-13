@@ -40,6 +40,7 @@ A fixed left sidebar (w-56) provides navigation throughout the app.
 | `/` | Layers | Skills |
 | `/memory` | BrainCircuit | Memory |
 | `/mcp` | PlugZap | MCP |
+| `/personas` | UserRoundCog | Personas |
 | `/subagents` | Bot | Subagents |
 | `/prompts` | TerminalSquare | Prompts |
 | `/starred` | Star | Starred Repos |
@@ -1015,6 +1016,36 @@ Manage Model Context Protocol (MCP) server definitions in one place, sync struct
 - **Takeover mode**: Aligns the target agent's MCP block strictly with the pushed selection.
 - **Single-card Distribute & Inline Batch Push**: Toggle target agents per card to install or uninstall in one pass, or enter inline Batch Push mode to push multiple ready servers at once.
 - **Auto-Sync**: The top panel matches the My Memory layout (one agent per row) to configure `Off`, `Auto Merge`, or `Auto Takeover` per agent, and supports expand/collapse (collapsed by default, auto-expands on Batch Push, and auto-collapses when exiting Batch Push or scrolling the server list). Every file mutation snapshots the previous config into `runtime/mcp-backups/` and refuses to overwrite malformed host files.
+
+---
+
+## 19. Personas & Master Password Vault
+
+Manage and two-way sync stateful AI agent personas (such as **Orca** bots under `~/.orca/bots`, **OpenClaw** workspaces, **Hermes Agent** profiles, and custom directories) along with their `AGENTS.md`, `SOUL.md`, independent `MEMORY.md` / `memory/**`, self-contained `skills/**`, and encrypted sensitive configurations across Windows desktop, macOS desktop, and Linux headless Web.
+
+### Master Password Vault (In-Memory Only)
+
+- Available from the status bar at the top of both **Personas** and **Cloud Backup**.
+- Supports **Set Password**, **Unlock**, **Lock**, and **Change Password**.
+- Uses **Argon2id + AES-256-GCM envelope encryption**: `<AppDataDir>/vault.json` stores only the KDF parameters/salt and the KEK-wrapped DEK so it syncs safely via Git or cloud backup; the master password and plaintext DEK are kept strictly in daemon/server memory and are **never written to disk**.
+- Starts locked after daemon/server restart. Sensitive files (such as Orca `.orca/bot-tools.json` and Hermes `config.yaml`) are encrypted as `*.sfenc` in the mirror when unlocked and safely skipped (never written in plaintext) when locked.
+
+### Discovery, Adoption & Cross-Host Restore
+
+- **Discover**: Scans configured platform roots (stored locally in `personas_local.json`; customizable in **Platform Roots**) for unmanaged Orca, OpenClaw, and Hermes personas and adopts them in one click.
+- **Add Folder**: Manually bind any directory (uses the OS folder picker on desktop and `ServerDirectoryPicker` on Linux Web).
+- **Restore Locally**: Personas restored via Git/cloud backup appear as **Backed Up · Not Bound Locally** on a new host. Click **Restore Locally** to write files to the default or custom target directory, decrypt `*.sfenc` sensitive configs (when unlocked, preserving `0600` mode), and reconstruct Orca's `.agents/skills/*` and `.claude/skills/*` projection links automatically (with Windows junction/copy fallback).
+
+### Three-Way Bidirectional Sync & Conflict Resolution
+
+- Uses plaintext SHA-256 three-way comparison (`Local` vs `Mirror` vs `Base`) so deletions, bot-written memory updates, and cross-host cloud updates propagate accurately without relying on timestamps.
+- Automatically collects local changes into the mirror before cloud/Git backup and applies non-conflicting remote changes after cloud restore / startup Git pull.
+- **Conflict Resolution**: When both local and mirror modify the same file differently (or modify vs delete), neither side is overwritten. The **Conflicts** tab shows Local vs Cloud Mirror side by side with three explicit actions: **Keep Local**, **Use Cloud Mirror**, or **Save Manual Merge**.
+
+### Built-In Editor & Scoped Skills
+
+- **Core Docs / Memory / Encrypted Config**: Inspect and edit `AGENTS.md`, `SOUL.md`, `MEMORY.md`, create/delete memory notes under `memory/`, and edit unlocked encrypted configs directly (with external drift protection on save).
+- **Scoped Skills**: Self-contained under each persona's `skills/` directory and mirrored in full for cross-host replay. Click **Add from Library** to copy skills from SkillFlow's global skill library into the persona (automatically updating Orca projection links), or remove a scoped skill.
 
 ---
 

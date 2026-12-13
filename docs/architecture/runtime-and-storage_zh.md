@@ -121,6 +121,7 @@ server 构建不新增按资源划分的 REST API。浏览器客户端使用与�
     memorycatalog/
     subagentcatalog/
     mcpcatalog/
+    personacatalog/
     agentintegration/
     skillsource/
     backup/
@@ -194,11 +195,19 @@ server 构建不新增按资源划分的 REST API。浏览器客户端使用与�
   mcp/
     servers.json        # 可同步 MCP 服务定义（不含密钥明文）
     mcp_local.json      # 仅本机保存的 MCP 密钥、推送配置与托管键清单
+  vault.json            # 可同步的主密码加密库元数据（Argon2id 盐值与 KEK 封装 DEK；密码绝不落盘）
+  personas_local.json   # 仅本机保存的平台扫描根目录与 personaId -> localPath 绑定
+  personas/
+    <persona-id>/
+      persona.json      # 可同步数字分身元数据（不含本机绝对路径）
+      files/**          # 双向同步镜像文件树（敏感文件以 *.sfenc 密文信封保存）
+      sync_state_local.json # 仅本机保存的三方同步基准哈希与挂起冲突
   cache/
     viewstate/
     backup_snapshot.json
   runtime/
     mcp-backups/        # 修改智能体 MCP 配置前的本机备份
+    persona-backups/    # Mirror 写回覆盖本机分身文件前的本机保护快照
     uploads/            # 服务端模式下的浏览器上传暂存目录
   logs/
 
