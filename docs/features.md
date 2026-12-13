@@ -1033,8 +1033,8 @@ Manage and two-way sync stateful AI agent personas (such as **Orca** bots under 
 
 ### Discovery, Adoption & Cross-Host Restore
 
-- **Discover**: Scans configured platform roots (stored locally in `personas_local.json`; customizable in **Platform Roots**) for unmanaged Orca, OpenClaw, and Hermes personas and adopts them in one click.
-- **Add Folder**: Manually bind any directory (uses the OS folder picker on desktop and `ServerDirectoryPicker` on Linux Web).
+- **Discover**: On the **Personas** page, click **Discover** to scan configured platform roots for unmanaged Orca, OpenClaw, and Hermes personas and adopt them in one click.
+- **Platform Roots & Add Folder**: Configured centrally under **Settings → Personas** (local-only `personas_local.json`), supporting both editing default Orca / OpenClaw / Hermes roots and manually adding any local persona directory (uses the OS folder picker on desktop and `ServerDirectoryPicker` on Linux Web).
 - **Restore Locally**: Personas restored via Git/cloud backup appear as **Backed Up · Not Bound Locally** on a new host. Click **Restore Locally** to write files to the default or custom target directory, decrypt `*.sfenc` sensitive configs (when unlocked, preserving `0600` mode), and reconstruct Orca's `.agents/skills/*` and `.claude/skills/*` projection links automatically (with Windows junction/copy fallback).
 
 ### Three-Way Bidirectional Sync & Conflict Resolution

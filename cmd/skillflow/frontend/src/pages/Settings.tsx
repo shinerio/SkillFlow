@@ -18,7 +18,20 @@ import { DEFAULT_PROXY_TEST_URL, buildProxyConnectionPayload } from '../lib/prox
 import { buildSettingsPathRows } from '../lib/settingsPaths'
 import { buildCustomAgentProfile, createEmptyCustomAgentDraft, validateCustomAgentDraft } from '../lib/agentSettings'
 import { normalizeSkillInstallMode } from '../lib/skillInstall'
-import { GetConfig, SaveConfig, ListCloudProviders, CheckAppUpdateAndNotify, TestProxyConnection, GetVaultStatus, type VaultStatus } from '../lib/backend'
+import {
+  GetConfig,
+  SaveConfig,
+  ListCloudProviders,
+  CheckAppUpdateAndNotify,
+  TestProxyConnection,
+  GetVaultStatus,
+  GetPersonaPlatformRoots,
+  SavePersonaPlatformRoots,
+  AdoptPersona,
+  type VaultStatus,
+  type PersonaPlatform,
+  type PersonaPlatformRoots,
+} from '../lib/backend'
 import { VaultDialog, VaultStatusBar, type VaultDialogMode } from '../components/VaultDialog'
 
 type WebAccessInfo = { source: string; configured: boolean; loopbackOnly: boolean; tls: boolean }
@@ -114,7 +127,7 @@ function WebAccessSection() {
   )
 }
 
-type Tab = 'agents' | 'cloud' | 'general' | 'network'
+type Tab = 'agents' | 'personas' | 'cloud' | 'general' | 'network'
 type ProxyMode = 'none' | 'system' | 'manual'
 
 type ThemePreviewPalette = {
@@ -377,7 +390,7 @@ export default function SettingsPage() {
   const [searchParams] = useSearchParams()
   const initialTab = (() => {
     const requested = searchParams.get('tab')
-    if (requested === 'agents' || requested === 'cloud' || requested === 'general' || requested === 'network') {
+    if (requested === 'agents' || requested === 'personas' || requested === 'cloud' || requested === 'general' || requested === 'network') {
       return requested
     }
     return 'agents'
@@ -388,6 +401,12 @@ export default function SettingsPage() {
   const [vaultStatus, setVaultStatus] = useState<VaultStatus>({ initialized: false, unlocked: false })
   const [vaultDialogOpen, setVaultDialogOpen] = useState(false)
   const [vaultDialogMode, setVaultDialogMode] = useState<VaultDialogMode>('init')
+  const [personaRoots, setPersonaRoots] = useState<PersonaPlatformRoots>({ orca: '', openclaw: '', hermes: '' })
+  const [savingPersonaRoots, setSavingPersonaRoots] = useState(false)
+  const [addPersonaPlatform, setAddPersonaPlatform] = useState<PersonaPlatform>('orca')
+  const [addPersonaPath, setAddPersonaPath] = useState('')
+  const [addPersonaName, setAddPersonaName] = useState('')
+  const [addingPersona, setAddingPersona] = useState(false)
   const [saving, setSaving] = useState(false)
   const [newScanDirs, setNewScanDirs] = useState<Record<string, string>>({})
   const [showAddCustomToolDialog, setShowAddCustomToolDialog] = useState(false)
@@ -486,7 +505,7 @@ export default function SettingsPage() {
   const repoCacheDirRow = settingsPathRows.find(row => row.key === 'repoCacheDir')
 
   useEffect(() => {
-    Promise.all([GetConfig(), ListCloudProviders(), shell.GetAppVersion(), shell.GetLogDir(), shell.GetAppDataDir(), GetVaultStatus()]).then(([c, p, v, logPath, dataPath, vStatus]) => {
+    Promise.all([GetConfig(), ListCloudProviders(), shell.GetAppVersion(), shell.GetLogDir(), shell.GetAppDataDir(), GetVaultStatus(), GetPersonaPlatformRoots()]).then(([c, p, v, logPath, dataPath, vStatus, pRoots]) => {
       const orderedProviders = orderCloudProviders(p ?? [])
       const synced = syncActiveCloudProfile(c)
       const currentProvider = synced?.cloud?.provider
@@ -503,6 +522,7 @@ export default function SettingsPage() {
       setLogDir(logPath as string)
       setAppDataDir(dataPath as string)
       setVaultStatus(vStatus)
+      setPersonaRoots(pRoots ?? { orca: '', openclaw: '', hermes: '' })
     })
   }, [])
 
@@ -759,9 +779,10 @@ export default function SettingsPage() {
         value={tab}
         onValueChange={value => setTab(value)}
         highlightClassName="bg-[var(--bg-elevated)]"
-        options={(['agents', 'cloud', 'network', 'general'] as Tab[]).map(tabKey => {
+        options={(['agents', 'personas', 'cloud', 'network', 'general'] as Tab[]).map(tabKey => {
           const labels: Record<Tab, string> = {
             agents: t('settings.tabTools'),
+            personas: t('settings.tabPersonas'),
             cloud: t('settings.tabCloud'),
             general: t('settings.tabGeneral'),
             network: t('settings.tabNetwork'),
@@ -1252,6 +1273,171 @@ export default function SettingsPage() {
               </GlassDialogFooter>
             </GlassDialogContent>
           </GlassDialog>
+        </div>
+      )}
+
+      {/* Personas tab */}
+      {tab === 'personas' && (
+        <div className="space-y-6">
+          <div
+            className="rounded-xl p-4 space-y-3"
+            style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
+          >
+            <div>
+              <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{t('personas.rootsTitle')}</p>
+              <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>{t('personas.rootsDesc')}</p>
+            </div>
+            {(['orca', 'openclaw', 'hermes'] as const).map(key => {
+              const label = key === 'orca'
+                ? t('personas.platformOrca')
+                : key === 'openclaw'
+                  ? t('personas.platformOpenClaw')
+                  : t('personas.platformHermes')
+              return (
+                <div key={key}>
+                  <p className="text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>{label}</p>
+                  <div className="flex gap-2">
+                    <GlassInput
+                      size="md"
+                      value={personaRoots[key]}
+                      onValueChange={val => setPersonaRoots(prev => ({ ...prev, [key]: val }))}
+                      clearLabel={t('common.clear')}
+                      className="min-w-0 flex-1 w-auto"
+                      inputClassName="font-mono"
+                    />
+                    <GlassButton
+                      size="md"
+                      material="tinted"
+                      className="w-10 !px-0 bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                      aria-label={t('settings.selectDir')}
+                      title={t('settings.selectDir')}
+                      icon={<FolderOpen />}
+                      onClick={() => pickDir(dir => setPersonaRoots(prev => ({ ...prev, [key]: dir })), personaRoots[key])}
+                    />
+                  </div>
+                </div>
+              )
+            })}
+            <div className="pt-1">
+              <GlassButton
+                size="md"
+                material="tinted"
+                className="bg-[var(--btn-primary-bg)] text-white"
+                disabled={savingPersonaRoots}
+                onClick={async () => {
+                  setSavingPersonaRoots(true)
+                  try {
+                    const saved = await SavePersonaPlatformRoots(personaRoots)
+                    setPersonaRoots(saved)
+                    toast.success(t('common.save'))
+                  } catch (err: any) {
+                    toast.error(String(err?.message ?? err))
+                  } finally {
+                    setSavingPersonaRoots(false)
+                  }
+                }}
+              >
+                {savingPersonaRoots ? t('common.saving') : t('common.save')}
+              </GlassButton>
+            </div>
+          </div>
+
+          <div
+            className="rounded-xl p-4 space-y-3"
+            style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
+          >
+            <div>
+              <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{t('personas.addDirTitle')}</p>
+              <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>{t('personas.addDirDesc')}</p>
+            </div>
+
+            <div>
+              <p className="text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>{t('personas.fieldPlatform')}</p>
+              <select
+                value={addPersonaPlatform}
+                onChange={e => setAddPersonaPlatform(e.target.value as PersonaPlatform)}
+                className="rounded-lg px-3 py-2 text-sm outline-none w-full max-w-xs"
+                style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
+              >
+                <option value="orca">Orca</option>
+                <option value="openclaw">OpenClaw</option>
+                <option value="hermes">Hermes Agent</option>
+                <option value="custom">{t('personas.platformCustom')}</option>
+              </select>
+            </div>
+
+            <div>
+              <p className="text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>{t('personas.fieldLocalPath')}</p>
+              <div className="flex gap-2">
+                <GlassInput
+                  size="md"
+                  value={addPersonaPath}
+                  onValueChange={val => setAddPersonaPath(val)}
+                  placeholder="~/.orca/bots/my-bot"
+                  clearLabel={t('common.clear')}
+                  className="min-w-0 flex-1 w-auto"
+                  inputClassName="font-mono"
+                />
+                <GlassButton
+                  size="md"
+                  material="tinted"
+                  className="w-10 !px-0 bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
+                  aria-label={t('settings.selectDir')}
+                  title={t('settings.selectDir')}
+                  icon={<FolderOpen />}
+                  onClick={() => pickDir(dir => setAddPersonaPath(dir), addPersonaPath)}
+                />
+              </div>
+            </div>
+
+            <div>
+              <p className="text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>{t('personas.fieldDisplayName')}</p>
+              <GlassInput
+                size="md"
+                value={addPersonaName}
+                onValueChange={val => setAddPersonaName(val)}
+                clearLabel={t('common.clear')}
+                className="w-full max-w-md"
+              />
+            </div>
+
+            <div className="pt-1">
+              <GlassButton
+                size="md"
+                material="tinted"
+                className="bg-[var(--btn-primary-bg)] text-white"
+                disabled={addingPersona || !addPersonaPath.trim()}
+                onClick={async () => {
+                  setAddingPersona(true)
+                  try {
+                    const res = await AdoptPersona({
+                      platform: addPersonaPlatform,
+                      localPath: addPersonaPath.trim(),
+                      name: addPersonaName.trim() || undefined,
+                    })
+                    setAddPersonaPath('')
+                    setAddPersonaName('')
+                    if (res.report?.lockedSecrets?.length) {
+                      toast.info(t('personas.syncHasLocked', { count: res.report.lockedSecrets.length }))
+                    } else {
+                      toast.success(
+                        t('personas.syncCompleted', {
+                          toMirror: (res.report?.localToMirror?.length ?? 0) + (res.report?.deletedFromMirror?.length ?? 0),
+                          toLocal: (res.report?.mirrorToLocal?.length ?? 0) + (res.report?.deletedFromLocal?.length ?? 0),
+                        }),
+                      )
+                    }
+                  } catch (err: any) {
+                    toast.error(String(err?.message ?? err))
+                  } finally {
+                    setAddingPersona(false)
+                  }
+                }}
+              >
+                {addingPersona ? t('common.saving') : t('personas.adopt')}
+              </GlassButton>
+            </div>
+          </div>
         </div>
       )}
 

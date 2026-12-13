@@ -8,14 +8,12 @@ import {
   Download,
   FileCode2,
   FolderOpen,
-  FolderPlus,
   Layers,
   Lock,
   Plus,
   RefreshCw,
   Save,
   ScanSearch,
-  Settings2,
   Shield,
   Trash2,
   UserRoundCog,
@@ -40,7 +38,6 @@ import {
   DiscoverPersonas,
   GetPersonaDefaultRestorePath,
   GetPersonaDetail,
-  GetPersonaPlatformRoots,
   GetVaultStatus,
   ListPersonas,
   ListSkills,
@@ -48,14 +45,12 @@ import {
   RemovePersonaSkill,
   ResolvePersonaConflict,
   SavePersonaFile,
-  SavePersonaPlatformRoots,
   SyncAllPersonas,
   SyncPersona,
   type DiscoveredPersona,
   type PersonaConflictView,
   type PersonaDetail,
   type PersonaPlatform,
-  type PersonaPlatformRoots,
   type PersonaSummary,
   type PersonaSyncReport,
   type VaultStatus,
@@ -88,18 +83,6 @@ export default function Personas() {
   const [discovering, setDiscovering] = useState(false)
   const [discovered, setDiscovered] = useState<DiscoveredPersona[]>([])
   const [adoptingPath, setAdoptingPath] = useState<string | null>(null)
-
-  // Add directory dialog
-  const [addOpen, setAddOpen] = useState(false)
-  const [addPlatform, setAddPlatform] = useState<PersonaPlatform>('orca')
-  const [addPath, setAddPath] = useState('')
-  const [addName, setAddName] = useState('')
-  const [addSubmitting, setAddSubmitting] = useState(false)
-
-  // Platform roots dialog
-  const [rootsOpen, setRootsOpen] = useState(false)
-  const [roots, setRoots] = useState<PersonaPlatformRoots>({ orca: '', openclaw: '', hermes: '' })
-  const [savingRoots, setSavingRoots] = useState(false)
 
   // Restore unbound persona dialog
   const [restoreTarget, setRestoreTarget] = useState<PersonaSummary | null>(null)
@@ -214,53 +197,6 @@ export default function Personas() {
       toast.error(String(err?.message ?? err))
     } finally {
       setAdoptingPath(null)
-    }
-  }
-
-  const handleAddDirSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!addPath.trim()) return
-    setAddSubmitting(true)
-    try {
-      const res = await AdoptPersona({
-        platform: addPlatform,
-        localPath: addPath.trim(),
-        name: addName.trim() || undefined,
-      })
-      notifyReport(res.report)
-      setAddOpen(false)
-      setAddPath('')
-      setAddName('')
-      await loadList(true)
-    } catch (err: any) {
-      toast.error(String(err?.message ?? err))
-    } finally {
-      setAddSubmitting(false)
-    }
-  }
-
-  const handleOpenRoots = async () => {
-    try {
-      const current = await GetPersonaPlatformRoots()
-      setRoots(current)
-      setRootsOpen(true)
-    } catch (err: any) {
-      toast.error(String(err?.message ?? err))
-    }
-  }
-
-  const handleSaveRoots = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setSavingRoots(true)
-    try {
-      const saved = await SavePersonaPlatformRoots(roots)
-      setRoots(saved)
-      setRootsOpen(false)
-      toast.success(t('common.save'))
-    } catch (err: any) {
-      toast.error(String(err?.message ?? err))
-    } finally {
-      setSavingRoots(false)
     }
   }
 
@@ -650,14 +586,8 @@ export default function Personas() {
           <GlassButton size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" onClick={handleOpenDiscover} icon={<ScanSearch size={14} />}>
             {t('personas.discover')}
           </GlassButton>
-          <GlassButton size="sm" onClick={() => setAddOpen(true)} icon={<FolderPlus size={14} />}>
-            {t('personas.addDir')}
-          </GlassButton>
           <GlassButton size="sm" onClick={handleSyncAll} disabled={syncingAll} icon={<RefreshCw size={14} className={syncingAll ? 'animate-spin' : ''} />}>
             {t('personas.syncAll')}
-          </GlassButton>
-          <GlassButton size="sm" onClick={handleOpenRoots} icon={<Settings2 size={14} />}>
-            {t('personas.rootsSettings')}
           </GlassButton>
         </div>
       </div>
@@ -742,8 +672,8 @@ export default function Personas() {
             <GlassButton size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" onClick={handleOpenDiscover} icon={<ScanSearch size={14} />}>
               {t('personas.discover')}
             </GlassButton>
-            <GlassButton size="sm" onClick={() => setAddOpen(true)} icon={<FolderPlus size={14} />}>
-              {t('personas.addDir')}
+            <GlassButton size="sm" onClick={() => navigate('/settings?tab=personas')}>
+              {t('personas.goToDirSettings')}
             </GlassButton>
           </div>
         </div>
@@ -928,102 +858,11 @@ export default function Personas() {
             )}
           </div>
           <GlassDialogFooter>
+            <GlassButton size="sm" onClick={() => { setDiscoverOpen(false); navigate('/settings?tab=personas') }}>
+              {t('personas.goToDirSettings')}
+            </GlassButton>
             <GlassButton size="sm" onClick={() => setDiscoverOpen(false)}>{t('common.close')}</GlassButton>
           </GlassDialogFooter>
-        </GlassDialogContent>
-      </GlassDialog>
-
-      {/* Add Local Folder Dialog */}
-      <GlassDialog open={addOpen} onOpenChange={setAddOpen}>
-        <GlassDialogContent className="w-[min(32rem,calc(100%-2rem))]">
-          <GlassDialogTitle>{t('personas.addDirTitle')}</GlassDialogTitle>
-          <GlassDialogDescription>{t('personas.addDirDesc')}</GlassDialogDescription>
-          <form onSubmit={handleAddDirSubmit} className="flex flex-col gap-3">
-            <label className="flex flex-col gap-1 text-xs">
-              <span style={{ color: 'var(--text-secondary)' }}>{t('personas.fieldPlatform')}</span>
-              <select
-                value={addPlatform}
-                onChange={e => setAddPlatform(e.target.value as PersonaPlatform)}
-                className="rounded-lg px-3 py-2 text-sm outline-none"
-                style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
-              >
-                <option value="orca">Orca</option>
-                <option value="openclaw">OpenClaw</option>
-                <option value="hermes">Hermes Agent</option>
-                <option value="custom">{t('personas.platformCustom')}</option>
-              </select>
-            </label>
-
-            <label className="flex flex-col gap-1 text-xs">
-              <span style={{ color: 'var(--text-secondary)' }}>{t('personas.fieldLocalPath')}</span>
-              <div className="flex gap-2">
-                <input
-                  value={addPath}
-                  onChange={e => setAddPath(e.target.value)}
-                  required
-                  placeholder="~/.orca/bots/my-bot"
-                  className="flex-1 rounded-lg px-3 py-2 font-mono text-xs outline-none"
-                  style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
-                />
-                <GlassButton type="button" size="sm" onClick={() => void browseInto(setAddPath)}>
-                  {t('personas.browse')}
-                </GlassButton>
-              </div>
-            </label>
-
-            <label className="flex flex-col gap-1 text-xs">
-              <span style={{ color: 'var(--text-secondary)' }}>{t('personas.fieldDisplayName')}</span>
-              <input
-                value={addName}
-                onChange={e => setAddName(e.target.value)}
-                className="rounded-lg px-3 py-2 text-sm outline-none"
-                style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
-              />
-            </label>
-
-            <GlassDialogFooter>
-              <GlassButton type="button" size="sm" onClick={() => setAddOpen(false)}>{t('common.cancel')}</GlassButton>
-              <GlassButton type="submit" size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" disabled={addSubmitting}>
-                {addSubmitting ? t('common.saving') : t('personas.adopt')}
-              </GlassButton>
-            </GlassDialogFooter>
-          </form>
-        </GlassDialogContent>
-      </GlassDialog>
-
-      {/* Platform Roots Dialog */}
-      <GlassDialog open={rootsOpen} onOpenChange={setRootsOpen}>
-        <GlassDialogContent className="w-[min(34rem,calc(100%-2rem))]">
-          <GlassDialogTitle>{t('personas.rootsTitle')}</GlassDialogTitle>
-          <GlassDialogDescription>{t('personas.rootsDesc')}</GlassDialogDescription>
-          <form onSubmit={handleSaveRoots} className="flex flex-col gap-3">
-            {(['orca', 'openclaw', 'hermes'] as const).map(key => (
-              <label key={key} className="flex flex-col gap-1 text-xs">
-                <span className="capitalize" style={{ color: 'var(--text-secondary)' }}>{platformLabel(key)}</span>
-                <div className="flex gap-2">
-                  <input
-                    value={roots[key]}
-                    onChange={e => setRoots(prev => ({ ...prev, [key]: e.target.value }))}
-                    className="flex-1 rounded-lg px-3 py-2 font-mono text-xs outline-none"
-                    style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
-                  />
-                  <GlassButton
-                    type="button"
-                    size="sm"
-                    onClick={() => void browseInto(val => setRoots(prev => ({ ...prev, [key]: val })))}
-                  >
-                    {t('personas.browse')}
-                  </GlassButton>
-                </div>
-              </label>
-            ))}
-            <GlassDialogFooter>
-              <GlassButton type="button" size="sm" onClick={() => setRootsOpen(false)}>{t('common.cancel')}</GlassButton>
-              <GlassButton type="submit" size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" disabled={savingRoots}>
-                {savingRoots ? t('common.saving') : t('common.save')}
-              </GlassButton>
-            </GlassDialogFooter>
-          </form>
         </GlassDialogContent>
       </GlassDialog>
 
