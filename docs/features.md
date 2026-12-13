@@ -21,7 +21,7 @@
 10. [Shared Dialogs](#10-shared-dialogs)
 11. [Backend Events](#11-backend-events)
 12. [App Update Dialog](#12-app-update-dialog)
-13. [My Agents](#13-my-agents)
+13. [Agents](#13-agents)
 14. [My Prompts](#14-my-prompts)
 15. [My Memory](#15-my-memory)
 16. [My Subagents](#16-my-subagents)
@@ -144,12 +144,12 @@ Opened from the detail dialog footer or the card's hover gear button, mirroring 
 - List performance behavior: page entry now prefers a local derived snapshot for installed skills when dependencies still match, and route transitions use a lighter fade-only animation to reduce navigation jank.
 - Card rendering: skill cards mount straight into their final visible state on every page entry (no opacity-0 entry stagger), so a background refresh, route transition, or startup remount can never leave the grid blank; only the page-level fade animates.
 - Card bottom status row: source badge (GitHub / manual) + **installed-agent icon row** (up to 4 icons, overflow collapsed into `+N`) + a green status dot (installed) or "Not installed" text; the data source is the **install records** (`installedAgents`), not directory presence.
-- **Click a card** — opens the skill detail dialog; **hover actions** — Manage install (gear) and Delete.
+- **Click a card** — opens the skill detail dialog with a shared-element morph transition from the clicked card (and back on close); **hover actions** — Manage install (gear) and Delete.
 - **Empty state** — "No Skills found" message with usage hint.
 - **Load failure state** — when the skill list fails to load and no cached data exists, the grid shows "Failed to load" with a **Retry** button instead of the empty state.
 - **Right-click skill menu** — includes move-to-category actions for every category other than the current one, plus delete; there is no update item anymore.
 - **Drag-and-drop** — drag a skill card to a category in the sidebar to move it; when drag starts, a smaller floating card follows the cursor; once a sidebar category is targeted, the original card collapses into a thin line until drag ends. Dragging a folder from the OS file manager onto the window imports it directly.
-- **Window-level drag overlay** — semi-transparent indigo overlay with "Release to import Skill" message activates when a file is dragged over the window.
+- **Window-level drag overlay** — blurred theme surface overlay with "Drop to Import Skill" message activates when a file is dragged over the window.
 - **Hover tooltip** — appears after 300 ms hovering over a card (see [Skill Tooltip](#9-skill-tooltip)).
 
 ### Skill Update Flow
@@ -239,7 +239,7 @@ Browse watched Git repositories across three switchable functional panels — **
 | **Sort toggle** | Visible in flat view and repo detail view; switches the current grid between **A-Z** and **Z-A** |
 | **Batch Import** (CheckSquare) | Enters select mode when an item grid is visible |
 | **Update All** (RefreshCw) | `UpdateStarredReposByKind(kind)` — clones/pulls all repos in the active panel; icon spins while syncing |
-| **Add Repo** (Plus, indigo) | Opens "Add Repository" dialog for the active panel (`AddStarredRepoByKind`) |
+| **Add Repository** (Plus, accent primary) | Opens "Add Repository" dialog for the active panel (`AddStarredRepoByKind`) |
 
 ### Toolbar (Select Mode)
 
@@ -377,16 +377,15 @@ Mirror your skill library, prompts, memories, subagents, MCP configs, and sync-s
 
 ### Auto-Backup
 
-Triggered automatically after any of these mutations (when cloud is enabled):
+Triggering mutations (when cloud backup is enabled):
 
-- Delete skill / bulk delete
-- Create / update / delete prompt
-- Manual import
-- Pull from agent
-- Automatic skill update (successful force-overwrite)
-- Import from starred repo
+- Delete skill / bulk delete / manual import / pull from agent / automatic skill update / starred skill import
+- Create / update / delete / move / import prompts and prompt categories
+- Memory edits and module mutations
+- Subagent import / sync / delete and starred subagent import
+- MCP server create / update / delete / scan-adopt and starred MCP import
 
-Progress events surface in the UI via the Wails event system (`backup.progress`, `backup.completed`, `backup.failed`).
+Progress events surface in the UI via the Wails / daemon event stream (`backup.progress`, `backup.completed`, `backup.failed`).
 
 ### Git Sync
 
@@ -406,17 +405,17 @@ Progress events surface in the UI via the Wails event system (`backup.progress`,
   - **"Resolve Manually"** — opens the Git backup root in the system file manager so the user can inspect and fix conflicted files directly.
   - The keep-local and keep-remote actions both reload app state from disk (skills/meta/config) and emit `git.sync.completed` on success.
 - **State refresh after pull** — after successful startup pull or manual pull, app state is immediately reloaded from disk so changed `meta/` and config files take effect.
-- If a conflict is detected during startup (before the UI loads), it is stored as a pending flag and surfaced when the Backup page mounts (`GetGitConflictPending()`).
+- If a conflict is detected during startup (before the UI loads), it is stored as a pending flag and surfaced globally when the app shell (`App.tsx`) mounts (`GetGitConflictPending()`).
 
 ---
 
 ## 7. Settings
 
-Configuration panel with four tabs in this order: Agents, Cloud, Proxy, General.
+Configuration panel with four tabs in this order: **Agent Paths**, **Cloud Storage**, **Proxy**, **General**.
 
 The Settings page content expands with the window up to a wider desktop-friendly maximum width instead of staying pinned to a narrow fixed column.
 
-### Agents Tab
+### Agent Paths Tab
 
 For each built-in or custom agent:
 
@@ -438,14 +437,14 @@ For each built-in or custom agent:
 - Opens a centered modal dialog instead of using an inline form.
 - The dialog collects:
   - agent name
-  - initial skill path (`pushDir`)
-  - memory file (`memoryPath`)
-  - rules directory (`rulesDir`)
-- Creating the agent seeds `scanDirs` with the same initial skill path.
-- Additional scan paths are still added later on the agent card inside **Skill Paths**.
+  - initial skill path (`pushDir`) and optional extra scan paths (`scanDirs`)
+  - memory file (`memoryPath`) and rules directory (`rulesDir`)
+  - optional subagent directory (`agentsDir`)
+  - optional MCP config file (`mcpConfigPath`)
+- Creating the agent seeds `scanDirs` with the initial skill path (plus any extra scan paths entered in the modal), and additional scan paths can also be edited later on the agent card inside **Skill Paths**.
 - The dialog updates the current in-memory Settings draft; final persistence still happens through **Save Settings**.
 
-### Cloud Tab
+### Cloud Storage Tab
 
 | Control | Description |
 |---------|-------------|
@@ -453,6 +452,24 @@ For each built-in or custom agent:
 | **Credential fields** | Dynamically rendered from `RequiredCredentials()`: repo URL, branch (optional), username (optional), and access token (optional, secret). Sync-safe fields (`repo_url`, `branch`, `username`) remain in `config.json`, while `token` is stored only in `config_local.json` |
 | **Auto-sync interval** | Number input (minutes); 0 = sync only after mutations; positive value starts a background periodic timer |
 | **Enable auto backup toggle** | Turns on/off automatic post-mutation backups and the periodic timer |
+
+### Proxy Tab
+
+Proxy settings for all remote operations (repo scan, repo-cache sync):
+
+| Mode | Description |
+|------|-------------|
+| **No proxy** | Direct connection |
+| **System proxy** | Reads `HTTP_PROXY` / `HTTPS_PROXY` environment variables |
+| **Manual** | Custom proxy URL (http://, https://, socks5://) |
+
+When Manual is selected, a URL input appears with format hint. Proxy settings are persisted in `config_local.json`, so manual proxy values survive restart and are not included in backup/git sync.
+
+- A dedicated **Test Connection** block lets users verify proxy reachability without saving first.
+- The target URL input defaults to `https://github.com`, but users can replace it with any `http` / `https` URL.
+- The test uses the current in-memory proxy form state, so unsaved edits are honored immediately; if nothing changed, that state naturally matches the saved config.
+- Each test enforces a **5-second timeout** and shows a toast notification with target URL, elapsed time, and either the received HTTP status or the transport error message.
+- Receiving an HTTP response still counts as successful connectivity even when the status code is not `2xx` (for example `301` or `403`).
 
 ### General Tab
 
@@ -473,24 +490,6 @@ Log files are stored under the app log directory, with rolling limits:
 - At most **2 files** are kept: `skillflow.log` and `skillflow.log.1`.
 - Each file is capped at **1MB**.
 - When `skillflow.log` reaches the limit, it rotates and overwrites the older backup file.
-
-### Proxy Tab
-
-Proxy settings for all remote operations (repo scan, repo-cache sync):
-
-| Mode | Description |
-|------|-------------|
-| **No proxy** | Direct connection |
-| **System proxy** | Reads `HTTP_PROXY` / `HTTPS_PROXY` environment variables |
-| **Manual** | Custom proxy URL (http://, https://, socks5://) |
-
-When Manual is selected, a URL input appears with format hint. Proxy settings are persisted in `config_local.json`, so manual proxy values survive restart and are not included in backup/git sync.
-
-- A dedicated **Test Connection** block lets users verify proxy reachability without saving first.
-- The target URL input defaults to `https://github.com`, but users can replace it with any `http` / `https` URL.
-- The test uses the current in-memory proxy form state, so unsaved edits are honored immediately; if nothing changed, that state naturally matches the saved config.
-- Each test enforces a **5-second timeout** and shows inline feedback with target URL, elapsed time, and either the received HTTP status or the transport error message.
-- Receiving an HTTP response still counts as successful connectivity even when the status code is not `2xx` (for example `301` or `403`).
 
 ### Save Button
 
@@ -570,7 +569,7 @@ The "updatable" intermediate state is no longer surfaced: detected updates are f
 
 ## 9. Skill Tooltip
 
-A floating info panel that appears 300 ms after hovering over any skill card (dashboard only).
+A floating info panel that appears 300 ms after hovering over a skill card across **Skills**, **Starred Repos**, and **Agents**.
 
 ### Positioning
 
@@ -610,20 +609,24 @@ Events emitted from the Go backend to the frontend via Wails runtime:
 
 | Event | When fired | Payload |
 |-------|-----------|---------|
-| `backup.progress` | Each file uploaded | `{ currentFile: string }` |
-| `backup.completed` | Backup finished | `{ files: Array<{ path, size, action }> }` |
-| `backup.failed` | Backup error | — |
+| `backup.progress` | Each file processed | `{ currentFile: string }` |
+| `backup.completed` | Backup finished | `{ completedAt: string, files: Array<{ path, size, action }> }` |
+| `backup.failed` | Backup error | `string` (error message) |
 | `skills.updated` | One skill's automatic forced update succeeded | `{ skillId, skillName, trigger, localEditsBackedUp }` |
 | `skills.update_failed` | One skill's automatic forced update failed | `{ skillId, skillName, reason, trigger }` |
 | `star.sync.progress` | One repo synced | `{ repoURL, repoName, syncError }` |
 | `star.sync.done` | All repos synced | — |
-| `git.sync.completed` | Git sync succeeded | `{ files: Array<{ path, size, action }> }` when triggered by backup/restore/conflict resolution |
-| `git.sync.failed` | Git sync error | — |
+| `git.sync.completed` | Git sync succeeded | `{ completedAt: string, files?: Array<{ path, size, action }> }` |
+| `git.sync.failed` | Git sync error | `string` (error message) |
 | `git.conflict` | Git merge conflict detected | `{ message: string, files?: string[] }` |
+| `memory:content:changed` | External editor modified a memory file | `{ type: 'main' \| 'module', name?: string }` |
+| `app.update.available` | Newer app version detected | `AppUpdateInfo` |
+| `app.update.download.done` | Windows update binary downloaded | — |
+| `app.update.download.fail` | Windows update download failed | `string` (error message) |
 
-The Dashboard listens to `skills.updated` and aggregates the events (debounced) into one list reload plus one green status strip ("Auto-updated N skill(s)"); it listens to `skills.update_failed` and shows a dismissible red strip deduplicated per skill + reason. **My Agents** also listens to `skills.updated` and refreshes automatically.
-The Backup page listens to all `git.*` events and surfaces the conflict resolution dialog on `git.conflict`.
-`App.tsx` listens to all three `app.update.*` events, parses the emitted `AppUpdateInfo` payload, and drives the update dialog state machine.
+The Dashboard listens to `skills.updated` and aggregates the events (debounced) into one list reload plus one green status strip ("Auto-updated N skill(s)"); it listens to `skills.update_failed` and shows a dismissible red strip deduplicated per skill + reason. **Agents** also listens to `skills.updated` and refreshes automatically.
+`App.tsx` globally listens to `git.conflict` (and checks `GetGitConflictPending()` on shell mount) so the Git conflict resolution dialog surfaces regardless of the active route, while the Backup page listens to `git.sync.completed` / `git.sync.failed` and `backup.*` events.
+`App.tsx` also listens to all three `app.update.*` events, parses the emitted `AppUpdateInfo` payload, and drives the update dialog state machine.
 
 ---
 
@@ -665,8 +668,8 @@ A **"Check for Updates"** button in the top-right corner of the Settings page he
 - Displays current app version (`vX.Y.Z`) next to the button.
 - Click → calls `CheckAppUpdateAndNotify()`; button shows a spinner while checking.
 - If a new version is found, the update dialog opens automatically via the `app.update.available` event.
-- If already up-to-date, inline text shows "Already up to date (vX.Y.Z)".
-- On error: "Check failed: …" shown inline.
+- If already up-to-date, a toast notification shows "Already up to date (vX.Y.Z)".
+- On error: "Check failed: …" is shown as an error toast.
 
 ### Controls
 
@@ -773,8 +776,8 @@ Store reusable system prompts inside the synced `prompts/` directory.
 
 ### Navigation & Storage
 
-- Sidebar adds **My Prompts** directly below **My Agents**.
-- Each prompt is stored as `prompts/<category>/<name>/system.md` plus a sidecar `prompts/<category>/<name>/prompt.json` under the backup root, so both object-storage providers and the Git provider sync the same prompt files automatically.
+- Sidebar lists **Prompts** directly below **Subagents**; the route is `/prompts`.
+- Each prompt is stored as `prompts/<category>/<name>/system.md` plus a sidecar `prompts/<category>/<name>/prompt.json` under the backup root, so Git cloud backup syncs prompt files automatically.
 - Prompt names are required, globally unique in the library, and used as the folder key.
 
 ### Layout
@@ -902,7 +905,7 @@ Each memory drawer provides an **Open in Editor** button that opens the file in 
 
 ### Agent Settings
 
-In **Settings → Agents**, each agent now exposes:
+In **Settings → Agent Paths**, each agent exposes:
 - **Skill Paths** – grouped block containing the push directory plus the editable multi-row scan directory list.
 - **Memory Paths** – grouped block containing the main memory file and rules directory.
 - **Memory File** – path to the agent's main memory file (default shown; user-overridable).
@@ -924,8 +927,8 @@ Browse, search, and distribute reusable agent persona definitions (subagents) ac
 
 ### Navigation & Storage
 
-- Sidebar adds **My Subagents** (Bot icon) directly below **My Memory**; the route is `/subagents`.
-- Each subagent is stored as `subagents/<category>/<slug>/agent.md` plus a sidecar `subagents/<category>/<slug>/subagent.json` under the backup root, so object-storage and Git backup providers sync subagent files automatically, the same as prompts.
+- Sidebar lists **Subagents** (Bot icon) directly below **MCP**; the route is `/subagents`.
+- Each subagent is stored as `subagents/<category>/<slug>/agent.md` plus a sidecar `subagents/<category>/<slug>/subagent.json` under the backup root, so Git cloud backup syncs subagent files automatically, the same as prompts.
 - The slug is the imported markdown file base name (for example `engineering-backend-architect`) and is globally unique in the library.
 
 ### Built-in Source
@@ -960,7 +963,7 @@ Browse, search, and distribute reusable agent persona definitions (subagents) ac
 
 ### Install Management
 
-- **Manage install** opens a dialog listing the configured markdown-agent targets. Each target shows a checkbox, the agent icon, and the target directory. Built-in agents default to `~/.claude/agents` (Claude Code), `~/.gemini/config/agents` (Antigravity), `~/.config/opencode/agents` (OpenCode), and `~/.copilot/agents` (Copilot); every directory is editable in **Settings → Agents → Subagent Directory**.
+- **Manage install** opens a dialog listing the configured markdown-agent targets. Each target shows a checkbox, the agent icon, and the target directory. Built-in agents default to `~/.claude/agents` (Claude Code), `~/.gemini/config/agents` (Antigravity), `~/.config/opencode/agents` (OpenCode), and `~/.copilot/agents` (Copilot); every directory is editable in **Settings → Agent Paths → Subagent Directory**.
 - Antigravity is one built-in target for both the desktop App and the `agy` CLI: they read the same `~/.gemini/config` customizations, so installing a persona once makes it available in both surfaces. Gemini CLI's legacy `~/.gemini/agents` directory is no longer used as the default.
 - Checking an agent installs (or refreshes) `<slug>.md` into that agent's agents directory; unchecking removes the file. Confirm applies both directions in one pass.
 - The target list is resolved from the agent profiles in Settings: every enabled agent with a subagent directory (configured or default) is offered. Custom agents appear as install targets once their **Subagent Directory** field is filled in, so users can install personas into any AI tool that reads markdown agent files.
@@ -979,7 +982,7 @@ Browse, search, and distribute reusable agent persona definitions (subagents) ac
 - Settings → General → **Web access** shows the token source and connection security. When the token is stored in `config_local.json`, the current token and a new token can be entered in the page; other browser sessions are signed out while the current one stays active. Environment-variable and token-file sources are shown as externally managed and cannot be changed in the page.
 - Business features call the same `/invoke` gateway as the desktop daemon. Real-time events arrive through `/events` and drive backup progress, Git conflict dialogs, skill updates, and memory notifications exactly as in the desktop app.
 - File-related features keep the same end result:
-  - **Import local skills / subagents**: choose a directory on the server with the directory picker, or upload a folder from the browser (folder picker, drag-and-drop, or ZIP). Uploads are written below `<DataDir>/runtime/uploads/` and cleaned up after import.
+  - **Import local skills / subagents**: on **Skills**, pick a server directory with the directory picker or upload a local folder from the browser via **Upload folder** (uploads are staged under `<DataDir>/runtime/uploads/` and cleaned up after import); on **Subagents**, pick a server directory with the built-in server directory picker.
   - **Prompt import**: pick a JSON file in the browser; validation, conflict preview, overwrite selection, and cancellation behave the same as desktop.
   - **Prompt export**: exports the same JSON bundle and downloads it in the browser.
   - **Open path / log / data / backup directory**: the server path is copied to the clipboard with a visible notice; a remote browser cannot open the server host's file manager.

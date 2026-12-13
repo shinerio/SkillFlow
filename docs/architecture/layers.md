@@ -12,16 +12,12 @@ cmd/skillflow/
 
 core/<context>/
   app/
-    command/
-    query/
+    service / query/ (context-owned use cases)
     port/
-      repository/
-      gateway/
+      repository/ | gateway/ | installrepo/ | link/
   domain/
   infra/
-    repository/
-    gateway/
-    projection/
+    repository/ | gateway/ | adapters/ | discovery/ | provider/ | ...
 
 core/config/
   frontend-facing settings facade
@@ -63,10 +59,8 @@ Responsibilities:
 
 Structure:
 
-- `command/` for write use cases
-- `query/` for context-owned read use cases
-- `port/repository/` for persistence-facing interfaces
-- `port/gateway/` for external-system interfaces
+- application services (and optional `query/` subpackages such as `skillcatalog/app/query`) for context-owned commands and queries
+- `port/` subpackages (`repository/`, `gateway/`, `installrepo/`, `link/`) for persistence and external-system interfaces
 
 ## `domain`
 
@@ -123,9 +117,9 @@ Use `readmodel/` for composed read views spanning multiple contexts.
 
 Examples:
 
-- Dashboard
-- My Agents aggregated view
-- source candidate list enriched with installed state
+- `core/readmodel/skills`: Dashboard skill cards, Agents views, and source candidate lists enriched with installed state
+- `core/readmodel/viewstate`: local derived view-state projection cache
+- `core/readmodel/agentmemory`: agent-side memory and rules file preview
 
 Rules:
 
@@ -152,15 +146,14 @@ Rules:
 
 `platform/` contains pure technical capabilities:
 
-- logging
-- filesystem helpers
-- Git client primitives
-- HTTP client primitives
-- event bus
-- settings store
-- startup upgrade helpers
-- path normalization
-- update-download primitives
+- `appdata`: platform app-data directory resolution
+- `logging`: bounded rotating logger
+- `fscopy` / `pathutil` / `configfile` / `json5util`: filesystem copy, path normalization, locked config writes, and JSON5 helpers
+- `git`: Git client primitives
+- `eventbus`: in-process event bus
+- `daemon` / `ipc`: HTTP loopback/server gateway, session auth, upload staging, background timers, and daemon/UI control IPC
+- `shellsettings` / `websettings`: platform-owned shell and web settings helpers
+- `upgrade`: startup schema and terminology cutover helpers
 
 `platform/` must stay business-agnostic.
 
@@ -168,11 +161,9 @@ Rules:
 
 `shared/` contains the minimal shared kernel:
 
-- logical keys
-- common domain errors
-- base event contracts
+- `logicalkey`: canonical `LogicalSkillKey` derivation and matching
 
-Do not use `shared/` as a dumping ground for context-local IDs or business behavior.
+Do not use `shared/` as a dumping ground for context-local IDs, context-local errors, or business behavior.
 
 ## Dependency Rules
 
@@ -213,7 +204,7 @@ Examples:
 - prompt library store: `repository`
 - tracked source registry: `repository`
 - GitHub Releases API client: `gateway`
-- cloud object storage client: `gateway`
+- Git backup provider adapter: `gateway`
 - agent workspace adapter: `gateway`
 - Wails file dialog bridge: `gateway`
 
@@ -228,4 +219,4 @@ When adding a new capability:
 5. implement the ports in `infra`
 6. expose the use case through a transport adapter, orchestration service, or read model
 
-*Last updated: 2026-12-12*
+*Last updated: 2026-12-13*

@@ -78,17 +78,18 @@ server 构建把同一个包变成单个无头进程，用于没有桌面会话�
 网关选项：
 
 - `StartService` 保持桌面契约不变：随机 loopback 监听、随机 token、通配 CORS，以及 endpoint 状态文件
-- `StartServiceWithOptions` 在此基础上增加显式 listener、固定 token、origin 策略、带 SPA 回退的静态文件服务、免鉴权的 `GET /healthz`、请求体大小限制，以及优雅的 `Shutdown`
+- `StartServiceWithOptions` 在此基础上增加显式 listener、Web 会话鉴权（`GET/POST/DELETE /api/session`，含 `WebAuth`、`SessionStore`、`LoginLimiter` 与 `SKILLFLOW_WEB_TLS=1`）、多文件上传（`POST /api/upload`，256 MB 上限，暂存于 `runtime/uploads/`）、origin 策略与浏览器安全响应头、带 SPA 回退的静态文件服务、免鉴权的 `GET /healthz`、8 MB 的 `/invoke` 请求体上限，以及优雅的 `Shutdown`
+- `cmd/skillflow/app_web.go` 注册仅服务端使用的 Web 桥接方法（`GetWebAccessSettings`、`SetWebAccessToken`、`ListServerDirectory`、`PrepareImportPromptsFromUpload`、`ExportPromptsToBytes`、`CleanupUploadDir`、`GetAppVersion`、`GetAppDataDir`、`GetLogDir`）
 
 server 策略：
 
 - 默认监听地址为 `127.0.0.1:7390`
-- 监听地址可被其它主机访问时，如果没有通过 `SKILLFLOW_WEB_TOKEN` 或 `--token-file` 配置访问口令，则拒绝启动
+- 监听地址可被其它主机访问时，如果没有通过 `SKILLFLOW_WEB_TOKEN`、`--token-file` 或 `config_local.json` 中已存储的 `web.accessTokenHash` 配置访问口令，则拒绝启动
 - 网关只响应同源请求；跨域访问交给反向代理处理
-- 未配置口令时，网关会生成随机口令，并通过 `runtime/daemon-service.json` 发布，供运维人员读取
+- 当未设置 `SKILLFLOW_WEB_TOKEN` 与 `--token-file` 时，网关会将随机 IPC token 写入 `runtime/daemon-service.json`，并在优雅停止时删除
 - `SIGINT` 与 `SIGTERM` 会触发优雅关闭，结束事件流并停止定时器
 
-server 构建不新增按资源划分的 REST API。浏览器客户端使用与桌面 UI 进程相同的 `/invoke` 与 `/events` 协议。
+server 构建不新增按资源划分的 REST API。浏览器客户端使用与桌面 UI 进程相同的 `/invoke` 与 `/events` 协议（外加用于 Cookie 登录的 `/api/session` 和浏览器文件上传的 `/api/upload`）。
 
 ## 仓库结构
 
@@ -104,12 +105,12 @@ server 构建不新增按资源划分的 REST API。浏览器客户端使用与�
   docs/
     agents/
     architecture/
+    server/
+    screenshots/
     config.md
     config_zh.md
     features.md
     features_zh.md
-    plans/
-    superpowers/
   core/
     platform/
     shared/
@@ -117,6 +118,9 @@ server 构建不新增按资源划分的 REST API。浏览器客户端使用与�
     readmodel/
     skillcatalog/
     promptcatalog/
+    memorycatalog/
+    subagentcatalog/
+    mcpcatalog/
     agentintegration/
     skillsource/
     backup/
@@ -129,17 +133,26 @@ server 构建不新增按资源划分的 REST API。浏览器客户端使用与�
       process_host.go
       app.go
       app_*.go
+      app_web.go
       app_startup.go
       adapters.go
       providers.go
       events.go
+      version.go
+      skill_state.go
       process_*.go
       tray_*.go
       window_*.go
       single_instance_*.go
+      web_parity_test.go
+      wails.json
+      build/
       tools/
         build-plan.mjs
         build-server.mjs
+        build-release-server.mjs
+        capture-screenshots.mjs
+        *.test.mjs
       frontend/
 ```
 
@@ -170,13 +183,23 @@ server 构建不新增按资源划分的 REST API。浏览器客户端使用与�
   skill_update_backups/      # 强制覆盖前的本地修改备份（<name>-<时间戳>，每技能留 3 份）；排除出备份
   prompts/
     <category>/<name>/
+  memory/
+    main.md             # 共享主记忆 Markdown
+    rules/<name>.md     # 共享模块记忆 Markdown 文件
+    memory_local.json   # 仅本机保存的记忆自动同步与推送状态
   subagents/
     <category>/<slug>/
       agent.md          # 智能体角色 Markdown（frontmatter + 正文）
       subagent.json     # 卡片元数据 sidecar
+  mcp/
+    servers.json        # 可同步 MCP 服务定义（不含密钥明文）
+    mcp_local.json      # 仅本机保存的 MCP 密钥、推送配置与托管键清单
   cache/
     viewstate/
+    backup_snapshot.json
   runtime/
+    mcp-backups/        # 修改智能体 MCP 配置前的本机备份
+    uploads/            # 服务端模式下的浏览器上传暂存目录
   logs/
 
 <RepoCacheDir>/        # 本地专属的仓库 clone cache 根目录；默认值为 <AppDataDir>/cache/repos
@@ -215,6 +238,12 @@ server 构建不新增按资源划分的 REST API。浏览器客户端使用与�
 
 - `promptcatalog`
   - `prompts/` 下的 Prompt 内容与元数据
+- `memorycatalog`
+  - `memory/main.md` 与 `memory/rules/<name>.md` 中的可同步记忆；`memory/memory_local.json` 中的本机分发状态
+- `subagentcatalog`
+  - `subagents/<category>/<slug>/` 下的子代理角色 Markdown 与元数据
+- `mcpcatalog`
+  - `mcp/servers.json` 中的可同步服务定义；`mcp/mcp_local.json` 中的本机密钥与分发状态
 - `skillsource`
   - `star_repos.json` / `star_repos_local.json` 中的收藏仓库状态
   - 当前 `repoCacheDir` 下的 repo cache（默认 `<AppDataDir>/cache/repos`）
@@ -227,11 +256,11 @@ server 构建不新增按资源划分的 REST API。浏览器客户端使用与�
 
 - app data 路径归属位于 `core/platform/appdata`
 - HTTP 网关及其选项位于 `core/platform/daemon`；把运行时接到网关的共享后端宿主位于 `cmd/skillflow/process_host.go`
-- 壳层的 proxy、window、log level、skipped update 偏好位于 `core/platform/shellsettings` 与 `core/platform/settingsstore`
+- 壳层的 proxy、window、log level、skipped update 与 Web 访问偏好位于 `core/platform/shellsettings`、`core/platform/websettings` 与 `core/platform/settingsstore`
 - import、安装/卸载、pull、强制更新、restore compensation 等跨上下文写流程位于 `core/orchestration`，按 `skillID` 串行化
 - 容忍链接源的目录复制位于 `core/platform/fscopy`（先经 `EvalSymlinks` 解析源根）；跨平台链接创建/识别位于 `core/agentintegration/infra/link`（Go 1.23+ 把 Windows junction 报告为 `ModeIrregular`，识别必须覆盖 `ModeSymlink | ModeIrregular`）
 - 一次性安装模型 cutover（存量拷贝收编、`ContentHash` 回填、清除旧 `autoUpdateSkills` / `autoPushAgents` 配置键）位于 `core/platform/upgrade`，在加载配置前执行
-- installed skills、starred skills、agent presence 的组合位于 `core/readmodel/skills` 与 `core/readmodel/viewstate`
+- installed skills、starred skills、agent presence 与智能体记忆预览的组合位于 `core/readmodel/skills`、`core/readmodel/viewstate` 与 `core/readmodel/agentmemory`
 - `core/config` 是面向前端的设置门面与 split/merge 持久化适配器，底层委托给这些上下文与 platform 拥有的设置组件
 
 ## Repository 与 Gateway 示例
@@ -257,7 +286,7 @@ Gateway：
 
 转发事件给前端仍然属于壳层集成职责。事件发布点应位于应用服务和 orchestration 服务附近。
 
-强制技能更新每个成功发布 `skills.updated`，payload 为 `{skillId, skillName, trigger, localEditsBackedUp}`；每个失败发布 `skills.update_failed`，payload 为 `{skillId, skillName, reason, trigger}`；前端聚合为状态条。旧的 `update.available`、`skill.conflict`、`sync.completed` 技能事件类型已删除。Web 端通过 daemon 事件流（`GET /events`，ndjson）投递同一 payload 形状。
+强制技能更新每个成功发布 `skills.updated`，payload 为 `{skillId, skillName, trigger, localEditsBackedUp}`；每个失败发布 `skills.update_failed`，payload 为 `{skillId, skillName, reason, trigger}`；前端聚合为状态条。`core/platform/eventbus` 中其余活跃事件族包括 `backup.*`、`star.sync.*`、`git.sync.*`、`git.conflict`、`memory:content:changed`（由 `cmd/skillflow/app_memory_external_watch.go` 驱动）与 `app.update.*`。旧的 `update.available`、`skill.conflict`、`sync.completed` 技能事件类型已删除。Web 端通过 daemon 事件流（`GET /events`，ndjson）投递同一 payload 形状。
 
 安装技能卡片、Agent 聚合存在状态等派生快照，应放在 `readmodel/` 或上下文本地的 `infra/projection/`，不应塞进领域模型。
 
@@ -270,4 +299,4 @@ Gateway：
 - 机器相关路径只保留在本地配置 namespace 中
 - 敏感信息不能写入日志
 
-*最后更新：2026-12-12*
+*最后更新：2026-12-13*

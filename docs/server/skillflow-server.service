@@ -5,11 +5,11 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=%i
-Group=%i
 WorkingDirectory=%h/run
+Environment=SKILLFLOW_WEB_LISTEN=127.0.0.1:7390
+Environment=SKILLFLOW_DATA_DIR=%h/run/data
 EnvironmentFile=-%h/run/skillflow.env
-ExecStart=%h/run/skillflow-server --listen 127.0.0.1:7390 --data-dir %h/run/data
+ExecStart=%h/run/skillflow-server
 Restart=on-failure
 RestartSec=3
 KillSignal=SIGTERM

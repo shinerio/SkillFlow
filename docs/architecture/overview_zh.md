@@ -48,12 +48,12 @@ core/
 - 无头 server 构建（`-tags server`）通过共享的 `daemonHost` 托管与桌面 daemon 相同的后端运行时，并通过网关提供同一份前端；它没有托盘、窗口和独立的 UI 进程。
 - `Settings` 不是 bounded context，而是多个上下文在 UI 层的组合面。
 
-在当前产品形态下，`skillsource` 里有两个不同层级的领域概念：
+在当前产品形态下，`skillsource` 按三种类型（`StarRepoKind`：`skill`、`subagent`、`mcp`）跟踪 Git 仓库，并区分仓库级跟踪与条目级来源身份：
 
-- `StarRepo`：用户收藏并跟踪的 GitHub 仓库
-- `SkillSource`：某个 Skill 的逻辑来源，由 `repo + subpath` 唯一标识
+- `StarRepo`：用户收藏并跟踪的 Git 仓库（携带 `Kind`：`skill`、`subagent` 或 `mcp`）
+- `SkillSource`（概念模型）：某个 Skill 的逻辑来源，由 `repo + subpath` 唯一标识
 
-一个 `StarRepo` 可以暴露多个 `SkillSource`。
+一个 `StarRepo` 可按所属面板类型暴露多个技能、子代理或 MCP 服务定义。
 
 技能向智能体的安装以记录为真相：仅本机保存的安装记录（默认软链接，拷贝兜底）决定"已安装到智能体"状态；文件系统存在性仅用于非托管内容警告与拉取候选。来自被跟踪来源的更新会被自动强制应用（启动、收藏仓库刷新、仅 daemon 的 24h 定时器），并传播到托管安装；自动推送管线已不存在。
 
@@ -85,8 +85,8 @@ Dashboard、Settings、My Agents、Starred Repos 这些页面都不是领域边�
 
 ## 核心业务概念
 
-`Skill` 和 `Prompt` 是并列的一等业务概念，不应该在领域层强行抽象成统一的 `Asset` 父模型。
+`Skill`、`Prompt`、`Memory`、`Subagent` 和 `MCPServer` 是并列的一等业务概念，不应该在领域层强行抽象成统一的 `Asset` 父模型。
 
 如果需要统一的内容视图，应当通过 `readmodel/` 或应用层查询来实现，而不是通过领域继承体系实现。
 
-*最后更新：2026-12-12*
+*最后更新：2026-12-13*
