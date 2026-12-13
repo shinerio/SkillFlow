@@ -49,7 +49,7 @@ export function GlassTabs<T extends string>({
       }}
       orientation={orientation}
       name={name}
-      className={`relative isolate inline-flex ${vertical ? 'flex-col items-stretch' : 'items-center'} gap-1 ${corners} border border-[var(--border-base)] bg-black/[0.04] p-1 backdrop-blur-md dark:border-white/10 dark:bg-white/[0.04] ${className}`}
+      className={`relative isolate inline-flex ${vertical ? 'flex-col items-stretch' : 'items-center'} gap-1 ${corners} border border-[var(--border-base)] bg-black/[0.04] p-1 dark:border-white/10 dark:bg-white/[0.04] ${className}`}
     >
       {options.map((o) => {
         const selected = o.value === value

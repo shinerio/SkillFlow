@@ -209,6 +209,8 @@ html,
 body,
 #root {
   height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 body {
@@ -230,16 +232,13 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle engineering micro-dot canvas behind scrollable workspaces */
-.precision-canvas::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  background-image: radial-gradient(var(--pattern-dot) 1px, transparent 1px);
+/* Subtle engineering micro-dot canvas behind scrollable workspaces.
+   Painted directly on the container rather than via a position:fixed pseudo-element
+   inside an overflow:auto scroller, which can trigger WKWebView compositor white-screens on scroll. */
+.precision-canvas {
+  background-image: radial-gradient(color-mix(in srgb, var(--pattern-dot) 42%, transparent) 1px, transparent 1px);
   background-size: 24px 24px;
-  opacity: 0.42;
-  z-index: 0;
+  overscroll-behavior: none;
 }
 
 /* Cross-platform slim themed scrollbars (macOS, Windows, Linux Web) */
@@ -267,8 +266,7 @@ body {
 }
 
 .card-base {
-  background: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
-  backdrop-filter: blur(12px);
+  background: color-mix(in srgb, var(--bg-elevated) 95%, transparent);
   border: 1px solid var(--border-base);
   border-radius: 0.75rem;
   box-shadow: var(--shadow-card), var(--specular-top);

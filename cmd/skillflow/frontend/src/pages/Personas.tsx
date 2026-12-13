@@ -569,7 +569,7 @@ export default function Personas() {
   }
 
   return (
-    <div className="flex h-full flex-col gap-5 p-6 overflow-auto">
+    <div className="flex min-h-full flex-col gap-5 p-6">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
