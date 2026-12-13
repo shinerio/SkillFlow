@@ -3,12 +3,18 @@
 package main
 
 import (
+	"context"
+	_ "embed"
 	"os"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/mac"
 )
+
+//go:embed build/appicon.png
+var wailsAppIconPNG []byte
 
 var (
 	bootstrapHelperProcessFn = bootstrapHelperProcess
@@ -75,10 +81,19 @@ func buildUIOptions(app *App) *options.App {
 			Assets: assets,
 		},
 		BackgroundColour: &options.RGBA{R: 27, G: 38, B: 54, A: 1},
-		OnStartup:        app.startup,
+		OnStartup: func(ctx context.Context) {
+			applyNativeAppIcon()
+			app.startup(ctx)
+		},
 		OnDomReady:       app.domReady,
 		OnBeforeClose:    app.beforeClose,
 		OnShutdown:       app.shutdown,
+		Mac: &mac.Options{
+			About: &mac.AboutInfo{
+				Title: "SkillFlow",
+				Icon:  wailsAppIconPNG,
+			},
+		},
 		Bind: []interface{}{
 			app,
 		},

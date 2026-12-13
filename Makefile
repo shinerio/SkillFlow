@@ -34,6 +34,7 @@ build:
 ifneq ($(OS),Windows_NT)
 	@if [ -f $(APP_DIR)/build/darwin/iconfile.icns ] && [ -d $(APP_DIR)/build/bin/SkillFlow.app ]; then \
 		cp $(APP_DIR)/build/darwin/iconfile.icns $(APP_DIR)/build/bin/SkillFlow.app/Contents/Resources/iconfile.icns; \
+		touch $(APP_DIR)/build/bin/SkillFlow.app; \
 	fi
 endif
 

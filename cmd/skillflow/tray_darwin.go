@@ -22,6 +22,7 @@ static NSStatusItem *skillflowStatusItem = nil;
 static NSMenu *skillflowStatusMenu = nil;
 static SkillFlowTrayDelegate *skillflowTrayDelegate = nil;
 static NSImage *skillflowStatusImage = nil;
+static NSData *skillflowTrayTemplateData = nil;
 static BOOL skillflowTrayObserversRegistered = NO;
 
 static void skillflow_log(NSString *level, NSString *message) {
@@ -71,46 +72,17 @@ void skillflow_stop_application(void) {
 
 static NSImage *skillflow_make_template_status_image(void) {
 	NSSize size = NSMakeSize(18, 18);
-	NSImage *image = [[NSImage alloc] initWithSize:size];
-	[image lockFocus];
-	[[NSGraphicsContext currentContext] setShouldAntialias:YES];
-	[[NSColor blackColor] setStroke];
-	[[NSColor blackColor] setFill];
+	if (skillflowTrayTemplateData == nil || [skillflowTrayTemplateData length] == 0) {
+		skillflow_log_error(@"tray status item icon generation failed: template png data missing");
+		return nil;
+	}
 
-	NSBezierPath *flow = [NSBezierPath bezierPath];
-	[flow setLineWidth:1.9];
-	[flow setLineCapStyle:NSLineCapStyleRound];
-	[flow setLineJoinStyle:NSLineJoinStyleRound];
-	[flow moveToPoint:NSMakePoint(4.2, 13.2)];
-	[flow curveToPoint:NSMakePoint(13.6, 13.0)
-		controlPoint1:NSMakePoint(4.8, 16.0)
-		controlPoint2:NSMakePoint(12.7, 16.0)];
-	[flow curveToPoint:NSMakePoint(9.4, 9.2)
-		controlPoint1:NSMakePoint(14.8, 10.9)
-		controlPoint2:NSMakePoint(11.8, 10.6)];
-	[flow curveToPoint:NSMakePoint(4.5, 5.4)
-		controlPoint1:NSMakePoint(6.8, 8.0)
-		controlPoint2:NSMakePoint(4.8, 7.0)];
-	[flow curveToPoint:NSMakePoint(13.4, 5.0)
-		controlPoint1:NSMakePoint(3.7, 2.0)
-		controlPoint2:NSMakePoint(12.4, 1.8)];
-	[flow stroke];
+	NSImage *image = [[NSImage alloc] initWithData:skillflowTrayTemplateData];
+	if (image == nil) {
+		skillflow_log_error(@"tray status item icon generation failed: NSImage initWithData returned nil");
+		return nil;
+	}
 
-	NSBezierPath *headTop = [NSBezierPath bezierPath];
-	[headTop moveToPoint:NSMakePoint(12.2, 14.4)];
-	[headTop lineToPoint:NSMakePoint(14.9, 13.0)];
-	[headTop lineToPoint:NSMakePoint(12.2, 11.5)];
-	[headTop closePath];
-	[headTop fill];
-
-	NSBezierPath *headBottom = [NSBezierPath bezierPath];
-	[headBottom moveToPoint:NSMakePoint(5.8, 6.8)];
-	[headBottom lineToPoint:NSMakePoint(3.1, 5.4)];
-	[headBottom lineToPoint:NSMakePoint(5.8, 3.9)];
-	[headBottom closePath];
-	[headBottom fill];
-
-	[image unlockFocus];
 	[image setTemplate:YES];
 	[image setSize:size];
 	return image;
@@ -260,9 +232,24 @@ static void skillflow_register_tray_notifications(void) {
 	skillflow_log_debug(@"tray notifications registered");
 }
 
-static int skillflow_setup_tray(void) {
+static int skillflow_setup_tray(const void *pngBytes, int pngLen) {
+	NSData *iconData = nil;
+	if (pngBytes != NULL && pngLen > 0) {
+		iconData = [[NSData alloc] initWithBytes:pngBytes length:(NSUInteger)pngLen];
+	}
 	skillflow_run_on_main_thread_async(^{
 		skillflow_log_debug(@"tray native setup started");
+		if (iconData != nil) {
+			[iconData retain];
+			if (skillflowTrayTemplateData != nil) {
+				[skillflowTrayTemplateData release];
+			}
+			skillflowTrayTemplateData = iconData;
+			if (skillflowStatusImage != nil) {
+				[skillflowStatusImage release];
+				skillflowStatusImage = nil;
+			}
+		}
 		if (skillflowTrayDelegate == nil) {
 			skillflowTrayDelegate = [[SkillFlowTrayDelegate alloc] init];
 			if (skillflowTrayDelegate == nil) {
@@ -279,7 +266,36 @@ static int skillflow_setup_tray(void) {
 		}
 		skillflow_log_info(@"tray native setup completed");
 	});
+	if (iconData != nil) {
+		[iconData release];
+	}
 	return 1;
+}
+
+static void skillflow_apply_application_icon_data(NSData *iconData) {
+	if (iconData == nil || [iconData length] == 0) {
+		return;
+	}
+	NSImage *appIcon = [[NSImage alloc] initWithData:iconData];
+	if (appIcon == nil) {
+		skillflow_log_error(@"apply application icon failed: NSImage initWithData returned nil");
+		return;
+	}
+	[NSApp setApplicationIconImage:appIcon];
+	[appIcon release];
+}
+
+static void skillflow_set_application_icon(const void *pngBytes, int pngLen) {
+	if (pngBytes == NULL || pngLen <= 0) {
+		return;
+	}
+	NSData *iconData = [[NSData alloc] initWithBytes:pngBytes length:(NSUInteger)pngLen];
+	skillflow_run_on_main_thread_async(^{
+		[NSApplication sharedApplication];
+		skillflow_apply_application_icon_data(iconData);
+		skillflow_log_debug(@"application dock icon updated");
+	});
+	[iconData release];
 }
 
 static void skillflow_apply_accessory_policy(void) {
@@ -311,6 +327,10 @@ static void skillflow_teardown_tray(void) {
 			[skillflowStatusImage release];
 			skillflowStatusImage = nil;
 		}
+		if (skillflowTrayTemplateData != nil) {
+			[skillflowTrayTemplateData release];
+			skillflowTrayTemplateData = nil;
+		}
 		skillflowStatusMenu = nil;
 		skillflowTrayDelegate = nil;
 		skillflow_log_debug(@"tray native teardown completed");
@@ -319,7 +339,17 @@ static void skillflow_teardown_tray(void) {
 */
 import "C"
 
-import "sync"
+import (
+	_ "embed"
+	"sync"
+	"unsafe"
+)
+
+//go:embed build/darwin/tray_template.png
+var darwinTrayTemplatePNG []byte
+
+//go:embed build/appicon.png
+var darwinAppIconPNG []byte
 
 var darwinTrayState struct {
 	mu         sync.RWMutex
@@ -332,7 +362,11 @@ func setupTray(controller trayController) error {
 	darwinTrayState.mu.Unlock()
 
 	controller.logInfof("tray setup started, platform=darwin")
-	C.skillflow_setup_tray()
+	var iconPtr unsafe.Pointer
+	if len(darwinTrayTemplatePNG) > 0 {
+		iconPtr = unsafe.Pointer(&darwinTrayTemplatePNG[0])
+	}
+	C.skillflow_setup_tray(iconPtr, C.int(len(darwinTrayTemplatePNG)))
 	controller.logDebugf("tray setup queued, platform=darwin")
 	return nil
 }
@@ -366,4 +400,12 @@ func applyDarwinAccessoryPolicy() {
 
 func applyDarwinRegularPolicy() {
 	C.skillflow_apply_regular_policy()
+	applyDarwinAppIcon()
+}
+
+func applyDarwinAppIcon() {
+	if len(darwinAppIconPNG) == 0 {
+		return
+	}
+	C.skillflow_set_application_icon(unsafe.Pointer(&darwinAppIconPNG[0]), C.int(len(darwinAppIconPNG)))
 }

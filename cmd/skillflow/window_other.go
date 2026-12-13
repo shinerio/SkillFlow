@@ -14,3 +14,5 @@ func showMainWindowNative(ctx context.Context) error {
 	runtime.WindowUnminimise(ctx)
 	return nil
 }
+
+func applyNativeAppIcon() {}

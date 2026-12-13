@@ -22,3 +22,7 @@ func showMainWindowNative(ctx context.Context) error {
 	darwinRuntimeWindowUnminimiseFn(ctx)
 	return nil
 }
+
+func applyNativeAppIcon() {
+	applyDarwinAppIcon()
+}
