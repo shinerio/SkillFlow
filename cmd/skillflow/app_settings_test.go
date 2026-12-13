@@ -6,6 +6,7 @@ import (
 
 	"github.com/shinerio/skillflow/core/config"
 	platformgit "github.com/shinerio/skillflow/core/platform/git"
+	"github.com/shinerio/skillflow/core/platform/vault"
 	sourcedomain "github.com/shinerio/skillflow/core/skillsource/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -75,4 +76,27 @@ func TestSaveConfigRebuildsRepoCacheConsumers(t *testing.T) {
 	expectedLocalDir, err := platformgit.CacheDir(nextCfg.RepoCacheDir, repoURL)
 	require.NoError(t, err)
 	assert.Equal(t, expectedLocalDir, repos[0].LocalDir)
+}
+
+func TestSaveConfigBlocksEnablingCloudSyncWithoutMasterPassword(t *testing.T) {
+	dataDir := t.TempDir()
+	svc := config.NewService(dataDir)
+	cfg := config.DefaultConfig(dataDir)
+	cfg.Cloud.Enabled = false
+	require.NoError(t, svc.Save(cfg))
+
+	app := NewApp()
+	app.config = svc
+	app.cacheDir = filepath.Join(dataDir, "cache")
+	app.rebuildPathBoundServices(cfg.RepoCacheDir)
+
+	nextCfg := cfg
+	nextCfg.Cloud.Enabled = true
+	err := app.SaveConfig(nextCfg)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, vault.ErrVaultNotInitialized)
+
+	_, err = app.InitializeVault("master-pass-123")
+	require.NoError(t, err)
+	require.NoError(t, app.SaveConfig(nextCfg))
 }

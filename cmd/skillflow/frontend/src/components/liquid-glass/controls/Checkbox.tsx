@@ -48,7 +48,7 @@ export function Checkbox({
         className={`relative inline-flex shrink-0 cursor-pointer items-center justify-center border transition-[background-color,border-color,transform,box-shadow] duration-150 ease-out active:scale-90 motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-40 ${
           on
             ? 'border-transparent bg-[var(--accent-primary,#0088ff)] text-white shadow-[0_2px_8px_rgba(0,136,255,0.28),inset_0_1px_0_rgba(255,255,255,0.28)]'
-            : 'border-black/20 bg-white/60 text-transparent shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)] backdrop-blur-sm hover:border-black/35 dark:border-white/25 dark:bg-white/10 dark:hover:border-white/40'
+            : 'border-black/20 bg-white/80 text-transparent shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)] hover:border-black/35 dark:border-white/25 dark:bg-white/10 dark:hover:border-white/40'
         } ${focusRing}`}
         style={{
           width: box,

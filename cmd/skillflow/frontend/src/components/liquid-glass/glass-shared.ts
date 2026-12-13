@@ -5,7 +5,7 @@ export type GlassTempo = 'default' | 'quick'
 export type GlassOptics = Record<string, unknown>
 
 export const GLASS_CLEAR_CONTROL =
-  'border border-[var(--border-base)] bg-white/75 text-neutral-900 shadow-[0_1px_2px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.75)] backdrop-blur-md backdrop-saturate-150 hover:bg-white/90 hover:border-[var(--border-surface)] dark:border-white/12 dark:bg-white/[0.06] dark:text-slate-100 dark:shadow-[0_2px_6px_rgba(0,0,0,0.32),inset_0_1px_0_rgba(255,255,255,0.1)] dark:hover:bg-white/[0.11] dark:hover:border-white/20'
+  'border border-[var(--border-base)] bg-white/85 text-neutral-900 shadow-[0_1px_2px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.75)] hover:bg-white/95 hover:border-[var(--border-surface)] dark:border-white/12 dark:bg-white/[0.06] dark:text-slate-100 dark:shadow-[0_2px_6px_rgba(0,0,0,0.32),inset_0_1px_0_rgba(255,255,255,0.1)] dark:hover:bg-white/[0.11] dark:hover:border-white/20'
 
 export const GLASS_TINTED_CONTROL =
   'border border-black/10 shadow-[0_2px_10px_rgba(0,0,0,0.16),inset_0_1px_0_rgba(255,255,255,0.22)] hover:brightness-[1.06] dark:border-white/14'

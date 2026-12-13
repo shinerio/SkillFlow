@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, NavLink, useLocation } from 'react-router-dom'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import {
@@ -392,8 +392,8 @@ function AppContent() {
           <NavItem to="/" icon={<Layers size={16} strokeWidth={1.75} />} label={t('nav.mySkills')} pageKey="dashboard" />
           <NavItem to="/memory" icon={<BrainCircuit size={16} strokeWidth={1.75} />} label={t('nav.myMemory')} pageKey="memory" />
           <NavItem to="/mcp" icon={<PlugZap size={16} strokeWidth={1.75} />} label={t('nav.myMCP')} end={false} pageKey="mcp" />
-          <NavItem to="/personas" icon={<UserRoundCog size={16} strokeWidth={1.75} />} label={t('nav.myPersonas')} end={false} pageKey="personas" />
           <NavItem to="/subagents" icon={<Bot size={16} strokeWidth={1.75} />} label={t('nav.mySubagents')} end={false} pageKey="subagents" />
+          <NavItem to="/personas" icon={<UserRoundCog size={16} strokeWidth={1.75} />} label={t('nav.myPersonas')} end={false} pageKey="personas" />
           <NavItem to="/prompts" icon={<TerminalSquare size={16} strokeWidth={1.75} />} label={t('nav.myPrompts')} pageKey="prompts" />
           <NavItem to="/starred" icon={<Star size={16} strokeWidth={1.75} />} label={t('nav.starred')} end={false} pageKey="starred" />
           <div className="flex-1" />
@@ -423,7 +423,7 @@ function AppContent() {
         </aside>
 
         {/* Main content with page transitions */}
-        <main className="precision-canvas flex-1 overflow-auto relative">
+        <main className="precision-canvas flex-1 overflow-auto overscroll-none relative">
           <div className="relative z-10 h-full">
             <AnimatedRoutes />
           </div>
@@ -473,11 +473,46 @@ function AnimatedRoutes() {
             <Route path="/subagents" element={<Subagents />} />
             <Route path="/personas" element={<Personas />} />
             <Route path="/mcp" element={<MCP />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
       </motion.div>
     </AnimatePresence>
   )
+}
+
+class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state: { error: Error | null } = { error: null }
+
+  static getDerivedStateFromError(error: Error) {
+    return { error }
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div
+          className="flex h-screen flex-col items-center justify-center gap-4 p-6 text-center"
+          style={{ background: 'var(--app-shell)', color: 'var(--text-primary)' }}
+        >
+          <AlertTriangle size={28} style={{ color: 'var(--color-error)' }} />
+          <p className="text-sm font-medium">{this.state.error.message || 'Unexpected UI error'}</p>
+          <GlassButton
+            size="sm"
+            material="tinted"
+            className="bg-[var(--btn-primary-bg)] text-white"
+            onClick={() => {
+              this.setState({ error: null })
+              window.location.replace('/')
+            }}
+          >
+            Reload
+          </GlassButton>
+        </div>
+      )
+    }
+    return this.props.children
+  }
 }
 
 export default function App() {
@@ -487,7 +522,9 @@ export default function App() {
         <ThemeProvider>
           <SkillStatusVisibilityProvider>
             <BrowserRouter>
-              <AppContent />
+              <AppErrorBoundary>
+                <AppContent />
+              </AppErrorBoundary>
             </BrowserRouter>
           </SkillStatusVisibilityProvider>
         </ThemeProvider>

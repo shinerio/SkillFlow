@@ -40,8 +40,8 @@ A fixed left sidebar (w-56) provides navigation throughout the app.
 | `/` | Layers | Skills |
 | `/memory` | BrainCircuit | Memory |
 | `/mcp` | PlugZap | MCP |
-| `/personas` | UserRoundCog | Personas |
 | `/subagents` | Bot | Subagents |
+| `/personas` | UserRoundCog | Personas |
 | `/prompts` | TerminalSquare | Prompts |
 | `/starred` | Star | Starred Repos |
 | `/backup` | Cloud | Cloud Backup |
@@ -1025,15 +1025,16 @@ Manage and two-way sync stateful AI agent personas (such as **Orca** bots under 
 
 ### Master Password Vault (In-Memory Only)
 
-- Available from the status bar at the top of both **Personas** and **Cloud Backup**.
-- Supports **Set Password**, **Unlock**, **Lock**, and **Change Password**.
+- Configured under **Settings → Cloud Storage** (**Master Password Encryption**), supporting **Set Password**, **Unlock**, **Lock**, and **Change Password**.
+- **Cloud Sync Gate**: Enabling cloud sync (`Enable auto-sync`) is blocked in both UI and backend (`SaveConfig`) until a master password is configured.
+- When locked on the **Personas** page, an inline banner lets you unlock in place (or jump straight to **Settings → Cloud Storage** if uninitialized).
 - Uses **Argon2id + AES-256-GCM envelope encryption**: `<AppDataDir>/vault.json` stores only the KDF parameters/salt and the KEK-wrapped DEK so it syncs safely via Git or cloud backup; the master password and plaintext DEK are kept strictly in daemon/server memory and are **never written to disk**.
 - Starts locked after daemon/server restart. Sensitive files (such as Orca `.orca/bot-tools.json` and Hermes `config.yaml`) are encrypted as `*.sfenc` in the mirror when unlocked and safely skipped (never written in plaintext) when locked.
 
 ### Discovery, Adoption & Cross-Host Restore
 
-- **Discover**: Scans configured platform roots (stored locally in `personas_local.json`; customizable in **Platform Roots**) for unmanaged Orca, OpenClaw, and Hermes personas and adopts them in one click.
-- **Add Folder**: Manually bind any directory (uses the OS folder picker on desktop and `ServerDirectoryPicker` on Linux Web).
+- **Discover**: On the **Personas** page, click **Discover** to scan configured platform roots for unmanaged Orca, OpenClaw, and Hermes personas and adopt them in one click.
+- **Platform Roots & Add Folder**: Configured centrally under **Settings → Personas** (local-only `personas_local.json`), supporting both editing default Orca / OpenClaw / Hermes roots and manually adding any local persona directory (uses the OS folder picker on desktop and `ServerDirectoryPicker` on Linux Web).
 - **Restore Locally**: Personas restored via Git/cloud backup appear as **Backed Up · Not Bound Locally** on a new host. Click **Restore Locally** to write files to the default or custom target directory, decrypt `*.sfenc` sensitive configs (when unlocked, preserving `0600` mode), and reconstruct Orca's `.agents/skills/*` and `.claude/skills/*` projection links automatically (with Windows junction/copy fallback).
 
 ### Three-Way Bidirectional Sync & Conflict Resolution
