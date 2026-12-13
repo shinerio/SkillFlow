@@ -119,6 +119,7 @@ var daemonAppMethodAllowlist = map[string]struct{}{
 	"SaveMCPPushConfig":              {},
 	"PreviewPushMCPServers":          {},
 	"PushMCPServers":                 {},
+	"SyncMCPTarget":                  {},
 	"UpdateMCPServerAgents":          {},
 	"ScanAllAgentMCPServers":         {},
 	"ImportMCPFromAgents":            {},

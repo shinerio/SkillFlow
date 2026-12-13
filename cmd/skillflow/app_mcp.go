@@ -305,6 +305,24 @@ func (a *App) ImportMCPFromAgents(cmd mcpapp.ImportFromAgentCommand) (*mcpapp.Im
 	return res, nil
 }
 
+func (a *App) SyncMCPTarget(agentName string) (*mcpapp.PushAgentResult, error) {
+	trimmed := strings.TrimSpace(agentName)
+	a.logInfof("sync mcp target started: agent=%s", trimmed)
+	svc, targets, err := a.mcpServiceAndTargets()
+	if err != nil {
+		a.logErrorf("sync mcp target failed: agent=%s err=%v", trimmed, err)
+		return nil, err
+	}
+	res, err := svc.ReconcileManagedAgent(trimmed, targets)
+	if err != nil {
+		a.logErrorf("sync mcp target failed: agent=%s err=%v", trimmed, err)
+		return nil, err
+	}
+	a.scheduleAutoBackup()
+	a.logInfof("sync mcp target completed: agent=%s success=%t", trimmed, res != nil && res.Success)
+	return res, nil
+}
+
 func (a *App) GetAgentMCPPreview(agentName string) (*mcpapp.AgentMCPPreview, error) {
 	trimmed := strings.TrimSpace(agentName)
 	a.logInfof("agent mcp preview load started: agent=%s", trimmed)

@@ -100,6 +100,36 @@ func TestPushSelectionToAgentLeavesAgentPendingWhenSelectionIsPartial(t *testing
 	assert.Equal(t, "pendingPush", status)
 }
 
+func TestPushToAgentSkipsModuleFilesWhenRulesDirIsEmpty(t *testing.T) {
+	storage := &testMemoryStorage{
+		main: &domain.MainMemory{Content: "Main memory", UpdatedAt: time.Now()},
+		modules: map[string]*domain.ModuleMemory{
+			"style": {Name: "style", Content: "Style rules", Enabled: true, UpdatedAt: time.Now()},
+		},
+		pushState: make(map[string]domain.MemoryPushState),
+	}
+	pusher := &recordingPusher{}
+	service := NewPushService(storage, testAgentConfigGateway{
+		agents: map[string]gatewayport.AgentMemoryConfig{
+			"custom-agent": {
+				AgentType:  "custom-agent",
+				MemoryPath: "/tmp/AGENTS.md",
+				RulesDir:   "",
+			},
+		},
+	}, func(agentType string) (gatewayport.AgentMemoryPusher, bool) {
+		return pusher, true
+	})
+
+	require.NoError(t, service.PushToAgent("custom-agent"))
+	assert.Empty(t, pusher.pushedModules)
+	assert.Equal(t, "<skillflow-managed>\nMain memory\n</skillflow-managed>", pusher.mainContent)
+
+	status, err := service.GetPushStatus("custom-agent")
+	require.NoError(t, err)
+	assert.Equal(t, "synced", status)
+}
+
 type testMemoryStorage struct {
 	main      *domain.MainMemory
 	modules   map[string]*domain.ModuleMemory

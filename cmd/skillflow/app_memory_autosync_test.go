@@ -83,6 +83,38 @@ func TestSaveMemoryPushConfigAutoPushesExistingMemoryImmediately(t *testing.T) {
 	assert.FileExists(t, filepath.Join(dataDir, "codex", "rules", "sf-style.md"))
 }
 
+func TestSaveMemoryPushConfigReturnsErrorWhenImmediatePushFails(t *testing.T) {
+	dataDir := t.TempDir()
+	blockingFile := filepath.Join(dataDir, "not-a-dir")
+	require.NoError(t, os.WriteFile(blockingFile, []byte("x"), 0o644))
+
+	svc := config.NewService(dataDir)
+	cfg := config.DefaultConfig(dataDir)
+	cfg.Agents = []config.AgentConfig{
+		{
+			Name:       "codex",
+			MemoryPath: filepath.Join(blockingFile, "AGENTS.md"),
+			RulesDir:   filepath.Join(dataDir, "codex", "rules"),
+			Enabled:    true,
+		},
+	}
+	require.NoError(t, svc.Save(cfg))
+
+	app := NewApp()
+	app.config = svc
+	app.memoryService, app.memoryPushService = newTestMemoryServices(app)
+
+	_, err := app.memoryService.SaveMainMemory("Main memory")
+	require.NoError(t, err)
+
+	err = app.SaveMemoryPushConfig("codex", string(memorydomain.PushModeTakeover), true)
+	require.Error(t, err)
+
+	status, statusErr := app.memoryPushService.GetPushStatus("codex")
+	require.NoError(t, statusErr)
+	assert.Equal(t, "neverPushed", status)
+}
+
 func TestSetModuleMemoryEnabledFalseRemovesModuleFromAutoPushAgents(t *testing.T) {
 	dataDir := t.TempDir()
 	svc := config.NewService(dataDir)

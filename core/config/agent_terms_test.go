@@ -73,7 +73,7 @@ func TestDefaultConfigIncludesCopilotAgentPaths(t *testing.T) {
 	assert.Contains(t, profile.ScanDirs, filepath.Join(home, ".agents", "skills"))
 	assert.NotContains(t, profile.ScanDirs, profile.PushDir)
 	assert.Equal(t, filepath.Join(home, ".copilot", "copilot-instructions.md"), profile.MemoryPath)
-	assert.Empty(t, profile.RulesDir)
+	assert.Equal(t, filepath.Join(home, ".copilot", "rules"), profile.RulesDir)
 }
 
 func TestDefaultConfigIncludesPiAgentPaths(t *testing.T) {
@@ -90,7 +90,7 @@ func TestDefaultConfigIncludesPiAgentPaths(t *testing.T) {
 	assert.Contains(t, profile.ScanDirs, filepath.Join(home, ".pi", "agent", "skills"))
 	assert.Contains(t, profile.ScanDirs, filepath.Join(home, ".agents", "skills"))
 	assert.Equal(t, filepath.Join(home, ".pi", "agent", "AGENTS.md"), profile.MemoryPath)
-	assert.Empty(t, profile.RulesDir)
+	assert.Equal(t, filepath.Join(home, ".pi", "agent", "rules"), profile.RulesDir)
 
 	// MCPConfigPath is filled from the built-in defaults during Load's merge.
 	svc := config.NewService(dir)
@@ -116,7 +116,7 @@ func TestDefaultConfigIncludesDeepSeekHarnessAgentPaths(t *testing.T) {
 	assert.Contains(t, profile.ScanDirs, filepath.Join(home, ".dsh", "skills"))
 	assert.Contains(t, profile.ScanDirs, filepath.Join(home, ".agents", "skills"))
 	assert.Equal(t, filepath.Join(home, ".dsh", "AGENTS.md"), profile.MemoryPath)
-	assert.Empty(t, profile.RulesDir)
+	assert.Equal(t, filepath.Join(home, ".dsh", "rules"), profile.RulesDir)
 
 	// DSH has no first-party MCP config file; Load's merge must leave it empty.
 	svc := config.NewService(dir)

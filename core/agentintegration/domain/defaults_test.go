@@ -55,7 +55,7 @@ func TestDefaultProfileUsesExpectedDirectoriesForPiAndDeepSeekHarness(t *testing
 		filepath.Join(home, ".agents", "skills"),
 	}, pi.ScanDirs)
 	assert.Equal(t, filepath.Join(home, ".pi", "agent", "AGENTS.md"), pi.MemoryPath)
-	assert.Empty(t, pi.RulesDir)
+	assert.Equal(t, filepath.Join(home, ".pi", "agent", "rules"), pi.RulesDir)
 	assert.Empty(t, pi.AgentsDir)
 	assert.Equal(t, filepath.Join(home, ".pi", "agent", "mcp.json"), pi.MCPConfigPath)
 
@@ -68,7 +68,7 @@ func TestDefaultProfileUsesExpectedDirectoriesForPiAndDeepSeekHarness(t *testing
 		filepath.Join(home, ".agents", "skills"),
 	}, dsh.ScanDirs)
 	assert.Equal(t, filepath.Join(home, ".dsh", "AGENTS.md"), dsh.MemoryPath)
-	assert.Empty(t, dsh.RulesDir)
+	assert.Equal(t, filepath.Join(home, ".dsh", "rules"), dsh.RulesDir)
 	assert.Empty(t, dsh.AgentsDir)
 	assert.Empty(t, dsh.MCPConfigPath)
 }
@@ -91,7 +91,7 @@ func TestDefaultProfileUsesExpectedDirectoriesForCopilot(t *testing.T) {
 		builtinDir,
 	}, copilot.ScanDirs)
 	assert.Equal(t, filepath.Join(home, ".copilot", "copilot-instructions.md"), copilot.MemoryPath)
-	assert.Empty(t, copilot.RulesDir)
+	assert.Equal(t, filepath.Join(home, ".copilot", "rules"), copilot.RulesDir)
 }
 
 func TestDefaultProfileReturnsEmptyForUnknownAgent(t *testing.T) {

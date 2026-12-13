@@ -48,6 +48,7 @@ import {
   SaveMCPServer,
   ScanAllAgentMCPServers,
   SetMCPServerEnabled,
+  SyncMCPTarget,
   UpdateMCPServerAgents,
 } from '../lib/backend'
 import {
@@ -388,12 +389,27 @@ export default function MCP() {
     }
   }
 
+  const handleSyncTarget = async (agentName: string) => {
+    try {
+      const res = await SyncMCPTarget(agentName)
+      if (res && !res.success) {
+        showBanner('error', `${agentName}: ${res.error || 'sync failed'}`)
+      } else {
+        showBanner('success', t('mcp.syncTargetSuccess', { agent: agentName }))
+      }
+      await reloadAll()
+    } catch (err: any) {
+      showBanner('error', String(err?.message ?? err))
+    }
+  }
+
   // ── Batch Push ─────────────────────────────────────────────────────────────
 
   const enterBatchMode = () => {
     setBatchMode(true)
     setSelectedServers(selectAllReadyVisibleServers(visibleServers.filter(s => s.enabled)))
-    setSelectedAgents(targets.map(item => item.agentName))
+    const manualAgents = targets.filter(item => !item.autoPush).map(item => item.agentName)
+    setSelectedAgents(manualAgents.length > 0 ? manualAgents : targets.map(item => item.agentName))
   }
 
   const exitBatchMode = () => {
@@ -655,12 +671,24 @@ export default function MCP() {
     }
   }
 
-  const renderSyncStatusBadge = (status: string) => {
-    switch (status) {
+  const renderSyncStatusBadge = (target: TargetStatusItem) => {
+    switch (target.status) {
       case 'synced':
         return (
           <span className="text-[11px] px-2 py-0.5 rounded-full" style={{ background: 'rgba(52,211,153,0.14)', color: 'var(--color-success)' }}>
-            ✓ {t('mcp.statusSynced')}
+            ✓ {t('mcp.statusSynced', { count: target.managedCount })}
+          </span>
+        )
+      case 'idle':
+        return (
+          <span className="text-[11px] px-2 py-0.5 rounded-full" style={{ background: 'var(--bg-surface)', color: 'var(--text-muted)' }}>
+            {t('mcp.statusIdle')}
+          </span>
+        )
+      case 'manual':
+        return (
+          <span className="text-[11px] px-2 py-0.5 rounded-full" style={{ background: 'var(--bg-surface)', color: 'var(--text-secondary)' }}>
+            {t('mcp.statusManual', { count: target.managedCount })}
           </span>
         )
       case 'pendingSecrets':
@@ -842,6 +870,11 @@ export default function MCP() {
                     >
                       <ToolIcon name={target.agentName} size={18} />
                       <span>{target.agentName}</span>
+                      {target.autoPush && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-surface)', color: 'var(--text-muted)' }}>
+                          {t('mcp.batchAutoManagedTag')}
+                        </span>
+                      )}
                       {checked && <Check size={12} />}
                     </button>
                   )
@@ -870,7 +903,15 @@ export default function MCP() {
                         <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
                           {target.agentName}
                         </span>
-                        {renderSyncStatusBadge(target.status)}
+                        {renderSyncStatusBadge(target)}
+                        {!target.autoPush && target.status === 'pendingPush' && (
+                          <GlassButton
+                            size="sm"
+                            onClick={() => void handleSyncTarget(target.agentName)}
+                          >
+                            {t('mcp.syncTargetNow')}
+                          </GlassButton>
+                        )}
                       </div>
                       <GlassTabs
                         aria-label={`${t('mcp.autoSyncTitle')} (${target.agentName})`}

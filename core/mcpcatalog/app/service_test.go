@@ -225,3 +225,88 @@ func TestImportParsedCandidatesSavesToLibraryOnlyWithoutPushingToAgents(t *testi
 		assert.True(t, os.IsNotExist(statErr), "agent config %s should not be touched by library import", tgt.Name)
 	}
 }
+
+func TestManualAndIdleTargetStatusesAndReconcileManagedAgent(t *testing.T) {
+	svc, _, targets := newTestMCPService(t)
+
+	_, err := svc.SaveServer(mcpapp.SaveServerCommand{
+		Name:      "alpha",
+		Enabled:   true,
+		Transport: "stdio",
+		Command:   "npx",
+		Args:      []string{"-y", "alpha"},
+	})
+	require.NoError(t, err)
+	_, err = svc.SaveServer(mcpapp.SaveServerCommand{
+		Name:      "beta",
+		Enabled:   true,
+		Transport: "stdio",
+		Command:   "npx",
+		Args:      []string{"-y", "beta"},
+	})
+	require.NoError(t, err)
+
+	// Manually distribute only "alpha" to codex (codex has autoPush=false)
+	_, err = svc.PushServers(mcpapp.PushCommand{
+		ServerNames: []string{"alpha"},
+		AgentNames:  []string{"codex"},
+		Mode:        "merge",
+	}, targets)
+	require.NoError(t, err)
+
+	// Modifying unrelated "beta" must keep codex in "manual" (not "pendingPush")
+	_, err = svc.SaveServer(mcpapp.SaveServerCommand{
+		OriginalName: "beta",
+		Name:         "beta",
+		Enabled:      true,
+		Transport:    "stdio",
+		Command:      "uvx",
+		Args:         []string{"beta"},
+	})
+	require.NoError(t, err)
+
+	statuses, err := svc.ListTargetStatuses(targets)
+	require.NoError(t, err)
+	statusByAgent := make(map[string]*mcpapp.TargetStatusView, len(statuses))
+	for _, st := range statuses {
+		statusByAgent[st.AgentName] = st
+	}
+	assert.Equal(t, string(domain.SyncStatusManual), statusByAgent["codex"].Status)
+	assert.Equal(t, 1, statusByAgent["codex"].ManagedCount)
+	assert.Equal(t, string(domain.SyncStatusNeverPushed), statusByAgent["claude-code"].Status)
+
+	// Disabling "alpha" marks manual codex as pendingPush (needs sync to remove alpha)
+	_, err = svc.SetServerEnabled("alpha", false)
+	require.NoError(t, err)
+
+	statuses, err = svc.ListTargetStatuses(targets)
+	require.NoError(t, err)
+	for _, st := range statuses {
+		statusByAgent[st.AgentName] = st
+	}
+	assert.Equal(t, string(domain.SyncStatusPendingPush), statusByAgent["codex"].Status)
+
+	// ReconcileManagedAgent removes disabled "alpha" from codex without touching other servers
+	res, err := svc.ReconcileManagedAgent("codex", targets)
+	require.NoError(t, err)
+	assert.True(t, res.Success)
+
+	statuses, err = svc.ListTargetStatuses(targets)
+	require.NoError(t, err)
+	for _, st := range statuses {
+		statusByAgent[st.AgentName] = st
+	}
+	assert.Equal(t, string(domain.SyncStatusNeverPushed), statusByAgent["codex"].Status)
+	assert.Equal(t, 0, statusByAgent["codex"].ManagedCount)
+
+	// Enabling auto-sync on claude-code when all servers are disabled reports "idle", not "synced"
+	_, err = svc.SetServerEnabled("beta", false)
+	require.NoError(t, err)
+	require.NoError(t, svc.SavePushConfig("claude-code", "merge", true, targets))
+	statuses, err = svc.ListTargetStatuses(targets)
+	require.NoError(t, err)
+	for _, st := range statuses {
+		statusByAgent[st.AgentName] = st
+	}
+	assert.Equal(t, string(domain.SyncStatusIdle), statusByAgent["claude-code"].Status)
+}

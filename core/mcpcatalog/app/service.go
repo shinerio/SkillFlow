@@ -479,9 +479,11 @@ func (s *Service) ListTargetStatuses(targets []AgentTarget) ([]*TargetStatusView
 		return nil, err
 	}
 
+	byName := make(map[string]*domain.MCPServer, len(servers))
 	var readyBaseline []domain.ResolvedMCPServer
 	hasEnabledMissingSecrets := false
 	for _, srv := range servers {
+		byName[srv.Name] = srv
 		if !srv.Enabled {
 			continue
 		}
@@ -501,16 +503,20 @@ func (s *Service) ListTargetStatuses(targets []AgentTarget) ([]*TargetStatusView
 		mode := domain.NormalizePushMode(string(cfg.Mode))
 		st := local.PushState[target.Name]
 
-		status := domain.SyncStatusNeverPushed
-		switch {
-		case hasEnabledMissingSecrets && (cfg.AutoPush || !st.LastPushedAt.IsZero()):
-			status = domain.SyncStatusPendingSecrets
-		case st.LastPushedAt.IsZero() && len(st.ManagedServers) == 0:
-			status = domain.SyncStatusNeverPushed
-		case st.LastPushedHash == baselineHash:
-			status = domain.SyncStatusSynced
-		default:
-			status = domain.SyncStatusPendingPush
+		var status domain.SyncStatus
+		if cfg.AutoPush {
+			switch {
+			case hasEnabledMissingSecrets:
+				status = domain.SyncStatusPendingSecrets
+			case len(readyBaseline) == 0 && len(st.ManagedServers) == 0:
+				status = domain.SyncStatusIdle
+			case st.LastPushedHash == baselineHash:
+				status = domain.SyncStatusSynced
+			default:
+				status = domain.SyncStatusPendingPush
+			}
+		} else {
+			status = evaluateManualTargetStatus(byName, local, st)
 		}
 
 		lastPushed := ""
@@ -899,6 +905,123 @@ func (s *Service) SyncAutoPushAgents(targets []AgentTarget) ([]*PushAgentResult,
 		}
 	}
 	return results, nil
+}
+
+func evaluateManualTargetStatus(byName map[string]*domain.MCPServer, local *repository.LocalData, st domain.AgentPushState) domain.SyncStatus {
+	if len(st.ManagedServers) == 0 {
+		return domain.SyncStatusNeverPushed
+	}
+	resolved := make([]domain.ResolvedMCPServer, 0, len(st.ManagedServers))
+	hasMissingSecrets := false
+	hasRemovedOrDisabled := false
+	for _, name := range st.ManagedServers {
+		srv, ok := byName[name]
+		if !ok || !srv.Enabled {
+			hasRemovedOrDisabled = true
+			continue
+		}
+		r, err := srv.Resolve(local.Secrets[name])
+		if err != nil {
+			hasMissingSecrets = true
+			continue
+		}
+		resolved = append(resolved, r)
+	}
+	if hasMissingSecrets {
+		return domain.SyncStatusPendingSecrets
+	}
+	if hasRemovedOrDisabled {
+		return domain.SyncStatusPendingPush
+	}
+	if st.LastPushedHash == domain.ComputeResolvedSnapshotHash(resolved) {
+		return domain.SyncStatusManual
+	}
+	return domain.SyncStatusPendingPush
+}
+
+// ReconcileManagedAgent reconciles a single agent target against its currently enabled managed servers
+// (or all enabled library servers when AutoPush is enabled).
+func (s *Service) ReconcileManagedAgent(agentName string, targets []AgentTarget) (*PushAgentResult, error) {
+	trimmedAgent := strings.TrimSpace(agentName)
+	selected, err := selectTargets(FilterValidTargets(targets), []string{trimmedAgent})
+	if err != nil {
+		return nil, err
+	}
+	target := selected[0]
+
+	servers, err := s.repo.ListServers()
+	if err != nil {
+		return nil, err
+	}
+	local, err := s.repo.LoadLocalData()
+	if err != nil {
+		return nil, err
+	}
+
+	cfg := local.PushConfigs[target.Name]
+	if cfg.AutoPush {
+		results, syncErr := s.SyncAutoPushAgents([]AgentTarget{target})
+		if syncErr != nil {
+			return nil, syncErr
+		}
+		if len(results) > 0 {
+			return results[0], nil
+		}
+		return &PushAgentResult{AgentName: target.Name, Success: true}, nil
+	}
+
+	byName := make(map[string]*domain.MCPServer, len(servers))
+	for _, srv := range servers {
+		byName[srv.Name] = srv
+	}
+	st := local.PushState[target.Name]
+	var desired []domain.ResolvedMCPServer
+	var preserveMissing []string
+	for _, name := range st.ManagedServers {
+		srv, ok := byName[name]
+		if !ok || !srv.Enabled {
+			continue
+		}
+		resolved, resErr := srv.Resolve(local.Secrets[name])
+		if resErr != nil {
+			preserveMissing = append(preserveMissing, name)
+			continue
+		}
+		desired = append(desired, resolved)
+	}
+
+	adapter := s.adapters.ForAgent(target.Name, target.Custom)
+	res, applyErr := adapter.ApplyServers(gateway.ApplyRequest{
+		ConfigPath:      target.MCPConfigPath,
+		BackupDir:       s.backupDir,
+		AgentName:       target.Name,
+		Operation:       gateway.ApplyOperationReconcile,
+		Desired:         desired,
+		PrevManaged:     st.ManagedServers,
+		PreserveManaged: preserveMissing,
+	})
+	if applyErr != nil {
+		return &PushAgentResult{
+			AgentName: target.Name,
+			Success:   false,
+			Error:     applyErr.Error(),
+		}, nil
+	}
+
+	st.ManagedServers = res.ManagedServers
+	st.LastPushedAt = s.nowFn()
+	st.LastPushedHash = s.computeManagedSnapshotHash(servers, local, st.ManagedServers)
+	local.PushState[target.Name] = st
+	if err := s.repo.SaveLocalData(local); err != nil {
+		return nil, err
+	}
+
+	return &PushAgentResult{
+		AgentName: target.Name,
+		Success:   true,
+		Conflicts: res.Conflicts,
+		Warnings:  res.Warnings,
+	}, nil
 }
 
 // GetAgentPreview reads an agent's actual on-disk MCP configuration and correlates managed & library status.
