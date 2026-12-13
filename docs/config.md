@@ -700,7 +700,7 @@ Location: `<AppDataDir>/personas/<id>/`
 Sync-safe mirror for managed **Personas** (Orca bots, OpenClaw workspaces, Hermes Agent profiles, or custom persona folders).
 
 - `persona.json` stores `id`, `platform` (`orca` | `openclaw` | `hermes` | `custom`), `slug`, `name`, `description`, `avatar`, `agent`, optional `syncRules`, `createdAt`, and `updatedAt`. It never stores machine-specific absolute paths.
-- `files/**` mirrors included relative files (`bot.json`, `AGENTS.md`, `CLAUDE.md`, `SOUL.md`, `MEMORY.md`, `memory/**`, `skills/**`, `import/**`, etc.).
+- `files/**` mirrors included relative files per platform policy (for **Orca**: `SOUL.md`, `MEMORY.md`, `memory/**`, `skills/**`, `import/**`, and encrypted `.orca/bot-tools.json`, intentionally excluding Orca-generated host files `bot.json`, `AGENTS.md`, and `CLAUDE.md`; for **OpenClaw** / **Hermes** / **Custom**: `AGENTS.md`, `SOUL.md`, `MEMORY.md`, `memory/**` / `memories/**`, `skills/**`, etc.).
 - Sensitive files declared by platform policy (such as Orca `.orca/bot-tools.json` or Hermes `config.yaml`) are stored as `*.sfenc` JSON envelopes encrypted with `AES-256-GCM` under the Master Password Vault and authenticated with AAD `persona:<id>:<relPath>`.
 - Runtime projection symlinks (such as Orca `.agents/skills/*` and `.claude/skills/*`) are excluded from the mirror and reconstructed locally on sync/restore.
 
@@ -710,7 +710,7 @@ Locations: `<AppDataDir>/personas_local.json` and `<AppDataDir>/personas/<id>/sy
 
 Local-only persona state (both match `*local.json` and are excluded from cloud backup and Git sync):
 
-- `personas_local.json` stores local `platformRoots` (`orca`, `openclaw`, `hermes`) and per-persona `bindings` (`localPath`, `lastSyncedAt`, `lastSyncError`). Default roots adapt per OS and honor official env overrides:
+- `personas_local.json` stores local `platformRoots` (`orca`, `openclaw`, `hermes`) and per-persona `bindings` (`localPath`, `autoSync`, `lastSyncedAt`, `lastSyncError`). `autoSync` controls whether a bound persona participates in automatic sync (pre-backup collect, post-restore apply, and **Auto-Sync Now**) on this device only (defaults to `true`; manual **Sync Now** always works). Default roots adapt per OS and honor official env overrides:
   - **Orca**: `~/.orca/bots` (macOS/Linux) / `%USERPROFILE%\.orca\bots` (Windows)
   - **OpenClaw**: `$OPENCLAW_WORKSPACE_DIR` if set, else `~/.openclaw/workspace` (macOS/Linux) / `%USERPROFILE%\.openclaw\workspace` (Windows)
   - **Hermes Agent**: `$HERMES_HOME` if set, else `~/.hermes` (macOS/Linux) / `%LOCALAPPDATA%\hermes` (Windows)

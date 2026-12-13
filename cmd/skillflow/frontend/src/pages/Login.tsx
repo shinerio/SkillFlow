@@ -5,10 +5,11 @@ import { GlassInput } from '@/components/liquid-glass/glass-input'
 import wordmarkIcon from '../assets/branding/skillflow-wordmark-icon.png'
 import { useLanguage } from '../contexts/LanguageContext'
 
-export default function Login() {
+export default function Login({ source = '' }: { source?: string }) {
   const { t } = useLanguage()
   const [token, setToken] = useState('')
   const [error, setError] = useState('')
+  const isMaster = source === 'master' || source === ''
 
   // Returns the real sign-in promise: a rejection (bad token or network failure)
   // keeps the button out of its success state and shows the message below.
@@ -27,8 +28,9 @@ export default function Login() {
       throw new Error(t('web.login.failed'))
     }
     if (!response.ok) {
-      setError(t('web.login.invalid'))
-      throw new Error(t('web.login.invalid'))
+      const msg = isMaster ? t('web.login.masterInvalid') : t('web.login.invalid')
+      setError(msg)
+      throw new Error(msg)
     }
     window.location.reload()
   }
@@ -68,7 +70,9 @@ export default function Login() {
           </div>
         </div>
         <Field name="access-token">
-          <FieldLabel className="mb-2 block text-sm font-medium">{t('web.login.token')}</FieldLabel>
+          <FieldLabel className="mb-2 block text-sm font-medium">
+            {isMaster ? t('web.login.masterPassword') : t('web.login.token')}
+          </FieldLabel>
           <GlassInput
             type="password"
             value={token}
@@ -91,7 +95,9 @@ export default function Login() {
             {t('web.login.submit')}
           </GlassActionButton>
         </div>
-        <p className="text-xs mt-4 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{t('web.login.hint')}</p>
+        <p className="text-xs mt-4 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+          {isMaster ? t('web.login.masterHint') : t('web.login.hint')}
+        </p>
       </form>
     </div>
   )

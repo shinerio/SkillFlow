@@ -21,6 +21,7 @@ import (
 	daemonruntime "github.com/shinerio/skillflow/core/platform/daemon"
 	"github.com/shinerio/skillflow/core/platform/eventbus"
 	daemonipc "github.com/shinerio/skillflow/core/platform/ipc"
+	"github.com/shinerio/skillflow/core/platform/vault"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -178,7 +179,7 @@ func stubDaemonHostRoutes(t *testing.T) (*daemonruntime.Runtime, *App) {
 	return rt, app
 }
 
-func TestStartServerLoopbackWithoutTokenWritesRandomTokenToStateFile(t *testing.T) {
+func TestStartServerLoopbackWithoutMasterPasswordDoesNotGenerateRandomToken(t *testing.T) {
 	stubDaemonHostRoutes(t)
 
 	instance, err := startServer(serverConfig{listen: "127.0.0.1:0"})
@@ -186,26 +187,105 @@ func TestStartServerLoopbackWithoutTokenWritesRandomTokenToStateFile(t *testing.
 	t.Cleanup(func() { instance.shutdown(context.Background()) })
 
 	assert.True(t, instance.loopback)
-	assert.Equal(t, filepath.Join(appdata.Dir(), "runtime", "daemon-service.json"), instance.statePath)
-
-	endpoint, err := daemonipc.ReadEndpoint(instance.statePath)
-	require.NoError(t, err)
-	assert.Equal(t, instance.addr, endpoint.Address)
-	token := instance.host.service.Token()
-	assert.NotEmpty(t, token)
-	assert.Equal(t, token, endpoint.Token, "operator discovers the generated token through the state file")
+	assert.Empty(t, instance.host.service.Token(), "headless server must not generate a random token")
+	_, err = os.Stat(instance.statePath)
+	assert.True(t, os.IsNotExist(err), "headless server must not write daemon-service.json")
 
 	base := "http://" + instance.addr
 	assertGetBody(t, base+"/healthz", http.StatusOK, `"ok":true`)
 	assertGetBody(t, base+"/healthz", http.StatusOK, `"version":"`+Version+`"`)
 	assertGetBody(t, base+"/", http.StatusOK, "<body>server</body>")
 
-	// Loopback without a configured token is explicitly allowed to work
-	// without login; non-loopback deployments require a token at startup.
+	// Loopback without a configured master password/token is allowed to work
+	// without login so the operator can set the master password locally.
 	status, _ := postServerInvoke(base, "", "GetConfig")
 	assert.Equal(t, http.StatusOK, status)
-	status, _ = postServerInvoke(base, token, "NoSuchMethod")
+	status, _ = postServerInvoke(base, "", "NoSuchMethod")
 	assert.Equal(t, http.StatusNotFound, status)
+}
+
+func TestStartServerRemoteUsesMasterPasswordAndUnlocksVault(t *testing.T) {
+	rt, _ := stubDaemonHostRoutes(t)
+
+	// Initialize vault.json (simulating a synced or previously initialized host).
+	v := vault.NewManager(rt.DataDir)
+	require.NoError(t, v.Initialize("my-master-secret"))
+	v.Lock()
+
+	probe, err := net.Listen("tcp", "0.0.0.0:0")
+	if err != nil {
+		t.Skipf("cannot bind a non-loopback address in this environment: %v", err)
+	}
+	addr := probe.Addr().String()
+	require.NoError(t, probe.Close())
+
+	instance, err := startServer(serverConfig{listen: addr})
+	require.NoError(t, err)
+	t.Cleanup(func() { instance.shutdown(context.Background()) })
+
+	assert.False(t, instance.loopback)
+	assert.Equal(t, tokenSourceMaster, instance.cfg.tokenSource)
+	assert.Empty(t, instance.host.service.Token(), "must not generate random token when using master password")
+	_, err = os.Stat(instance.statePath)
+	assert.True(t, os.IsNotExist(err), "must not write daemon-service.json")
+	assert.False(t, instance.host.app.GetVaultStatus().Unlocked, "vault starts locked until master password login")
+
+	base := "http://" + instance.addr
+	// Empty token header must be rejected!
+	status, _ := postServerInvoke(base, "", "GetConfig")
+	assert.Equal(t, http.StatusUnauthorized, status)
+
+	// Wrong master password rejected on /api/session.
+	badResp, err := http.Post(base+"/api/session", "application/json", strings.NewReader(`{"token":"wrong-password"}`))
+	require.NoError(t, err)
+	_ = badResp.Body.Close()
+	assert.Equal(t, http.StatusUnauthorized, badResp.StatusCode)
+	assert.False(t, instance.host.app.GetVaultStatus().Unlocked)
+
+	// Correct master password succeeds, issues session cookie, AND unlocks the vault.
+	okResp, err := http.Post(base+"/api/session", "application/json", strings.NewReader(`{"token":"my-master-secret"}`))
+	require.NoError(t, err)
+	defer okResp.Body.Close()
+	assert.Equal(t, http.StatusOK, okResp.StatusCode)
+	require.NotEmpty(t, okResp.Cookies())
+	assert.True(t, instance.host.app.GetVaultStatus().Unlocked, "logging in with master password unlocks vault")
+
+	// Session cookie authorizes /invoke.
+	req, err := http.NewRequest(http.MethodPost, base+"/invoke", strings.NewReader(`{"method":"GetVaultStatus"}`))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/json")
+	for _, c := range okResp.Cookies() {
+		req.AddCookie(c)
+	}
+	invResp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer invResp.Body.Close()
+	assert.Equal(t, http.StatusOK, invResp.StatusCode)
+	bodyBytes, _ := io.ReadAll(invResp.Body)
+	assert.Contains(t, string(bodyBytes), `"unlocked":true`)
+
+	output := captureStdout(t, instance.reportStartup)
+	assert.Contains(t, output, "master password (vault.json)")
+	assert.NotContains(t, output, "my-master-secret")
+}
+
+func TestStartServerInitializesVaultFromMasterPasswordEnv(t *testing.T) {
+	rt, _ := stubDaemonHostRoutes(t)
+
+	probe, err := net.Listen("tcp", "0.0.0.0:0")
+	if err != nil {
+		t.Skipf("cannot bind a non-loopback address in this environment: %v", err)
+	}
+	addr := probe.Addr().String()
+	require.NoError(t, probe.Close())
+
+	instance, err := startServer(serverConfig{listen: addr, masterPassword: "boot-master-password"})
+	require.NoError(t, err)
+	t.Cleanup(func() { instance.shutdown(context.Background()) })
+
+	assert.Equal(t, tokenSourceMaster, instance.cfg.tokenSource)
+	assert.FileExists(t, filepath.Join(rt.DataDir, "vault.json"))
+	assert.False(t, instance.host.app.GetVaultStatus().Unlocked, "vault starts locked after first-boot initialization")
 }
 
 func TestStartServerHonoursConfiguredTokenAndDataDir(t *testing.T) {

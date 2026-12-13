@@ -263,6 +263,8 @@ export function SetMCPServerEnabled(arg1:string,arg2:boolean):Promise<app.Server
 
 export function SetModuleMemoryEnabled(arg1:string,arg2:boolean):Promise<main.ModuleMemoryDTO>;
 
+export function SetPersonaAutoSync(arg1:string,arg2:boolean):Promise<domain.PersonaSummary>;
+
 export function SetSkippedUpdateVersion(arg1:string):Promise<void>;
 
 export function SwitchBuiltinSubagentSource(arg1:string,arg2:string):Promise<app.SyncResult>;
@@ -270,6 +272,8 @@ export function SwitchBuiltinSubagentSource(arg1:string,arg2:string):Promise<app
 export function SyncAllPersonas():Promise<Array<domain.SyncReport>>;
 
 export function SyncBuiltinSubagentRepo(arg1:string):Promise<app.SyncResult>;
+
+export function SyncMCPTarget(arg1:string):Promise<app.PushAgentResult>;
 
 export function SyncPersona(arg1:string):Promise<domain.SyncReport>;
 

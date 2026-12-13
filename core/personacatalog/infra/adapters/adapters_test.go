@@ -58,3 +58,14 @@ func TestExpandPathSupportsTildeAndEnvVars(t *testing.T) {
 	assert.Equal(t, filepath.Clean("/tmp/sf-cross-os/bots"), ExpandPath("%SF_TEST_ROOT%/bots"))
 	assert.Equal(t, filepath.Clean("/tmp/sf-cross-os/bots"), ExpandPath("$SF_TEST_ROOT/bots"))
 }
+
+func TestIsOrcaStarterSeed(t *testing.T) {
+	assert.True(t, IsOrcaStarterSeed("SOUL.md", []byte("# Review\n\nDescribe Review here: what it is for, how it talks, and what it must never do.\n")))
+	assert.True(t, IsOrcaStarterSeed("SOUL.md", []byte("# Bug 调查\r\n\r\nDescribe Bug 调查 here: what it is for, how it talks, and what it must never do.\r\n")))
+	assert.False(t, IsOrcaStarterSeed("SOUL.md", []byte("# Review\n\nYou are a strict Go code reviewer.\n")))
+
+	assert.True(t, IsOrcaStarterSeed("MEMORY.md", []byte("# Memory\n\nOne line per fact, newest first. Longer notes go in memory/<topic>.md.\n")))
+	assert.True(t, IsOrcaStarterSeed("MEMORY.md", []byte("# Memory\r\n\r\nOne line per fact, newest first. Longer notes go in memory/<topic>.md.\r\n")))
+	assert.False(t, IsOrcaStarterSeed("MEMORY.md", []byte("# Memory\n\nOne line per fact, newest first. Longer notes go in memory/<topic>.md.\n- 2026-12-13 real fact\n")))
+	assert.False(t, IsOrcaStarterSeed("memory/topic.md", []byte("# Memory\n\nOne line per fact, newest first. Longer notes go in memory/<topic>.md.\n")))
+}

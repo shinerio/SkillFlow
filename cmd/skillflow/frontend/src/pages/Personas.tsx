@@ -5,6 +5,7 @@ import {
   BookOpen,
   Brain,
   Check,
+  Copy,
   Download,
   FileCode2,
   FolderOpen,
@@ -45,6 +46,7 @@ import {
   RemovePersonaSkill,
   ResolvePersonaConflict,
   SavePersonaFile,
+  SetPersonaAutoSync,
   SyncAllPersonas,
   SyncPersona,
   type DiscoveredPersona,
@@ -73,6 +75,7 @@ export default function Personas() {
   const [platformFilter, setPlatformFilter] = useState<'all' | PersonaPlatform>('all')
   const [syncingAll, setSyncingAll] = useState(false)
   const [syncingId, setSyncingId] = useState<string | null>(null)
+  const [togglingAutoSyncId, setTogglingAutoSyncId] = useState<string | null>(null)
 
   const [vaultStatus, setVaultStatus] = useState<VaultStatus>({ initialized: false, unlocked: false })
   const [vaultDialogOpen, setVaultDialogOpen] = useState(false)
@@ -88,6 +91,8 @@ export default function Personas() {
   const [restoreTarget, setRestoreTarget] = useState<PersonaSummary | null>(null)
   const [restorePath, setRestorePath] = useState('')
   const [restoring, setRestoring] = useState(false)
+  const [restoreLocalOrcaBots, setRestoreLocalOrcaBots] = useState<DiscoveredPersona[]>([])
+  const [restoreCheckingLocal, setRestoreCheckingLocal] = useState(false)
 
   // Delete dialog
   const [deleteTarget, setDeleteTarget] = useState<PersonaSummary | null>(null)
@@ -204,11 +209,15 @@ export default function Personas() {
     setSyncingAll(true)
     try {
       const reports = await SyncAllPersonas()
+      if (!reports || reports.length === 0) {
+        toast.info(t('personas.noAutoSyncEnabled'))
+        return
+      }
       let toMirror = 0
       let toLocal = 0
       let conflicts = 0
       let locked = 0
-      for (const r of reports ?? []) {
+      for (const r of reports) {
         toMirror += (r.localToMirror?.length ?? 0) + (r.deletedFromMirror?.length ?? 0)
         toLocal += (r.mirrorToLocal?.length ?? 0) + (r.deletedFromLocal?.length ?? 0)
         conflicts += r.conflicts?.length ?? 0
@@ -230,29 +239,95 @@ export default function Personas() {
     }
   }
 
+  const handleToggleAutoSync = async (p: PersonaSummary) => {
+    setTogglingAutoSyncId(p.id)
+    try {
+      const updated = await SetPersonaAutoSync(p.id, !p.autoSync)
+      setPersonas(prev => {
+        const next = prev.map(item => (item.id === updated.id ? updated : item))
+        cachedPersonas = next
+        return next
+      })
+      if (detail?.id === updated.id) {
+        setDetail(prev => (prev ? { ...prev, autoSync: updated.autoSync } : prev))
+      }
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    } finally {
+      setTogglingAutoSyncId(null)
+    }
+  }
+
   const handleSyncOne = async (personaID: string) => {
     setSyncingId(personaID)
     try {
       const report = await SyncPersona(personaID)
       notifyReport(report)
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    } finally {
       await loadList(true)
       if (detail?.id === personaID) {
         await refreshDetail(personaID, selectedFile)
       }
-    } catch (err: any) {
-      toast.error(String(err?.message ?? err))
-    } finally {
       setSyncingId(null)
+    }
+  }
+
+  const normalizePathForMatch = (raw: string) =>
+    raw.trim().replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+
+  const refreshLocalOrcaBotsForRestore = async (p: PersonaSummary, fallbackPath?: string) => {
+    setRestoreCheckingLocal(true)
+    try {
+      const items = await DiscoverPersonas()
+      const unmanagedOrca = (items ?? []).filter(item => item.platform === 'orca' && !item.alreadyManaged)
+      setRestoreLocalOrcaBots(unmanagedOrca)
+      if (fallbackPath !== undefined) {
+        const normFallback = normalizePathForMatch(fallbackPath)
+        const exact = unmanagedOrca.find(item => normalizePathForMatch(item.localPath) === normFallback)
+        const bySlugOrName = unmanagedOrca.find(
+          item => item.slug.toLowerCase() === p.slug.toLowerCase() || item.name.toLowerCase() === p.name.toLowerCase(),
+        )
+        setRestorePath((exact ?? bySlugOrName)?.localPath ?? fallbackPath)
+      }
+    } catch {
+      setRestoreLocalOrcaBots([])
+      if (fallbackPath !== undefined) {
+        setRestorePath(fallbackPath)
+      }
+    } finally {
+      setRestoreCheckingLocal(false)
     }
   }
 
   const handleOpenRestore = async (p: PersonaSummary) => {
     setRestoreTarget(p)
+    setRestoreLocalOrcaBots([])
+    let defPath = ''
     try {
-      const def = await GetPersonaDefaultRestorePath(p.id)
-      setRestorePath(def ?? '')
+      defPath = (await GetPersonaDefaultRestorePath(p.id)) ?? ''
     } catch {
-      setRestorePath('')
+      defPath = ''
+    }
+    setRestorePath(defPath)
+    if (p.platform === 'orca') {
+      await refreshLocalOrcaBotsForRestore(p, defPath)
+    }
+  }
+
+  const matchedLocalOrcaBot = useMemo(() => {
+    if (!restoreTarget || restoreTarget.platform !== 'orca' || !restorePath.trim()) return null
+    const norm = normalizePathForMatch(restorePath)
+    return restoreLocalOrcaBots.find(item => normalizePathForMatch(item.localPath) === norm) ?? null
+  }, [restoreTarget, restorePath, restoreLocalOrcaBots])
+
+  const handleCopyOrcaName = async (name: string) => {
+    try {
+      await navigator.clipboard.writeText(name)
+      toast.success(t('personas.restoreOrcaNameCopied'))
+    } catch {
+      toast.info(name)
     }
   }
 
@@ -586,7 +661,13 @@ export default function Personas() {
           <GlassButton size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" onClick={handleOpenDiscover} icon={<ScanSearch size={14} />}>
             {t('personas.discover')}
           </GlassButton>
-          <GlassButton size="sm" onClick={handleSyncAll} disabled={syncingAll} icon={<RefreshCw size={14} className={syncingAll ? 'animate-spin' : ''} />}>
+          <GlassButton
+            size="sm"
+            title={t('personas.syncAllHint')}
+            onClick={handleSyncAll}
+            disabled={syncingAll}
+            icon={<RefreshCw size={14} className={syncingAll ? 'animate-spin' : ''} />}
+          >
             {t('personas.syncAll')}
           </GlassButton>
         </div>
@@ -734,6 +815,15 @@ export default function Personas() {
                     </>
                   )}
                 </div>
+                {p.lastSyncError && (
+                  <p
+                    className="truncate rounded-md px-2 py-1 text-[11px]"
+                    title={p.lastSyncError}
+                    style={{ color: 'var(--color-error)', background: 'rgba(248,113,113,0.1)' }}
+                  >
+                    {p.lastSyncError}
+                  </p>
+                )}
               </div>
 
               <div
@@ -772,7 +862,35 @@ export default function Personas() {
                   )}
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-2">
+                  {p.bound && (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={p.autoSync}
+                      disabled={togglingAutoSyncId === p.id}
+                      title={t('personas.autoSyncTooltip')}
+                      onClick={() => void handleToggleAutoSync(p)}
+                      className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-60"
+                      style={{
+                        color: p.autoSync ? 'var(--accent-primary)' : 'var(--text-muted)',
+                        background: p.autoSync ? 'var(--accent-glow)' : 'var(--bg-elevated)',
+                        border: p.autoSync ? '1px solid var(--border-accent)' : '1px solid var(--border-base)',
+                      }}
+                    >
+                      <span
+                        className="relative inline-flex h-3.5 w-6 shrink-0 items-center rounded-full transition-colors"
+                        style={{ background: p.autoSync ? 'var(--accent-primary)' : 'var(--border-base)' }}
+                      >
+                        <span
+                          className={`inline-block h-2.5 w-2.5 rounded-full bg-white transition-transform ${
+                            p.autoSync ? 'translate-x-3' : 'translate-x-0.5'
+                          }`}
+                        />
+                      </span>
+                      <span>{t('personas.autoSyncLabel')}</span>
+                    </button>
+                  )}
                   {p.bound && p.localPath && (
                     <GlassButton
                       size="sm"
@@ -868,9 +986,117 @@ export default function Personas() {
 
       {/* Restore Unbound Persona Dialog */}
       <GlassDialog open={restoreTarget !== null} onOpenChange={open => { if (!open) setRestoreTarget(null) }}>
-        <GlassDialogContent className="w-[min(32rem,calc(100%-2rem))]">
+        <GlassDialogContent className={restoreTarget?.platform === 'orca' ? 'w-[min(38rem,calc(100%-2rem))]' : 'w-[min(32rem,calc(100%-2rem))]'}>
           <GlassDialogTitle>{t('personas.restoreTitle')}</GlassDialogTitle>
           <GlassDialogDescription>{t('personas.restoreDesc')}</GlassDialogDescription>
+          {restoreTarget?.platform === 'orca' && (
+            <div
+              className="flex flex-col gap-2.5 rounded-xl p-3.5 text-xs"
+              style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {t('personas.restoreOrcaGuideTitle')}
+                </span>
+                <GlassButton
+                  type="button"
+                  size="sm"
+                  disabled={restoreCheckingLocal}
+                  onClick={() => void refreshLocalOrcaBotsForRestore(restoreTarget)}
+                  icon={<RefreshCw size={12} className={restoreCheckingLocal ? 'animate-spin' : ''} />}
+                >
+                  {t('personas.restoreOrcaRecheck')}
+                </GlassButton>
+              </div>
+              <p className="leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                {t('personas.restoreOrcaStep1')}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px]"
+                  style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
+                >
+                  <span style={{ color: 'var(--text-muted)' }}>{t('personas.restoreOrcaRefName')}:</span>
+                  <strong className="font-semibold">{restoreTarget.name}</strong>
+                  <button
+                    type="button"
+                    title={t('personas.restoreOrcaCopyName')}
+                    onClick={() => void handleCopyOrcaName(restoreTarget.name)}
+                    className="ml-0.5 inline-flex items-center opacity-75 hover:opacity-100 cursor-pointer"
+                    style={{ color: 'var(--accent-primary)' }}
+                  >
+                    <Copy size={11} />
+                  </button>
+                </span>
+                {restoreTarget.agent && (
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px]"
+                    style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
+                  >
+                    <span style={{ color: 'var(--text-muted)' }}>{t('personas.restoreOrcaRefAgent')}:</span>
+                    <code className="font-mono">{restoreTarget.agent}</code>
+                  </span>
+                )}
+                <span
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px]"
+                  style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
+                >
+                  <span style={{ color: 'var(--text-muted)' }}>{t('personas.restoreOrcaRefSlug')}:</span>
+                  <code className="font-mono">{restoreTarget.slug}</code>
+                </span>
+              </div>
+              <p className="leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                {t('personas.restoreOrcaGeneratedNote')}
+              </p>
+              <p className="leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                {t('personas.restoreOrcaStep2')}
+              </p>
+              {matchedLocalOrcaBot ? (
+                <div
+                  className="flex items-center gap-2 rounded-lg px-3 py-2 text-[11px]"
+                  style={{ color: 'var(--color-success)', background: 'rgba(74,222,128,0.1)', border: '1px solid rgba(74,222,128,0.28)' }}
+                >
+                  <Check size={13} className="shrink-0" />
+                  <span>{t('personas.restoreOrcaDetectedOk', { name: matchedLocalOrcaBot.name })}</span>
+                </div>
+              ) : (
+                <div
+                  className="flex items-start gap-2 rounded-lg px-3 py-2 text-[11px]"
+                  style={{ color: 'var(--color-warning)', background: 'rgba(251,191,36,0.1)', border: '1px solid rgba(251,191,36,0.3)' }}
+                >
+                  <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+                  <span>{t('personas.restoreOrcaDetectedMissing')}</span>
+                </div>
+              )}
+              {restoreLocalOrcaBots.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {t('personas.restoreOrcaQuickPick')}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {restoreLocalOrcaBots.map(bot => {
+                      const selected = normalizePathForMatch(restorePath) === normalizePathForMatch(bot.localPath)
+                      return (
+                        <button
+                          key={bot.localPath}
+                          type="button"
+                          onClick={() => setRestorePath(bot.localPath)}
+                          className="rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer"
+                          style={{
+                            background: selected ? 'var(--accent-glow)' : 'var(--bg-elevated)',
+                            color: selected ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                            border: selected ? '1px solid var(--border-accent)' : '1px solid var(--border-base)',
+                          }}
+                        >
+                          {bot.name} · <span className="font-mono opacity-80">{bot.slug}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           {restoreTarget && restoreTarget.secretCount > 0 && !vaultStatus.unlocked && (
             <div className="rounded-lg px-3 py-2 text-xs"
               style={{ color: 'var(--color-warning)', background: 'rgba(251,191,36,0.1)', border: '1px solid rgba(251,191,36,0.3)' }}>
@@ -949,9 +1175,51 @@ export default function Personas() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  {detail.bound && (
-                    <GlassButton size="sm" onClick={() => void handleSyncOne(detail.id)} icon={<RefreshCw size={13} />}>
-                      {t('personas.syncNow')}
+                  {detail.bound ? (
+                    <>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={detail.autoSync}
+                        disabled={togglingAutoSyncId === detail.id}
+                        title={t('personas.autoSyncTooltip')}
+                        onClick={() => void handleToggleAutoSync(detail)}
+                        className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer disabled:opacity-60"
+                        style={{
+                          color: detail.autoSync ? 'var(--accent-primary)' : 'var(--text-muted)',
+                          background: detail.autoSync ? 'var(--accent-glow)' : 'var(--bg-elevated)',
+                          border: detail.autoSync ? '1px solid var(--border-accent)' : '1px solid var(--border-base)',
+                        }}
+                      >
+                        <span
+                          className="relative inline-flex h-3.5 w-6 shrink-0 items-center rounded-full transition-colors"
+                          style={{ background: detail.autoSync ? 'var(--accent-primary)' : 'var(--border-base)' }}
+                        >
+                          <span
+                            className={`inline-block h-2.5 w-2.5 rounded-full bg-white transition-transform ${
+                              detail.autoSync ? 'translate-x-3' : 'translate-x-0.5'
+                            }`}
+                          />
+                        </span>
+                        <span>{t('personas.autoSyncLabel')}</span>
+                      </button>
+                      <GlassButton size="sm" onClick={() => void handleSyncOne(detail.id)} icon={<RefreshCw size={13} />}>
+                        {t('personas.syncNow')}
+                      </GlassButton>
+                    </>
+                  ) : (
+                    <GlassButton
+                      size="sm"
+                      material="tinted"
+                      className="bg-[var(--btn-primary-bg)] text-white"
+                      onClick={() => {
+                        const target = detail
+                        setDetail(null)
+                        void handleOpenRestore(target)
+                      }}
+                      icon={<Download size={13} />}
+                    >
+                      {t('personas.restoreToLocal')}
                     </GlassButton>
                   )}
                   <GlassButton size="sm" onClick={() => setDetail(null)}>{t('common.close')}</GlassButton>

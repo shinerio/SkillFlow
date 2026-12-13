@@ -37,9 +37,6 @@ func DefaultPolicy(platform Platform) FilePolicy {
 	case PlatformOrca:
 		return FilePolicy{
 			Include: []string{
-				"bot.json",
-				"AGENTS.md",
-				"CLAUDE.md",
 				"SOUL.md",
 				"MEMORY.md",
 				"memory/**",
@@ -48,6 +45,9 @@ func DefaultPolicy(platform Platform) FilePolicy {
 				".orca/bot-tools.json",
 			},
 			Exclude: append(commonExclude,
+				"bot.json",
+				"AGENTS.md",
+				"CLAUDE.md",
 				".agents/**",
 				".claude/**",
 			),

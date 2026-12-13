@@ -2,6 +2,7 @@ package vault
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -76,4 +77,38 @@ func TestVaultLifecycleAndCrossInstanceDecrypt(t *testing.T) {
 	got3, err := mgr3.Decrypt(blob, ".orca/bot-tools.json")
 	require.NoError(t, err)
 	assert.Equal(t, plaintext, got3)
+}
+
+func TestVaultAutoLocksWhenVaultFileReplacedOnDisk(t *testing.T) {
+	dirA := t.TempDir()
+	dirB := t.TempDir()
+	password := "same-master-password"
+
+	mgrA := NewManager(dirA)
+	require.NoError(t, mgrA.Initialize(password))
+	blobFromA, err := mgrA.Encrypt([]byte(`{"secret":"from-a"}`), "persona:1:.orca/bot-tools.json")
+	require.NoError(t, err)
+
+	// Device B initializes its own vault locally before pulling Device A's backup.
+	mgrB := NewManager(dirB)
+	require.NoError(t, mgrB.Initialize(password))
+	assert.True(t, mgrB.Status().Unlocked)
+
+	// Simulate cloud restore / git pull overwriting Device B's vault.json with Device A's vault.json.
+	vaultABytes, err := os.ReadFile(filepath.Join(dirA, "vault.json"))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dirB, "vault.json"), vaultABytes, 0644))
+
+	// Manager B must immediately detect the replacement and lock its stale DEK.
+	st := mgrB.Status()
+	assert.True(t, st.Initialized)
+	assert.False(t, st.Unlocked)
+	_, err = mgrB.Decrypt(blobFromA, "persona:1:.orca/bot-tools.json")
+	assert.ErrorIs(t, err, ErrVaultLocked)
+
+	// Re-unlocking unwraps Device A's DEK and decrypts Device A's payload cleanly.
+	require.NoError(t, mgrB.Unlock(password))
+	plain, err := mgrB.Decrypt(blobFromA, "persona:1:.orca/bot-tools.json")
+	require.NoError(t, err)
+	assert.Equal(t, `{"secret":"from-a"}`, string(plain))
 }

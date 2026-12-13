@@ -19,6 +19,7 @@ import (
 	"github.com/shinerio/skillflow/core/platform/appdata"
 	daemonruntime "github.com/shinerio/skillflow/core/platform/daemon"
 	"github.com/shinerio/skillflow/core/platform/logging"
+	"github.com/shinerio/skillflow/core/platform/vault"
 	"github.com/shinerio/skillflow/core/platform/websettings"
 )
 
@@ -31,9 +32,10 @@ import (
 const (
 	defaultServerListenAddress = "127.0.0.1:7390"
 
-	envServerListen = "SKILLFLOW_WEB_LISTEN"
-	envServerToken  = "SKILLFLOW_WEB_TOKEN"
-	envServerTLS    = "SKILLFLOW_WEB_TLS"
+	envServerListen   = "SKILLFLOW_WEB_LISTEN"
+	envServerToken    = "SKILLFLOW_WEB_TOKEN"
+	envMasterPassword = "SKILLFLOW_MASTER_PASSWORD"
+	envServerTLS      = "SKILLFLOW_WEB_TLS"
 
 	serverInvokeBodyLimit   = 8 << 20
 	serverReadHeaderTimeout = 10 * time.Second
@@ -48,6 +50,7 @@ const (
 
 const (
 	tokenSourceNone   = ""
+	tokenSourceMaster = "master"
 	tokenSourceEnv    = "environment"
 	tokenSourceFile   = "file"
 	tokenSourceStored = "stored"
@@ -85,9 +88,10 @@ func runEntry(args []string) int {
 }
 
 type serverConfig struct {
-	listen      string
-	token       string
-	tokenSource string
+	listen         string
+	token          string
+	tokenSource    string
+	masterPassword string
 	// dataDir is the --data-dir value. Empty means the platform default.
 	dataDir string
 }
@@ -109,6 +113,9 @@ func parseServerArgs(args []string, getenv func(string) string) (serverConfig, e
 	if token := strings.TrimSpace(getenv(envServerToken)); token != "" {
 		cfg.token = token
 		cfg.tokenSource = tokenSourceEnv
+	}
+	if master := strings.TrimSpace(getenv(envMasterPassword)); master != "" {
+		cfg.masterPassword = master
 	}
 
 	tokenFile := ""
@@ -229,19 +236,40 @@ func startServer(cfg serverConfig) (*serverInstance, error) {
 	}
 	dataDir := appdata.Dir()
 	configService := config.NewService(dataDir)
-	storedHash := configService.WebAccessTokenHash()
-	if cfg.token == "" && storedHash != "" {
-		cfg.tokenSource = tokenSourceStored
+	vaultMgr := vault.NewManager(dataDir)
+
+	// Allow headless first-boot initialization of vault.json via env without
+	// ever persisting the master password itself on disk.
+	if cfg.masterPassword != "" && !vaultMgr.Status().Initialized {
+		if err := vaultMgr.Initialize(cfg.masterPassword); err != nil {
+			return nil, fmt.Errorf("initialize master password vault failed: %w", err)
+		}
+		vaultMgr.Lock()
 	}
+
+	resolveAuthSource := func() string {
+		if cfg.token != "" {
+			return cfg.tokenSource
+		}
+		if vaultMgr.Status().Initialized {
+			return tokenSourceMaster
+		}
+		if configService.WebAccessTokenHash() != "" {
+			return tokenSourceStored
+		}
+		return tokenSourceNone
+	}
+	initialSource := resolveAuthSource()
+	cfg.tokenSource = initialSource
 
 	listener, err := net.Listen("tcp", cfg.listen)
 	if err != nil {
 		return nil, fmt.Errorf("listen %s failed: %w", cfg.listen, err)
 	}
 	loopback := isLoopbackListener(listener)
-	if !loopback && cfg.token == "" && storedHash == "" {
+	if !loopback && initialSource == tokenSourceNone {
 		_ = listener.Close()
-		return nil, fmt.Errorf("refusing to start: --listen %s is reachable from other hosts and no access token is configured; set %s or pass --token-file: %w", cfg.listen, envServerToken, errServerTokenRequired)
+		return nil, fmt.Errorf("refusing to start: --listen %s is reachable from other hosts and no master password is configured; initialize vault.json (set %s on first boot or restore synced data), or set %s / --token-file: %w", cfg.listen, envMasterPassword, envServerToken, errServerTokenRequired)
 	}
 
 	staticFS, err := serverFrontendFS()
@@ -256,29 +284,38 @@ func startServer(cfg serverConfig) (*serverInstance, error) {
 
 	sessions := daemonruntime.NewSessionStore()
 	tlsEnabled := strings.EqualFold(strings.TrimSpace(os.Getenv(envServerTLS)), "1")
-	webAuth := &daemonruntime.WebAuth{
-		Sessions: sessions,
-		Limiter:  daemonruntime.NewLoginLimiter(),
-		VerifyToken: func(token string) bool {
-			if token != "" && token == cfg.token {
-				return true
-			}
-			return websettings.VerifyToken(configService.WebAccessTokenHash(), token)
-		},
-		Source:       cfg.tokenSource,
-		LoopbackOnly: loopback,
-		TLS:          tlsEnabled,
-		AuthDisabled: loopback && cfg.token == "" && storedHash == "",
+	verifySecret := func(secret string) bool {
+		if secret == "" {
+			return false
+		}
+		if cfg.token != "" && secret == cfg.token {
+			return true
+		}
+		if vaultMgr.Status().Initialized && vaultMgr.Unlock(secret) == nil {
+			return true
+		}
+		return websettings.VerifyToken(configService.WebAccessTokenHash(), secret)
 	}
-	configureWebAccess(configService, sessions, webAuth.VerifyToken, cfg.tokenSource, loopback, tlsEnabled)
+	webAuth := &daemonruntime.WebAuth{
+		Sessions:         sessions,
+		Limiter:          daemonruntime.NewLoginLimiter(),
+		VerifyToken:      verifySecret,
+		Source:           initialSource,
+		SourceFunc:       resolveAuthSource,
+		LoopbackOnly:     loopback,
+		TLS:              tlsEnabled,
+		AuthDisabled:     loopback && initialSource == tokenSourceNone,
+		AuthDisabledFunc: func() bool { return loopback && resolveAuthSource() == tokenSourceNone },
+	}
+	configureWebAccess(configService, sessions, verifySecret, resolveAuthSource, loopback, tlsEnabled)
 
-	host, err := startDaemonHost(dataDir, statePath, &daemonruntime.ServiceOptions{
+	host, err := startDaemonHostWithVault(dataDir, statePath, &daemonruntime.ServiceOptions{
 		Listener: listener,
 		Token:    cfg.token,
-		// With no configured token the service generates a random one; the
-		// endpoint state file is how the operator discovers it.
+		// Headless server authenticates via Master Password (or explicit env/file
+		// token) and never generates a random token or writes daemon-service.json.
 		StatePath:     statePath,
-		WriteEndpoint: cfg.token == "",
+		WriteEndpoint: false,
 		// Non-nil and empty: same-origin only, replacing the loopback
 		// gateway's wildcard CORS policy.
 		AllowedOrigins:    []string{},
@@ -292,7 +329,7 @@ func startServer(cfg serverConfig) (*serverInstance, error) {
 		Healthz: func() map[string]any {
 			return map[string]any{"version": Version}
 		},
-	})
+	}, vaultMgr)
 	if err != nil {
 		_ = listener.Close()
 		return nil, err
@@ -318,6 +355,8 @@ func (in *serverInstance) shutdown(ctx context.Context) {
 func (in *serverInstance) reportStartup() {
 	access := "none"
 	switch {
+	case in.cfg.tokenSource == tokenSourceMaster:
+		access = "master password (vault.json)"
 	case in.cfg.tokenSource == tokenSourceEnv:
 		access = "token from environment"
 	case in.cfg.tokenSource == tokenSourceFile:
@@ -325,7 +364,7 @@ func (in *serverInstance) reportStartup() {
 	case in.cfg.tokenSource == tokenSourceStored:
 		access = "token from config_local.json"
 	case in.loopback:
-		access = "none (loopback only; random token written to " + in.statePath + ")"
+		access = "none (loopback only; set a master password in Settings -> Cloud Storage to enable remote access)"
 	}
 	in.host.logf(logging.LevelInfo, "server started: version=%s addr=%s dataDir=%s access=%s", Version, in.addr, in.dataDir, access)
 
@@ -333,8 +372,8 @@ func (in *serverInstance) reportStartup() {
 	fmt.Printf("  listen:   http://%s\n", in.addr)
 	fmt.Printf("  data dir: %s\n", in.dataDir)
 	fmt.Printf("  access:   %s\n", access)
-	if in.loopback && in.cfg.token == "" {
-		fmt.Println("  note:     listening on loopback only; remote access requires --listen and an access token")
+	if in.loopback && in.cfg.tokenSource == tokenSourceNone {
+		fmt.Println("  note:     listening on loopback only; remote access requires a master password (or SKILLFLOW_WEB_TOKEN)")
 	}
 	if !in.loopback {
 		fmt.Println("  note:     reachable from other hosts; terminate TLS with a reverse proxy before exposing to the internet")
@@ -372,5 +411,5 @@ func printServerUsage(program string) {
 	fmt.Printf("  --data-dir PATH      data directory (env %s)\n", appdata.EnvDataDir)
 	fmt.Println("  --token-file PATH    read the access token from this file")
 	fmt.Println("  -h, --help           show this help")
-	fmt.Printf("\nEnvironment:\n  %s   access token (overrides --token-file)\n", envServerToken)
+	fmt.Printf("\nEnvironment:\n  %s  initialize vault.json on first boot for master-password login\n  %s        optional access token override (overrides --token-file)\n", envMasterPassword, envServerToken)
 }

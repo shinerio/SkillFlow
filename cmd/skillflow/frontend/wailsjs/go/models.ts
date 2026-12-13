@@ -1135,6 +1135,7 @@ export namespace domain {
 	    avatar?: string;
 	    agent?: string;
 	    bound: boolean;
+	    autoSync: boolean;
 	    localPath?: string;
 	    syncStatus: string;
 	    fileCount: number;
@@ -1166,6 +1167,7 @@ export namespace domain {
 	        this.avatar = source["avatar"];
 	        this.agent = source["agent"];
 	        this.bound = source["bound"];
+	        this.autoSync = source["autoSync"];
 	        this.localPath = source["localPath"];
 	        this.syncStatus = source["syncStatus"];
 	        this.fileCount = source["fileCount"];
@@ -1213,6 +1215,7 @@ export namespace domain {
 	    avatar?: string;
 	    agent?: string;
 	    bound: boolean;
+	    autoSync: boolean;
 	    localPath?: string;
 	    syncStatus: string;
 	    fileCount: number;
@@ -1241,6 +1244,7 @@ export namespace domain {
 	        this.avatar = source["avatar"];
 	        this.agent = source["agent"];
 	        this.bound = source["bound"];
+	        this.autoSync = source["autoSync"];
 	        this.localPath = source["localPath"];
 	        this.syncStatus = source["syncStatus"];
 	        this.fileCount = source["fileCount"];

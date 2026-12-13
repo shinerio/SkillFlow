@@ -5,6 +5,7 @@ import (
 
 	daemonruntime "github.com/shinerio/skillflow/core/platform/daemon"
 	"github.com/shinerio/skillflow/core/platform/logging"
+	"github.com/shinerio/skillflow/core/platform/vault"
 )
 
 // daemonHost owns the headless backend runtime: the App transport adapters,
@@ -26,6 +27,10 @@ var startDaemonServiceWithOptionsFn = daemonruntime.StartServiceWithOptions
 // starts the gateway with explicit listener, token, CORS, and static-file
 // options for the headless server.
 func startDaemonHost(dataDir, statePath string, serviceOptions *daemonruntime.ServiceOptions) (*daemonHost, error) {
+	return startDaemonHostWithVault(dataDir, statePath, serviceOptions, nil)
+}
+
+func startDaemonHostWithVault(dataDir, statePath string, serviceOptions *daemonruntime.ServiceOptions, vaultMgr *vault.Manager) (*daemonHost, error) {
 	app := newDaemonAppFn()
 
 	var syncLaunchAtLogin func(bool) error
@@ -41,9 +46,13 @@ func startDaemonHost(dataDir, statePath string, serviceOptions *daemonruntime.Se
 		RegisterAdapters:    registerAdapters,
 		RegisterProviders:   registerProviders,
 		BuiltinStarredRepos: builtinStarredRepoURLs,
+		Vault:               vaultMgr,
 	})
 	if err != nil {
 		return nil, err
+	}
+	if vaultMgr != nil && rt.Vault == nil {
+		rt.Vault = vaultMgr
 	}
 	app.applyRuntime(rt)
 

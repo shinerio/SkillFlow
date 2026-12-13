@@ -21,18 +21,19 @@ mkdir -p ~/run/data
 tar -xzf skillflow-server_<version>_linux_amd64.tar.gz -C ~/run/
 chmod +x ~/run/skillflow-server
 
-# Choose an access token. A token is mandatory for non-loopback listeners.
-printf 'SKILLFLOW_WEB_TOKEN=%s\n' "$(openssl rand -hex 24)" > ~/run/skillflow.env
-chmod 600 ~/run/skillflow.env
+# Option 1: Reuse an existing synced data directory containing vault.json (Master Password)
+~/run/skillflow-server --listen 0.0.0.0:7390 --data-dir ~/run/data
 
-# Start with the configured token:
-set -a && source ~/run/skillflow.env && set +a
-~/run/skillflow-server --listen 127.0.0.1:7390 --data-dir ~/run/data
+# Option 2: First-boot headless initialization of vault.json via SKILLFLOW_MASTER_PASSWORD
+# (The password itself is never written to disk — only Argon2id salt + wrapped DEK in vault.json.)
+SKILLFLOW_MASTER_PASSWORD="your-master-password" ~/run/skillflow-server --listen 0.0.0.0:7390 --data-dir ~/run/data
 ```
 
-Open `http://127.0.0.1:7390/` and enter the access token on the login page. For local loopback-only access (`127.0.0.1`) you may omit the token — the server starts with authentication disabled and shows a reminder banner in the UI.
+Open `http://<host>:7390/` and sign in with your **Master Password**. Signing in with the Master Password issues an HttpOnly session cookie and automatically unlocks the in-memory encrypted vault for the session — no random token is generated and no `daemon-service.json` is written.
 
-To listen on the LAN, set `--listen 0.0.0.0:7390` (or `SKILLFLOW_WEB_LISTEN=0.0.0.0:7390`) and configure a token first (via `SKILLFLOW_WEB_TOKEN`, `--token-file`, or `config_local.json`); the server refuses to start without one. Put a TLS reverse proxy (for example Caddy) in front of the server before exposing it beyond a trusted network.
+For local loopback-only access (`127.0.0.1:7390`) on a fresh directory without `vault.json`, the server starts with authentication disabled so you can open the UI locally and initialize your Master Password under **Settings → Cloud Storage**. Once `vault.json` exists, remote listeners (`--listen 0.0.0.0:7390`) authenticate directly with the Master Password.
+
+To listen on the LAN, set `--listen 0.0.0.0:7390` (or `SKILLFLOW_WEB_LISTEN=0.0.0.0:7390`); the server refuses to start on a non-loopback address if no Master Password (`vault.json` / `SKILLFLOW_MASTER_PASSWORD`) or optional `SKILLFLOW_WEB_TOKEN` / `--token-file` override is configured. Put a TLS reverse proxy (for example Caddy) in front of the server before exposing it beyond a trusted network.
 
 ## systemd --user
 
@@ -51,10 +52,11 @@ Edit `~/run/skillflow.env` to change `SKILLFLOW_WEB_TOKEN`, `SKILLFLOW_WEB_LISTE
 | Source | Meaning |
 |--------|---------|
 | `SKILLFLOW_WEB_LISTEN` / `--listen` | Listen address, default `127.0.0.1:7390` |
-| `SKILLFLOW_WEB_TOKEN` / `--token-file` | Access token; higher priority than the in-page setting |
+| `<data-dir>/vault.json` | Primary remote Web authentication via **Master Password** (also unlocks the in-memory vault on sign-in) |
+| `SKILLFLOW_MASTER_PASSWORD` | Optional first-boot helper to initialize `<data-dir>/vault.json` if it does not exist yet (password is never persisted to disk) |
+| `SKILLFLOW_WEB_TOKEN` / `--token-file` | Optional access token override (takes precedence over `vault.json` when explicitly set) |
 | `SKILLFLOW_WEB_TLS=1` | Marks the session cookie Secure when TLS is terminated upstream |
 | `SKILLFLOW_DATA_DIR` / `--data-dir` | Data directory; default `~/.skillflow` on Linux |
-| `config_local.json` → `web.accessTokenHash` | Token changed in Settings → General → Web access |
 
 Uploads are written below `<data-dir>/runtime/uploads/` and cleaned after
 import. `/invoke` accepts up to 8 MB; `/api/upload` accepts up to 256 MB.

@@ -510,6 +510,10 @@ export function SetModuleMemoryEnabled(arg1, arg2) {
   return window['go']['main']['App']['SetModuleMemoryEnabled'](arg1, arg2);
 }
 
+export function SetPersonaAutoSync(arg1, arg2) {
+  return window['go']['main']['App']['SetPersonaAutoSync'](arg1, arg2);
+}
+
 export function SetSkippedUpdateVersion(arg1) {
   return window['go']['main']['App']['SetSkippedUpdateVersion'](arg1);
 }
@@ -524,6 +528,10 @@ export function SyncAllPersonas() {
 
 export function SyncBuiltinSubagentRepo(arg1) {
   return window['go']['main']['App']['SyncBuiltinSubagentRepo'](arg1);
+}
+
+export function SyncMCPTarget(arg1) {
+  return window['go']['main']['App']['SyncMCPTarget'](arg1);
 }
 
 export function SyncPersona(arg1) {

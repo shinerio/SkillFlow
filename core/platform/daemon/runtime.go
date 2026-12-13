@@ -34,6 +34,7 @@ type Dependencies struct {
 	RegisterProviders   func()
 	BuiltinStarredRepos []string
 	NewMemoryServices   MemoryServicesFactory
+	Vault               *vault.Manager
 }
 
 type Runtime struct {
@@ -122,7 +123,11 @@ func NewRuntime(dataDir string, deps Dependencies) (*Runtime, error) {
 	)
 	rt.ViewCache = viewstate.NewManager(filepath.Join(rt.CacheDir, "viewstate"))
 	rt.MemoryService, rt.MemoryPushService = newMemoryServices(cfgService, dataDir)
-	rt.Vault = vault.NewManager(dataDir)
+	if deps.Vault != nil {
+		rt.Vault = deps.Vault
+	} else {
+		rt.Vault = vault.NewManager(dataDir)
+	}
 	if deps.RegisterAdapters != nil {
 		deps.RegisterAdapters()
 	}

@@ -84,9 +84,9 @@ Gateway options:
 Server policy:
 
 - the default listen address is `127.0.0.1:7390`
-- a listen address reachable from other hosts is refused unless an access token is configured through `SKILLFLOW_WEB_TOKEN`, `--token-file`, or a stored `web.accessTokenHash` in `config_local.json`
+- a listen address reachable from other hosts is refused unless `<AppDataDir>/vault.json` (Master Password, optionally bootstrapped via `SKILLFLOW_MASTER_PASSWORD`), `SKILLFLOW_WEB_TOKEN`, `--token-file`, or a legacy stored `web.accessTokenHash` is configured
+- the headless server never generates a random IPC token and never writes `runtime/daemon-service.json`; signing in with the Master Password unlocks the in-memory vault automatically
 - the gateway answers same-origin requests only; cross-origin access is left to a reverse proxy
-- when neither `SKILLFLOW_WEB_TOKEN` nor `--token-file` is set, the gateway writes a random IPC token to `runtime/daemon-service.json` and removes it on graceful stop
 - `SIGINT` and `SIGTERM` trigger a graceful shutdown that ends event streams and stops the timers
 
 The server build does not add a per-resource REST API. Browser clients use the same `/invoke` and `/events` protocol as the desktop UI process (plus `/api/session` for cookie login and `/api/upload` for browser file uploads).

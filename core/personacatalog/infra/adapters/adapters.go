@@ -22,7 +22,12 @@ type PlatformAdapter interface {
 	ReconcileLocalArtifacts(localDir string) error
 }
 
-var winEnvVarPattern = regexp.MustCompile(`%([A-Za-z_][A-Za-z0-9_]*)%`)
+var (
+	winEnvVarPattern    = regexp.MustCompile(`%([A-Za-z_][A-Za-z0-9_]*)%`)
+	orcaStarterSoulLine = regexp.MustCompile(`^Describe .+ here: what it is for, how it talks, and what it must never do\.$`)
+)
+
+const orcaMemorySeedIntro = "One line per fact, newest first. Longer notes go in memory/<topic>.md."
 
 func DefaultPlatformRoots() domain.PlatformRoots {
 	home, _ := os.UserHomeDir()
@@ -260,12 +265,37 @@ func (OrcaAdapter) ReconcileLocalArtifacts(localDir string) error {
 }
 
 func looksLikeOrcaBot(dir string) bool {
-	for _, marker := range []string{"bot.json", "SOUL.md", "AGENTS.md"} {
-		if _, err := os.Stat(filepath.Join(dir, marker)); err == nil {
-			return true
-		}
+	// Orca always generates bot.json when registering a bot in profile-state.db.
+	// Requiring bot.json ensures discovery only matches real Orca-registered bots
+	// and ignores orphan directories that Orca does not know about.
+	_, err := os.Stat(filepath.Join(dir, "bot.json"))
+	return err == nil
+}
+
+// IsOrcaStarterSeed reports whether content matches the untouched boilerplate
+// Orca seeds into a newly created bot's SOUL.md or MEMORY.md (bot-home.ts).
+// Recognizing untouched starter files lets first-time cross-host restore apply
+// the backed-up SOUL.md / MEMORY.md cleanly without false merge conflicts.
+func IsOrcaStarterSeed(relPath string, content []byte) bool {
+	normalized := strings.TrimSpace(strings.ReplaceAll(string(content), "\r\n", "\n"))
+	if normalized == "" {
+		return false
 	}
-	return false
+	switch relPath {
+	case "SOUL.md":
+		lines := strings.Split(normalized, "\n")
+		nonEmpty := make([]string, 0, len(lines))
+		for _, line := range lines {
+			if trimmed := strings.TrimSpace(line); trimmed != "" {
+				nonEmpty = append(nonEmpty, trimmed)
+			}
+		}
+		return len(nonEmpty) == 2 && strings.HasPrefix(nonEmpty[0], "# ") && orcaStarterSoulLine.MatchString(nonEmpty[1])
+	case "MEMORY.md":
+		return normalized == "# Memory\n\n"+orcaMemorySeedIntro
+	default:
+		return false
+	}
 }
 
 // --- OpenClaw Adapter ---

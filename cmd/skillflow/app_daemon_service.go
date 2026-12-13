@@ -139,6 +139,7 @@ var daemonAppMethodAllowlist = map[string]struct{}{
 	"GetPersonaDefaultRestorePath":   {},
 	"BindRestoredPersona":            {},
 	"DeletePersona":                  {},
+	"SetPersonaAutoSync":             {},
 	"SyncPersona":                    {},
 	"SyncAllPersonas":                {},
 	"ReadPersonaFile":                {},
