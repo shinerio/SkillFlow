@@ -533,6 +533,86 @@ func TestDeletingLocalDirOrRebindingNeverWipesMirrorOrLeavesEmptyFolder(t *testi
 	assert.Equal(t, "# Review\n\nReal prompt content.\n", string(gotSoul2))
 }
 
+func TestRecreatedOrcaBotPreservesCloudNameAndReplacesStarterSoul(t *testing.T) {
+	// Source host A
+	dataDirA := t.TempDir()
+	botDirA := filepath.Join(t.TempDir(), "orca-a", "github-repo")
+	realSoul := "# github repo解说员\n\n调研我发给你的github仓库。\n"
+	writeTestFile(t, filepath.Join(botDirA, "bot.json"), `{"id":"host-a-id","name":"github repo解说员","agent":"pi","avatar":"mascot:J1"}`)
+	writeTestFile(t, filepath.Join(botDirA, "SOUL.md"), realSoul)
+	writeTestFile(t, filepath.Join(botDirA, "MEMORY.md"), "# Memory\n\n- 2026-12-13 Keep concise.\n")
+
+	repoA := repository.NewFilesystemRepository(dataDirA, filepath.Join(dataDirA, "runtime", "persona-backups"))
+	svcA := personaapp.NewService(repoA, vault.NewManager(dataDirA), nil)
+	sumA, _, err := svcA.AdoptPersona(personaapp.AdoptPersonaCommand{Platform: domain.PlatformOrca, LocalPath: botDirA})
+	require.NoError(t, err)
+	assert.Equal(t, "github repo解说员", sumA.Name)
+
+	// Target host B: user creates bot named "github-repo" (different from cloud name "github repo解说员").
+	dataDirB := t.TempDir()
+	require.NoError(t, copySyncedOnly(dataDirA, dataDirB))
+	orcaRootB := filepath.Join(t.TempDir(), "orca-b")
+	botDirB := filepath.Join(orcaRootB, "github-repo")
+	starterSoul := "# github-repo\n\nDescribe github-repo here: what it is for, how it talks, and what it must never do.\n"
+	writeTestFile(t, filepath.Join(botDirB, "bot.json"), `{"id":"host-b-v1","name":"github-repo","agent":"pi"}`)
+	writeTestFile(t, filepath.Join(botDirB, "SOUL.md"), starterSoul)
+	writeTestFile(t, filepath.Join(botDirB, "MEMORY.md"), "# Memory\n\nOne line per fact, newest first. Longer notes go in memory/<topic>.md.\n")
+
+	repoB := repository.NewFilesystemRepository(dataDirB, filepath.Join(dataDirB, "runtime", "persona-backups"))
+	svcB := personaapp.NewService(repoB, vault.NewManager(dataDirB), nil)
+	_, err = svcB.SavePlatformRoots(domain.PlatformRoots{Orca: orcaRootB})
+	require.NoError(t, err)
+
+	// 1. DiscoverPersonas must match this local bot to the existing unbound cloud persona.
+	discovered, err := svcB.DiscoverPersonas()
+	require.NoError(t, err)
+	require.Len(t, discovered, 1)
+	assert.Equal(t, sumA.ID, discovered[0].MatchedPersonaID)
+	assert.Equal(t, "github repo解说员", discovered[0].MatchedPersonaName)
+
+	// 2. BindRestoredPersona must keep cloud display name and replace starter SOUL.md.
+	boundB, repB, err := svcB.BindRestoredPersona(personaapp.BindPersonaCommand{PersonaID: sumA.ID, LocalPath: botDirB})
+	require.NoError(t, err)
+	assert.Equal(t, "github repo解说员", boundB.Name)
+	assert.Contains(t, repB.MirrorToLocal, "SOUL.md")
+	gotSoulB, err := os.ReadFile(filepath.Join(botDirB, "SOUL.md"))
+	require.NoError(t, err)
+	assert.Equal(t, realSoul, string(gotSoulB))
+
+	// 3. Even if the user later deletes and recreates the Orca bot in place (new bot.json id + starter SOUL.md),
+	//    ReadPersonaFile must show the real cloud SOUL.md (not the starter) and SyncPersona must restore cloud SOUL.md!
+	writeTestFile(t, filepath.Join(botDirB, "bot.json"), `{"id":"host-b-v2","name":"github-repo","agent":"pi"}`)
+	writeTestFile(t, filepath.Join(botDirB, "SOUL.md"), starterSoul)
+
+	previewSoul, err := svcB.ReadPersonaFile(sumA.ID, "SOUL.md")
+	require.NoError(t, err)
+	assert.Equal(t, realSoul, previewSoul)
+
+	repB2, err := svcB.SyncPersona(sumA.ID)
+	require.NoError(t, err)
+	assert.Empty(t, repB2.LocalToMirror)
+	assert.Contains(t, repB2.MirrorToLocal, "SOUL.md")
+	gotSoulB2, err := os.ReadFile(filepath.Join(botDirB, "SOUL.md"))
+	require.NoError(t, err)
+	assert.Equal(t, realSoul, string(gotSoulB2))
+
+	// 4. Even if bot.json id stayed the same, an untouched starter SOUL.md must NEVER overwrite a real Mirror SOUL.md!
+	writeTestFile(t, filepath.Join(botDirB, "SOUL.md"), starterSoul)
+	repB3, err := svcB.SyncPersona(sumA.ID)
+	require.NoError(t, err)
+	assert.Empty(t, repB3.LocalToMirror)
+	assert.Contains(t, repB3.MirrorToLocal, "SOUL.md")
+	gotSoulB3, err := os.ReadFile(filepath.Join(botDirB, "SOUL.md"))
+	require.NoError(t, err)
+	assert.Equal(t, realSoul, string(gotSoulB3))
+
+	// Verify cloud persona name is STILL preserved!
+	listB, err := svcB.ListPersonas()
+	require.NoError(t, err)
+	require.Len(t, listB, 1)
+	assert.Equal(t, "github repo解说员", listB[0].Name)
+}
+
 func copySyncedOnly(srcRoot, dstRoot string) error {
 	return filepath.WalkDir(srcRoot, func(p string, d os.DirEntry, err error) error {
 		if err != nil || p == srcRoot {

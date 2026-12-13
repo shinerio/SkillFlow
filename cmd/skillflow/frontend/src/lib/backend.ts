@@ -193,6 +193,8 @@ export type DiscoveredPersona = {
   skillCount: number
   hasSecrets: boolean
   alreadyManaged: boolean
+  matchedPersonaId?: string
+  matchedPersonaName?: string
 }
 
 export type PersonaSummary = {

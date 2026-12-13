@@ -108,10 +108,18 @@ func (s *Service) DiscoverPersonas() ([]domain.DiscoveredPersona, error) {
 	if err != nil {
 		return nil, err
 	}
+	existingPersonas, _ := s.repo.ListPersonas()
 	boundPaths := make([]string, 0, len(state.Bindings))
-	for _, b := range state.Bindings {
-		if strings.TrimSpace(b.LocalPath) != "" {
-			boundPaths = append(boundPaths, filepath.Clean(adapters.ExpandPath(b.LocalPath)))
+	activeBindings := make(map[string]bool, len(state.Bindings))
+	for _, p := range existingPersonas {
+		if b, ok := state.Bindings[p.ID]; ok && strings.TrimSpace(b.LocalPath) != "" {
+			lp := filepath.Clean(adapters.ExpandPath(b.LocalPath))
+			if info, serr := os.Stat(lp); serr == nil && info.IsDir() {
+				if p.Platform != domain.PlatformOrca || fileExists(filepath.Join(lp, "bot.json")) {
+					boundPaths = append(boundPaths, lp)
+					activeBindings[p.ID] = true
+				}
+			}
 		}
 	}
 
@@ -138,6 +146,18 @@ func (s *Service) DiscoverPersonas() ([]domain.DiscoveredPersona, error) {
 				if link.SamePath(bp, cleaned) {
 					found[i].AlreadyManaged = true
 					break
+				}
+			}
+			if !found[i].AlreadyManaged {
+				for _, p := range existingPersonas {
+					if activeBindings[p.ID] || p.Platform != found[i].Platform {
+						continue
+					}
+					if strings.EqualFold(p.Slug, found[i].Slug) || strings.EqualFold(p.Name, found[i].Name) {
+						found[i].MatchedPersonaID = p.ID
+						found[i].MatchedPersonaName = p.Name
+						break
+					}
 				}
 			}
 			out = append(out, found[i])
@@ -191,9 +211,14 @@ func (s *Service) AdoptPersona(cmd AdoptPersonaCommand) (*domain.PersonaSummary,
 	}
 
 	defaultAutoSync := true
+	hostBotID := ""
+	if platform == domain.PlatformOrca {
+		hostBotID = adapters.ReadOrcaBotID(localPath)
+	}
 	state.Bindings[persona.ID] = domain.LocalBinding{
 		PersonaID: persona.ID,
 		LocalPath: localPath,
+		HostBotID: hostBotID,
 		AutoSync:  &defaultAutoSync,
 	}
 	if err := s.repo.SaveLocalState(state); err != nil {
@@ -282,9 +307,14 @@ func (s *Service) BindRestoredPersona(cmd BindPersonaCommand) (*domain.PersonaSu
 	}
 
 	defaultAutoSync := true
+	hostBotID := ""
+	if persona.Platform == domain.PlatformOrca {
+		hostBotID = adapters.ReadOrcaBotID(localPath)
+	}
 	state.Bindings[persona.ID] = domain.LocalBinding{
 		PersonaID: persona.ID,
 		LocalPath: localPath,
+		HostBotID: hostBotID,
 		AutoSync:  &defaultAutoSync,
 	}
 	if err := s.repo.SaveLocalState(state); err != nil {
@@ -417,14 +447,32 @@ func (s *Service) ReadPersonaFile(personaID, relPath string) (string, error) {
 	policy := domain.EffectivePolicy(persona.Platform, persona.SyncRules)
 	encrypted := policy.IsEncrypted(cleaned)
 
-	// Prefer local file when bound and present (for up-to-date local content).
-	if binding, ok := state.Bindings[personaID]; ok && strings.TrimSpace(binding.LocalPath) != "" {
-		localFile := filepath.Join(adapters.ExpandPath(binding.LocalPath), filepath.FromSlash(cleaned))
-		if data, err := os.ReadFile(localFile); err == nil {
-			if encrypted && !s.vaultUnlocked() {
-				return "", s.vaultLockedErr()
+	// Prefer local file only when genuinely bound (dir & Orca bot.json exist and
+	// hostBotId matches) and not an untouched Orca starter template masking real
+	// mirror content.
+	if binding, ok := state.Bindings[personaID]; ok && s.isActiveBinding(persona, binding) {
+		localRoot := adapters.ExpandPath(binding.LocalPath)
+		hostBotChanged := persona.Platform == domain.PlatformOrca &&
+			binding.HostBotID != "" &&
+			adapters.ReadOrcaBotID(localRoot) != "" &&
+			adapters.ReadOrcaBotID(localRoot) != binding.HostBotID
+		if !hostBotChanged {
+			localFile := filepath.Join(localRoot, filepath.FromSlash(cleaned))
+			if data, err := os.ReadFile(localFile); err == nil {
+				if encrypted && !s.vaultUnlocked() {
+					return "", s.vaultLockedErr()
+				}
+				if persona.Platform == domain.PlatformOrca && adapters.IsOrcaStarterSeed(cleaned, data) {
+					if mirrorFiles, merr := s.repo.ListMirrorFiles(personaID); merr == nil {
+						if ref, hasMirror := mirrorFiles[cleaned]; hasMirror {
+							if mirrorData, rerr := s.readMirrorPlaintext(personaID, ref); rerr == nil && !adapters.IsOrcaStarterSeed(cleaned, mirrorData) {
+								return string(mirrorData), nil
+							}
+						}
+					}
+				}
+				return string(data), nil
 			}
-			return string(data), nil
 		}
 	}
 
@@ -937,6 +985,21 @@ func (s *Service) syncPersonaLocked(personaID string) (*domain.SyncReport, error
 	if err != nil {
 		return nil, err
 	}
+	if persona.Platform == domain.PlatformOrca {
+		currentBotID := adapters.ReadOrcaBotID(localRoot)
+		if binding.HostBotID != "" && currentBotID != "" && currentBotID != binding.HostBotID {
+			// The user deleted and recreated this Orca bot at the same folder path.
+			// Drop the stale base hashes so the cloud mirror restores cleanly into
+			// the recreated bot instead of treating starter templates as local edits.
+			base = &domain.SyncBaseState{
+				Files:     map[string]domain.FileBaseRecord{},
+				Conflicts: map[string]domain.ConflictRecord{},
+			}
+		}
+		if currentBotID != "" {
+			binding.HostBotID = currentBotID
+		}
+	}
 
 	allPaths := unionKeys(localFiles, mirrorFiles, base.Files)
 	report := &domain.SyncReport{
@@ -1083,13 +1146,27 @@ func (s *Service) syncPersonaLocked(personaID string) (*domain.SyncReport, error
 			delete(base.Conflicts, rel)
 		case localChanged && !mirrorChanged:
 			if hasLocal {
-				if err := s.writeMirrorPlaintext(personaID, rel, localBytes, encrypted); err != nil {
-					return nil, err
+				// Never let an untouched Orca starter template (SOUL.md / MEMORY.md)
+				// overwrite real user-authored content in the cloud mirror.
+				if persona.Platform == domain.PlatformOrca && hasMirror && adapters.IsOrcaStarterSeed(rel, localBytes) && !adapters.IsOrcaStarterSeed(rel, mirrorBytes) {
+					dst := filepath.Join(localRoot, filepath.FromSlash(rel))
+					s.repo.BackupLocalFile(personaID, rel, localBytes)
+					if err := repository.WriteFileAtomic(dst, mirrorBytes, perm); err != nil {
+						return nil, err
+					}
+					base.Files[rel] = domain.FileBaseRecord{Hash: mirrorHash, Encrypted: encrypted, UpdatedAt: now}
+					delete(base.Conflicts, rel)
+					report.MirrorToLocal = append(report.MirrorToLocal, rel)
+					localMutated = true
+				} else {
+					if err := s.writeMirrorPlaintext(personaID, rel, localBytes, encrypted); err != nil {
+						return nil, err
+					}
+					base.Files[rel] = domain.FileBaseRecord{Hash: localHash, Encrypted: encrypted, UpdatedAt: now}
+					delete(base.Conflicts, rel)
+					report.LocalToMirror = append(report.LocalToMirror, rel)
+					mirrorMutated = true
 				}
-				base.Files[rel] = domain.FileBaseRecord{Hash: localHash, Encrypted: encrypted, UpdatedAt: now}
-				delete(base.Conflicts, rel)
-				report.LocalToMirror = append(report.LocalToMirror, rel)
-				mirrorMutated = true
 			} else {
 				_ = s.repo.RemoveMirrorFile(personaID, rel)
 				delete(base.Files, rel)
@@ -1174,18 +1251,7 @@ func (s *Service) buildSummary(persona *domain.Persona, state *domain.LocalState
 func (s *Service) inspectPersona(persona *domain.Persona, state *domain.LocalState) (*domain.PersonaSummary, []domain.PersonaFileEntry, []domain.ConflictView, error) {
 	binding, hasBinding := state.Bindings[persona.ID]
 	localRoot := adapters.ExpandPath(binding.LocalPath)
-	bound := false
-	if hasBinding && localRoot != "" {
-		if info, serr := os.Stat(localRoot); serr == nil && info.IsDir() {
-			if persona.Platform == domain.PlatformOrca {
-				if _, berr := os.Stat(filepath.Join(localRoot, "bot.json")); berr == nil {
-					bound = true
-				}
-			} else {
-				bound = true
-			}
-		}
-	}
+	bound := hasBinding && s.isActiveBinding(persona, binding)
 
 	policy := domain.EffectivePolicy(persona.Platform, persona.SyncRules)
 	mirrorFiles, err := s.repo.ListMirrorFiles(persona.ID)
@@ -1201,6 +1267,15 @@ func (s *Service) inspectPersona(persona *domain.Persona, state *domain.LocalSta
 	base, err := s.repo.LoadSyncBase(persona.ID)
 	if err != nil {
 		return nil, nil, nil, err
+	}
+	if bound && persona.Platform == domain.PlatformOrca {
+		currentBotID := adapters.ReadOrcaBotID(localRoot)
+		if binding.HostBotID != "" && currentBotID != "" && currentBotID != binding.HostBotID {
+			base = &domain.SyncBaseState{
+				Files:     map[string]domain.FileBaseRecord{},
+				Conflicts: map[string]domain.ConflictRecord{},
+			}
+		}
 	}
 
 	allPaths := unionKeys(localFiles, mirrorFiles, base.Files)
@@ -1356,8 +1431,13 @@ func (s *Service) inspectPersona(persona *domain.Persona, state *domain.LocalSta
 			mirrorChanged := !hasMirror || mirrorHash != baseRec.Hash
 			switch {
 			case localChanged && !mirrorChanged:
-				entry.Status = string(domain.SyncStatusLocalAhead)
-				localAhead++
+				if persona.Platform == domain.PlatformOrca && hasLocal && hasMirror && adapters.IsOrcaStarterSeed(rel, localBytes) && !adapters.IsOrcaStarterSeed(rel, mirrorBytes) {
+					entry.Status = string(domain.SyncStatusMirrorAhead)
+					mirrorAhead++
+				} else {
+					entry.Status = string(domain.SyncStatusLocalAhead)
+					localAhead++
+				}
 			case !localChanged && mirrorChanged:
 				entry.Status = string(domain.SyncStatusMirrorAhead)
 				mirrorAhead++
@@ -1533,15 +1613,18 @@ func (s *Service) syncLocalMetadata(persona *domain.Persona, localRoot string, n
 		}
 		if canRead {
 			name, _, agent, avatar := adapters.Resolve(persona.Platform).ReadMetadata(localRoot)
-			if name != "" && name != persona.Name {
+			// Only backfill empty metadata fields during sync/restore; never let
+			// another host's local bot.json overwrite the synced display name or
+			// agent/avatar chosen on the originating machine.
+			if strings.TrimSpace(persona.Name) == "" && name != "" {
 				persona.Name = name
 				changed = true
 			}
-			if agent != "" && agent != persona.Agent {
+			if strings.TrimSpace(persona.Agent) == "" && agent != "" {
 				persona.Agent = agent
 				changed = true
 			}
-			if avatar != "" && avatar != persona.Avatar {
+			if strings.TrimSpace(persona.Avatar) == "" && avatar != "" {
 				persona.Avatar = avatar
 				changed = true
 			}
@@ -1551,6 +1634,26 @@ func (s *Service) syncLocalMetadata(persona *domain.Persona, localRoot string, n
 		persona.UpdatedAt = now
 		_ = s.repo.SavePersona(persona)
 	}
+}
+
+func (s *Service) isActiveBinding(persona *domain.Persona, binding domain.LocalBinding) bool {
+	localRoot := adapters.ExpandPath(binding.LocalPath)
+	if localRoot == "" {
+		return false
+	}
+	info, err := os.Stat(localRoot)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	if persona != nil && persona.Platform == domain.PlatformOrca {
+		return fileExists(filepath.Join(localRoot, "bot.json"))
+	}
+	return true
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 func (s *Service) refreshMetadataIfNeeded(persona *domain.Persona, localRoot, changedRel string, now time.Time) {

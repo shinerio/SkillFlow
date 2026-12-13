@@ -708,7 +708,7 @@
 
 仅本机保存的数字分身本地状态（均匹配 `*local.json`，自动排除在云备份与 Git 同步之外）：
 
-- `personas_local.json` 保存各平台扫描根目录 `platformRoots`（`orca`、`openclaw`、`hermes`）以及本机路径绑定 `bindings`（`localPath`、`autoSync`、`lastSyncedAt`、`lastSyncError`）。其中 `autoSync` 仅控制当前主机是否将该分身纳入自动同步（备份前采集、恢复后应用与 **立即自动同步**，默认 `true`，不影响单个分身手动同步）。默认路径按操作系统自适应并优先读取官方环境变量：
+- `personas_local.json` 保存各平台扫描根目录 `platformRoots`（`orca`、`openclaw`、`hermes`）以及本机路径绑定 `bindings`（`localPath`、`hostBotId`、`autoSync`、`lastSyncedAt`、`lastSyncError`）。其中 `hostBotId` 记录当前主机 Orca `bot.json` 的本地 ID，便于在同路径重建 Bot 时识别为新实例并安全恢复云端镜像；`autoSync` 仅控制当前主机是否将该分身纳入自动同步（备份前采集、恢复后应用与 **立即自动同步**，默认 `true`，不影响单个分身手动同步）。默认路径按操作系统自适应并优先读取官方环境变量：
   - **Orca**：`~/.orca/bots`（macOS / Linux）/ `%USERPROFILE%\.orca\bots`（Windows）
   - **OpenClaw**：优先 `$OPENCLAW_WORKSPACE_DIR`，否则 `~/.openclaw/workspace`（macOS / Linux）/ `%USERPROFILE%\.openclaw\workspace`（Windows）
   - **Hermes Agent**：优先 `$HERMES_HOME`，否则 `~/.hermes`（macOS / Linux）/ `%LOCALAPPDATA%\hermes`（Windows）

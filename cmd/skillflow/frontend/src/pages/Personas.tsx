@@ -57,7 +57,9 @@ import {
   type PersonaSyncReport,
   type VaultStatus,
 } from '../lib/backend'
-import { shell } from '../lib/shell'
+import { copyTextToClipboard } from '../lib/clipboard'
+import { register, shell } from '../lib/shell'
+import { subscribeToEvents } from '../lib/wailsEvents'
 
 type DetailTab = 'core' | 'memory' | 'skills' | 'secret' | 'conflicts'
 
@@ -143,6 +145,10 @@ export default function Personas() {
 
   useEffect(() => {
     void loadList(cachedPersonas !== null)
+    return subscribeToEvents(register, [
+      ['git.sync.completed', () => { void loadList(true) }],
+      ['backup.completed', () => { void loadList(true) }],
+    ])
   }, [loadList])
 
   const openVaultDialog = (mode: VaultDialogMode) => {
@@ -191,12 +197,17 @@ export default function Personas() {
   const handleAdoptDiscovered = async (item: DiscoveredPersona) => {
     setAdoptingPath(item.localPath)
     try {
-      const res = await AdoptPersona({
-        platform: item.platform,
-        localPath: item.localPath,
-        name: item.name,
-        slug: item.slug,
-      })
+      const res = item.matchedPersonaId
+        ? await BindRestoredPersona({
+            personaId: item.matchedPersonaId,
+            localPath: item.localPath,
+          })
+        : await AdoptPersona({
+            platform: item.platform,
+            localPath: item.localPath,
+            name: item.name,
+            slug: item.slug,
+          })
       notifyReport(res.report)
       setDiscovered(prev => prev.map(d => (d.localPath === item.localPath ? { ...d, alreadyManaged: true } : d)))
       await loadList(true)
@@ -340,10 +351,10 @@ export default function Personas() {
 
   const handleCopyOrcaName = async (name: string) => {
     try {
-      await navigator.clipboard.writeText(name)
+      await copyTextToClipboard(name)
       toast.success(t('personas.restoreOrcaNameCopied'))
     } catch {
-      toast.info(name)
+      toast.error(t('personas.restoreOrcaCopyFailed'))
     }
   }
 
@@ -975,6 +986,11 @@ export default function Personas() {
                     <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
                       {t('personas.filesCount', { count: item.fileCount })} · {t('personas.skillsCount', { count: item.skillCount })}
                     </p>
+                    {!item.alreadyManaged && item.matchedPersonaId && (
+                      <p className="mt-0.5 text-[11px]" style={{ color: 'var(--accent-primary)' }}>
+                        {t('personas.matchedCloudHint', { name: item.matchedPersonaName || item.name })}
+                      </p>
+                    )}
                   </div>
                   {item.alreadyManaged ? (
                     <span className="text-xs font-medium shrink-0" style={{ color: 'var(--color-success)' }}>
@@ -987,7 +1003,7 @@ export default function Personas() {
                       disabled={adoptingPath === item.localPath}
                       onClick={() => void handleAdoptDiscovered(item)}
                     >
-                      {t('personas.adopt')}
+                      {item.matchedPersonaId ? t('personas.bindAndRestore') : t('personas.adopt')}
                     </GlassButton>
                   )}
                 </div>

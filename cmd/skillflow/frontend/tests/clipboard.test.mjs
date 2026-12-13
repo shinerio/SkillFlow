@@ -132,3 +132,46 @@ test('copyTextWithFallbacks throws when all clipboard strategies fail', async ()
     /clipboard unavailable/,
   )
 })
+
+test('copyTextWithDocumentCommand mounts textarea inside active modal dialog to avoid focus-trap interference', () => {
+  const events = []
+  const dialogContainer = {
+    appendChild() { events.push('dialog-append') },
+    removeChild() { events.push('dialog-remove') },
+  }
+  const activeInDialog = {
+    closest(selector) {
+      return selector === '[role="dialog"]' ? dialogContainer : null
+    },
+    focus() { events.push('restore-focus') },
+  }
+  const textarea = {
+    value: '',
+    style: { position: '', left: '', top: '', opacity: '' },
+    setAttribute() {},
+    focus() { events.push('focus-textarea') },
+    select() { events.push('select') },
+    setSelectionRange() {},
+  }
+  const doc = {
+    activeElement: activeInDialog,
+    body: {
+      appendChild() { events.push('body-append') },
+      removeChild() { events.push('body-remove') },
+    },
+    createElement() { return textarea },
+    execCommand() { events.push('exec:copy'); return true },
+  }
+
+  const ok = copyTextWithDocumentCommand('github repo解说员', doc)
+
+  assert.equal(ok, true)
+  assert.deepEqual(events, [
+    'dialog-append',
+    'focus-textarea',
+    'select',
+    'exec:copy',
+    'dialog-remove',
+    'restore-focus',
+  ])
+})

@@ -50,11 +50,19 @@ type ClipboardDocument = {
   execCommand(command: string): boolean
 }
 
+type ClipboardContainer = {
+  appendChild(node: unknown): void
+  removeChild(node: unknown): void
+}
+
 type FocusableElement = Element & {
   focus?: () => void
+  closest?: (selector: string) => ClipboardContainer | null
 }
 
 export function copyTextWithDocumentCommand(text: string, doc: ClipboardDocument): boolean {
+  const previousActive = doc.activeElement as FocusableElement | null
+  const container: ClipboardContainer = previousActive?.closest?.('[role="dialog"]') ?? doc.body
   const textarea = doc.createElement('textarea')
   textarea.value = text
   textarea.setAttribute('readonly', '')
@@ -63,7 +71,7 @@ export function copyTextWithDocumentCommand(text: string, doc: ClipboardDocument
   textarea.style.top = '0'
   textarea.style.opacity = '0'
 
-  doc.body.appendChild(textarea)
+  container.appendChild(textarea)
 
   try {
     textarea.focus()
@@ -71,7 +79,7 @@ export function copyTextWithDocumentCommand(text: string, doc: ClipboardDocument
     textarea.setSelectionRange(0, text.length)
     return doc.execCommand('copy')
   } finally {
-    doc.body.removeChild(textarea)
-    ;(doc.activeElement as FocusableElement | null)?.focus?.()
+    container.removeChild(textarea)
+    previousActive?.focus?.()
   }
 }

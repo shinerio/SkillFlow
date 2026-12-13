@@ -969,6 +969,8 @@ export namespace domain {
 	    skillCount: number;
 	    hasSecrets: boolean;
 	    alreadyManaged: boolean;
+	    matchedPersonaId?: string;
+	    matchedPersonaName?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new DiscoveredPersona(source);
@@ -986,6 +988,8 @@ export namespace domain {
 	        this.skillCount = source["skillCount"];
 	        this.hasSecrets = source["hasSecrets"];
 	        this.alreadyManaged = source["alreadyManaged"];
+	        this.matchedPersonaId = source["matchedPersonaId"];
+	        this.matchedPersonaName = source["matchedPersonaName"];
 	    }
 	}
 	export class InstallResult {
