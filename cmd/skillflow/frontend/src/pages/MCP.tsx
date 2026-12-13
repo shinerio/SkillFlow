@@ -907,7 +907,6 @@ export default function MCP() {
                         {!target.autoPush && target.status === 'pendingPush' && (
                           <GlassButton
                             size="sm"
-                            variant="secondary"
                             onClick={() => void handleSyncTarget(target.agentName)}
                           >
                             {t('mcp.syncTargetNow')}
