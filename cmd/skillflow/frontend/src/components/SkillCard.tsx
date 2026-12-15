@@ -5,6 +5,7 @@ import { shell } from '../lib/shell'
 import { useLanguage } from '../contexts/LanguageContext'
 import { ToolIcon } from '../config/toolIcons'
 import { summarizeInstalledAgents } from '../lib/skillInstall'
+import { formatTargetLabel, isRemoteTargetKey } from '../lib/remoteHosts'
 
 interface Skill {
   id: string
@@ -214,11 +215,20 @@ export default function SkillCard({
             <span className="truncate">{sourceLabel}</span>
           </span>
           <div className="flex items-center gap-1 min-w-0">
-            {visibleAgents.map((agentName) => (
-              <span key={agentName} title={agentName} className="shrink-0">
-                <ToolIcon name={agentName} size={16} />
-              </span>
-            ))}
+            {visibleAgents.map((agentName) => {
+              const remote = isRemoteTargetKey(agentName)
+              return (
+                <span key={agentName} title={formatTargetLabel(agentName)} className="relative inline-flex shrink-0">
+                  <ToolIcon name={agentName} size={16} />
+                  {remote && (
+                    <span
+                      className="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full ring-1 ring-[var(--bg-surface)]"
+                      style={{ background: 'var(--accent-primary)' }}
+                    />
+                  )}
+                </span>
+              )
+            })}
             {overflowCount > 0 && (
               <span className="shrink-0 font-mono text-[10px] font-semibold" style={{ color: 'var(--text-muted)' }}>
                 +{overflowCount}

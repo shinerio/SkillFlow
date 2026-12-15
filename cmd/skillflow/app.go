@@ -28,6 +28,8 @@ import (
 	"github.com/shinerio/skillflow/core/platform/vault"
 	readmodelskills "github.com/shinerio/skillflow/core/readmodel/skills"
 	"github.com/shinerio/skillflow/core/readmodel/viewstate"
+	remotehostapp "github.com/shinerio/skillflow/core/remotehost/app"
+	"github.com/shinerio/skillflow/core/shared/targetkey"
 	skillcatalogapp "github.com/shinerio/skillflow/core/skillcatalog/app"
 	skilldomain "github.com/shinerio/skillflow/core/skillcatalog/domain"
 	skillrepo "github.com/shinerio/skillflow/core/skillcatalog/infra/repository"
@@ -52,6 +54,8 @@ type App struct {
 	memoryPushService  *memorycatalogapp.PushService
 	vault              *vault.Manager
 	vaultMu            sync.Mutex
+	remoteHosts        *remotehostapp.Service
+	remoteHostsMu      sync.Mutex
 
 	// Git sync state
 	gitConflictMu      sync.Mutex
@@ -602,12 +606,17 @@ func (a *App) ListSkills() ([]InstalledSkillEntry, error) {
 		if err != nil {
 			return nil, err
 		}
-		return a.newSkillsReadmodelService().ListInstalledSkills(a.ctx, readmodelskills.InstalledSkillsInput{
+		entries, err := a.newSkillsReadmodelService().ListInstalledSkills(a.ctx, readmodelskills.InstalledSkillsInput{
 			DefaultCategory:     defaultCategoryName,
 			RepoScanMaxDepth:    config.NormalizeRepoScanMaxDepth(cfg.RepoScanMaxDepth),
 			AgentProfiles:       cfg.Agents,
 			SnapshotFingerprint: fingerprint,
 		})
+		if err != nil {
+			return nil, err
+		}
+		a.enrichInstalledSkillsWithRemote(entries)
+		return entries, nil
 	})
 }
 
@@ -692,10 +701,14 @@ func (a *App) DeleteSkills(skillIDs []string) error {
 		return err
 	}
 	svc := a.newOrchestrationService()
+	remoteOps := orchestration.NewRemoteSkillOps(a.ensureRemoteHosts())
+	ctx, cancel := a.remoteOpContext(20 * time.Second)
+	defer cancel()
 	for _, id := range skillIDs {
 		if err := svc.DeleteSkillWithInstalls(a.ctx, id, cfg.Agents); err != nil {
 			return err
 		}
+		remoteOps.ForgetSkillOnConnectedHosts(ctx, id)
 	}
 	a.scheduleAutoBackup()
 	return nil
@@ -790,6 +803,15 @@ func (a *App) GetEnabledAgents() ([]config.AgentConfig, error) {
 
 // ScanAgentSkills lists all skills in an agent's configured scan directories for the pull page.
 func (a *App) ScanAgentSkills(agentName string) ([]agentdomain.AgentSkillCandidate, error) {
+	if ref := targetkey.Parse(agentName); !ref.IsLocal() {
+		_, installedIndex, err := a.installedIndex()
+		if err != nil {
+			return nil, err
+		}
+		ctx, cancel := a.remoteOpContext(30 * time.Second)
+		defer cancel()
+		return orchestration.NewRemoteSkillOps(a.ensureRemoteHosts()).ScanAgentSkills(ctx, ref.Key(), installedIndex, a.repoScanMaxDepth())
+	}
 	cfg, _ := a.config.Load()
 	profile, ok := agentapp.FindProfile(cfg.Agents, agentName)
 	if !ok {
@@ -805,6 +827,15 @@ func (a *App) ScanAgentSkills(agentName string) ([]agentdomain.AgentSkillCandida
 // ListAgentSkills returns all skills for an agent, annotated with whether each
 // skill lives in the push directory and/or the scan directories.
 func (a *App) ListAgentSkills(agentName string) ([]agentdomain.AgentSkillEntry, error) {
+	if ref := targetkey.Parse(agentName); !ref.IsLocal() {
+		_, installedIndex, err := a.installedIndex()
+		if err != nil {
+			return nil, err
+		}
+		ctx, cancel := a.remoteOpContext(30 * time.Second)
+		defer cancel()
+		return orchestration.NewRemoteSkillOps(a.ensureRemoteHosts()).ListAgentSkills(ctx, ref.Key(), installedIndex, a.repoScanMaxDepth())
+	}
 	cfg, err := a.config.Load()
 	if err != nil {
 		return nil, err
@@ -823,6 +854,17 @@ func (a *App) ListAgentSkills(agentName string) ([]agentdomain.AgentSkillEntry, 
 // DeleteAgentSkill removes a skill directory from an agent's push directory.
 // Returns an error if skillPath is not within the agent's configured push directory.
 func (a *App) DeleteAgentSkill(agentName string, skillPath string) error {
+	if ref := targetkey.Parse(agentName); !ref.IsLocal() {
+		a.logInfof("DeleteAgentSkill(remote): deleting %s from %s started", skillPath, ref.Key())
+		ctx, cancel := a.remoteOpContext(30 * time.Second)
+		defer cancel()
+		if err := orchestration.NewRemoteSkillOps(a.ensureRemoteHosts()).DeleteAgentSkill(ctx, ref.Key(), skillPath); err != nil {
+			a.logErrorf("DeleteAgentSkill(remote): delete %s failed: %v", skillPath, err)
+			return err
+		}
+		a.logInfof("DeleteAgentSkill(remote): deleted %s from %s completed", skillPath, ref.Key())
+		return nil
+	}
 	cfg, err := a.config.Load()
 	if err != nil {
 		return err
@@ -842,6 +884,9 @@ func (a *App) DeleteAgentSkill(agentName string, skillPath string) error {
 
 // PullFromAgent imports selected skills from an agent into SkillFlow storage.
 func (a *App) PullFromAgent(agentName string, skillPaths []string, category string) ([]string, error) {
+	if ref := targetkey.Parse(agentName); !ref.IsLocal() {
+		return a.pullFromRemoteAgent(ref.Key(), skillPaths, category, false)
+	}
 	cfg, err := a.config.Load()
 	if err != nil {
 		return nil, err
@@ -866,6 +911,10 @@ func (a *App) PullFromAgent(agentName string, skillPaths []string, category stri
 
 // PullFromAgentForce imports selected skills, overwriting existing ones.
 func (a *App) PullFromAgentForce(agentName string, skillPaths []string, category string) error {
+	if ref := targetkey.Parse(agentName); !ref.IsLocal() {
+		_, err := a.pullFromRemoteAgent(ref.Key(), skillPaths, category, true)
+		return err
+	}
 	cfg, err := a.config.Load()
 	if err != nil {
 		return err

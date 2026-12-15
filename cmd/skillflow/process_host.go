@@ -101,4 +101,7 @@ func (h *daemonHost) shutdown(ctx context.Context) {
 		h.runtime.StopAutoSyncTimer()
 		h.runtime.StopSkillUpdateTimer()
 	}
+	if h.app != nil {
+		h.app.closeRemoteHosts()
+	}
 }

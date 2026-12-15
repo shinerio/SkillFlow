@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Save,
   ScanSearch,
+  Server,
   Shield,
   Trash2,
   UserRoundCog,
@@ -33,22 +34,30 @@ import { useLanguage } from '../contexts/LanguageContext'
 import {
   AddLibrarySkillsToPersona,
   AdoptPersona,
+  AdoptPersonaOnHost,
+  BindPersonaToHost,
   BindRestoredPersona,
   DeletePersona,
   DeletePersonaFile,
   DiscoverPersonas,
+  DiscoverPersonasOnHost,
   GetPersonaDefaultRestorePath,
   GetPersonaDetail,
+  GetPersonaDetailOnHost,
   GetVaultStatus,
   ListPersonas,
+  ListRemoteHosts,
   ListSkills,
   ReadPersonaFile,
   RemovePersonaSkill,
   ResolvePersonaConflict,
+  ResolvePersonaConflictOnHost,
   SavePersonaFile,
   SetPersonaAutoSync,
   SyncAllPersonas,
   SyncPersona,
+  SyncPersonaOnHost,
+  UnbindPersonaFromHost,
   type DiscoveredPersona,
   type PersonaConflictView,
   type PersonaDetail,
@@ -57,6 +66,7 @@ import {
   type PersonaSyncReport,
   type VaultStatus,
 } from '../lib/backend'
+import { LOCAL_HOST_ID, type RemoteHostSummary } from '../lib/remoteHosts'
 import { copyTextToClipboard } from '../lib/clipboard'
 import { register, shell } from '../lib/shell'
 import { subscribeToEvents } from '../lib/wailsEvents'
@@ -85,9 +95,18 @@ export default function Personas() {
 
   // Discover dialog
   const [discoverOpen, setDiscoverOpen] = useState(false)
+  const [discoverHostId, setDiscoverHostId] = useState<string>(LOCAL_HOST_ID)
   const [discovering, setDiscovering] = useState(false)
   const [discovered, setDiscovered] = useState<DiscoveredPersona[]>([])
   const [adoptingPath, setAdoptingPath] = useState<string | null>(null)
+
+  // Remote hosts & multi-host bindings
+  const [remoteHosts, setRemoteHosts] = useState<RemoteHostSummary[]>([])
+  const [detailHostId, setDetailHostId] = useState<string>(LOCAL_HOST_ID)
+  const [bindHostId, setBindHostId] = useState<string>('')
+  const [bindRemotePath, setBindRemotePath] = useState<string>('')
+  const [bindingRemote, setBindingRemote] = useState(false)
+  const [syncingHostBinding, setSyncingHostBinding] = useState<string | null>(null)
 
   // Restore unbound persona dialog
   const [restoreTarget, setRestoreTarget] = useState<PersonaSummary | null>(null)
@@ -181,11 +200,14 @@ export default function Personas() {
     )
   }
 
-  const handleOpenDiscover = async () => {
-    setDiscoverOpen(true)
+  const loadDiscoverForHost = async (hostId: string) => {
+    setDiscoverHostId(hostId)
     setDiscovering(true)
+    setDiscovered([])
     try {
-      const items = await DiscoverPersonas()
+      const items = hostId === LOCAL_HOST_ID
+        ? await DiscoverPersonas()
+        : await DiscoverPersonasOnHost(hostId)
       setDiscovered(items ?? [])
     } catch (err: any) {
       toast.error(String(err?.message ?? err))
@@ -194,20 +216,41 @@ export default function Personas() {
     }
   }
 
+  const handleOpenDiscover = async () => {
+    setDiscoverOpen(true)
+    ListRemoteHosts().then(list => setRemoteHosts((list ?? []).filter(h => h.enabled))).catch(() => {})
+    await loadDiscoverForHost(LOCAL_HOST_ID)
+  }
+
   const handleAdoptDiscovered = async (item: DiscoveredPersona) => {
     setAdoptingPath(item.localPath)
     try {
-      const res = item.matchedPersonaId
-        ? await BindRestoredPersona({
-            personaId: item.matchedPersonaId,
-            localPath: item.localPath,
-          })
-        : await AdoptPersona({
-            platform: item.platform,
-            localPath: item.localPath,
-            name: item.name,
-            slug: item.slug,
-          })
+      const isRemote = discoverHostId !== LOCAL_HOST_ID
+      const res = isRemote
+        ? (item.matchedPersonaId
+            ? await BindPersonaToHost({
+                personaId: item.matchedPersonaId,
+                hostId: discoverHostId,
+                targetPath: item.localPath,
+              })
+            : await AdoptPersonaOnHost({
+                hostId: discoverHostId,
+                platform: item.platform,
+                targetPath: item.localPath,
+                name: item.name,
+                slug: item.slug,
+              }))
+        : (item.matchedPersonaId
+            ? await BindRestoredPersona({
+                personaId: item.matchedPersonaId,
+                localPath: item.localPath,
+              })
+            : await AdoptPersona({
+                platform: item.platform,
+                localPath: item.localPath,
+                name: item.name,
+                slug: item.slug,
+              }))
       notifyReport(res.report)
       setDiscovered(prev => prev.map(d => (d.localPath === item.localPath ? { ...d, alreadyManaged: true } : d)))
       await loadList(true)
@@ -215,6 +258,80 @@ export default function Personas() {
       toast.error(String(err?.message ?? err))
     } finally {
       setAdoptingPath(null)
+    }
+  }
+
+  useEffect(() => {
+    ListRemoteHosts().then(list => setRemoteHosts((list ?? []).filter(h => h.enabled))).catch(() => {})
+  }, [])
+
+  const handleSelectDetailHost = async (personaID: string, hostId: string) => {
+    setDetailHostId(hostId)
+    try {
+      const next = hostId === LOCAL_HOST_ID
+        ? await GetPersonaDetail(personaID)
+        : await GetPersonaDetailOnHost(personaID, hostId)
+      setDetail(next)
+      if (next.conflicts?.length > 0) {
+        setSelectedConflict(next.conflicts[0].relPath)
+        setMergeDraft(next.conflicts[0].localContent || next.conflicts[0].mirrorContent || '')
+      } else {
+        setSelectedConflict('')
+        setMergeDraft('')
+      }
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    }
+  }
+
+  const handleBindRemoteHost = async () => {
+    if (!detail || !bindHostId) return
+    setBindingRemote(true)
+    try {
+      const res = await BindPersonaToHost({
+        personaId: detail.id,
+        hostId: bindHostId,
+        targetPath: bindRemotePath.trim() || undefined,
+      })
+      notifyReport(res.report)
+      setBindHostId('')
+      setBindRemotePath('')
+      const refreshed = await GetPersonaDetail(detail.id)
+      setDetail(refreshed)
+      await loadList(true)
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    } finally {
+      setBindingRemote(false)
+    }
+  }
+
+  const handleSyncHostBinding = async (personaID: string, hostId: string) => {
+    setSyncingHostBinding(hostId)
+    try {
+      const report = hostId === LOCAL_HOST_ID
+        ? await SyncPersona(personaID)
+        : await SyncPersonaOnHost(personaID, hostId)
+      notifyReport(report)
+      await loadList(true)
+      if (detail?.id === personaID) {
+        await handleSelectDetailHost(personaID, detailHostId)
+      }
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
+    } finally {
+      setSyncingHostBinding(null)
+    }
+  }
+
+  const handleUnbindRemoteHost = async (personaID: string, hostId: string) => {
+    try {
+      const updated = await UnbindPersonaFromHost(personaID, hostId, false)
+      setDetailHostId(LOCAL_HOST_ID)
+      setDetail(updated)
+      await loadList(true)
+    } catch (err: any) {
+      toast.error(String(err?.message ?? err))
     }
   }
 
@@ -562,12 +679,20 @@ export default function Personas() {
     if (!detail) return
     setResolvingConflict(true)
     try {
-      const updated = await ResolvePersonaConflict({
-        personaId: detail.id,
-        relPath: conflict.relPath,
-        resolution,
-        mergedContent: resolution === 'manual_merge' ? mergeDraft : undefined,
-      })
+      const updated = detailHostId !== LOCAL_HOST_ID
+        ? await ResolvePersonaConflictOnHost({
+            personaId: detail.id,
+            hostId: detailHostId,
+            relPath: conflict.relPath,
+            resolution,
+            mergedContent: resolution === 'manual_merge' ? mergeDraft : undefined,
+          })
+        : await ResolvePersonaConflict({
+            personaId: detail.id,
+            relPath: conflict.relPath,
+            resolution,
+            mergedContent: resolution === 'manual_merge' ? mergeDraft : undefined,
+          })
       setDetail(updated)
       if (updated.conflicts?.length > 0) {
         setSelectedConflict(updated.conflicts[0].relPath)
@@ -845,6 +970,24 @@ export default function Personas() {
                     </>
                   )}
                 </div>
+                {p.hostBindings && p.hostBindings.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {p.hostBindings.map(hb => (
+                      <span
+                        key={`${hb.hostId}:${hb.targetPath}`}
+                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium"
+                        style={{
+                          background: hb.isLocal ? 'var(--bg-hover)' : 'var(--accent-glow)',
+                          color: hb.isLocal ? 'var(--text-secondary)' : 'var(--accent-primary)',
+                        }}
+                        title={hb.targetPath}
+                      >
+                        <Server size={10} />
+                        <span>{hb.isLocal ? t('remoteHosts.localHost') : hb.hostName}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
                 {p.lastSyncError && (
                   <p
                     className="truncate rounded-md px-2 py-1 text-[11px]"
@@ -961,6 +1104,21 @@ export default function Personas() {
         <GlassDialogContent className="w-[min(38rem,calc(100%-2rem))]">
           <GlassDialogTitle>{t('personas.discoverTitle')}</GlassDialogTitle>
           <GlassDialogDescription>{t('personas.discoverDesc')}</GlassDialogDescription>
+          {remoteHosts.length > 0 && (
+            <div className="flex items-center gap-2">
+              <span className="text-xs shrink-0" style={{ color: 'var(--text-secondary)' }}>{t('remoteHosts.personaTargetHost')}:</span>
+              <select
+                value={discoverHostId}
+                onChange={e => void loadDiscoverForHost(e.target.value)}
+                className="input-base rounded-lg px-2.5 py-1.5 text-xs flex-1"
+              >
+                <option value={LOCAL_HOST_ID}>{t('remoteHosts.localHost')}</option>
+                {remoteHosts.map(rh => (
+                  <option key={rh.id} value={rh.id}>{rh.name} ({rh.endpointLabel})</option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="flex max-h-80 flex-col gap-2 overflow-y-auto">
             {discovering ? (
               <p className="py-8 text-center text-xs" style={{ color: 'var(--text-muted)' }}>{t('common.loading')}</p>
@@ -1274,6 +1432,95 @@ export default function Personas() {
                   <GlassButton size="sm" onClick={() => setDetail(null)}>{t('common.close')}</GlassButton>
                 </div>
               </div>
+
+              {/* Host Bindings Bar (Local + Remote Hosts) */}
+              {(remoteHosts.length > 0 || (detail.hostBindings && detail.hostBindings.length > 1)) && (
+                <div
+                  className="rounded-xl p-2.5 flex flex-col gap-2"
+                  style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium flex items-center gap-1.5" style={{ color: 'var(--text-secondary)' }}>
+                      <Server size={12} />
+                      {t('remoteHosts.hostBindingsTitle')}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(detail.hostBindings ?? []).map(hb => {
+                        const active = detailHostId === hb.hostId
+                        return (
+                          <div
+                            key={`${hb.hostId}:${hb.targetPath}`}
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px]"
+                            style={{
+                              background: active ? 'var(--accent-glow)' : 'var(--bg-elevated)',
+                              border: active ? '1px solid var(--border-accent)' : '1px solid var(--border-base)',
+                              color: active ? 'var(--accent-primary)' : 'var(--text-primary)',
+                            }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => void handleSelectDetailHost(detail.id, hb.hostId)}
+                              className="font-medium cursor-pointer"
+                              title={hb.targetPath}
+                            >
+                              {hb.isLocal ? t('remoteHosts.localHost') : hb.hostName}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={syncingHostBinding === hb.hostId}
+                              onClick={() => void handleSyncHostBinding(detail.id, hb.hostId)}
+                              className="p-0.5 hover:opacity-80 cursor-pointer"
+                              title={t('personas.syncNow')}
+                            >
+                              <RefreshCw size={11} className={syncingHostBinding === hb.hostId ? 'animate-spin' : ''} />
+                            </button>
+                            {!hb.isLocal && (
+                              <button
+                                type="button"
+                                onClick={() => void handleUnbindRemoteHost(detail.id, hb.hostId)}
+                                className="p-0.5 hover:opacity-80 cursor-pointer"
+                                style={{ color: 'var(--color-error)' }}
+                                title={t('remoteHosts.unbindHost')}
+                              >
+                                <Trash2 size={11} />
+                              </button>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                  {remoteHosts.some(rh => !(detail.hostBindings ?? []).some(hb => hb.hostId === rh.id)) && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1" style={{ borderTop: '1px solid var(--border-base)' }}>
+                      <select
+                        value={bindHostId}
+                        onChange={e => setBindHostId(e.target.value)}
+                        className="input-base rounded-lg px-2 py-1 text-xs"
+                      >
+                        <option value="">{t('remoteHosts.bindRemoteHost')}...</option>
+                        {remoteHosts
+                          .filter(rh => !(detail.hostBindings ?? []).some(hb => hb.hostId === rh.id))
+                          .map(rh => (
+                            <option key={rh.id} value={rh.id}>{rh.name}</option>
+                          ))}
+                      </select>
+                      {bindHostId && (
+                        <>
+                          <input
+                            value={bindRemotePath}
+                            onChange={e => setBindRemotePath(e.target.value)}
+                            placeholder={t('remoteHosts.remotePathPlaceholder')}
+                            className="input-base rounded-lg px-2 py-1 text-xs font-mono flex-1 min-w-[160px]"
+                          />
+                          <GlassButton size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" disabled={bindingRemote} onClick={() => void handleBindRemoteHost()}>
+                            {bindingRemote ? t('common.loading') : t('common.confirm')}
+                          </GlassButton>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Detail Tabs */}
               <div className="flex flex-wrap items-center gap-1.5 border-b pb-2" style={{ borderColor: 'var(--border-base)' }}>

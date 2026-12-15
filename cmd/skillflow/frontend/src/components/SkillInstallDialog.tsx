@@ -19,6 +19,7 @@ import {
   type SkillInstallMode,
   type SkillInstallRow,
 } from '../lib/skillInstall'
+import { groupTargetsByHost } from '../lib/remoteHosts'
 
 interface Props {
   skill: any | null
@@ -175,61 +176,96 @@ export default function SkillInstallDialog({ skill, globalMode, resolveConflictS
               ) : rows.length === 0 ? (
                 <p className="text-sm" style={{ color: 'var(--color-warning)' }}>{t('dashboard.install.emptyTargets')}</p>
               ) : (
-                <div className="min-h-0 flex flex-col gap-1 overflow-y-auto">
-                  {rows.map((row) => {
-                    const checked = selection.has(row.agentName)
-                    const rowMode = row.installed ? (row.mode ?? globalMode) : globalMode
-                    const conflict = row.nameConflict ? resolveConflictSkill?.(row.conflictSkillId) : undefined
-                    return (
-                      <div
-                        key={row.agentName}
-                        className="flex flex-col gap-1 px-3 py-2 rounded-lg text-sm"
-                        style={{
-                          background: 'var(--bg-base)',
-                          border: '1px solid var(--border-base)',
-                          color: 'var(--text-primary)',
-                          opacity: row.nameConflict ? 0.6 : 1,
-                        }}
-                      >
-                        <div
-                          onClick={() => { if (!saving && !row.nameConflict) setTarget(row.agentName, !checked) }}
-                          className={`flex items-center gap-3 ${row.nameConflict ? 'cursor-not-allowed' : 'cursor-pointer'}`}
-                        >
-                          <ToolIcon name={row.agentName} size={22} />
-                          <span onClick={event => event.stopPropagation()}>
-                            <Checkbox
-                              size="sm"
-                              label={agentDisplayName[row.agentName] ?? row.agentName}
-                              checked={checked}
-                              disabled={saving || row.nameConflict}
-                              onChange={next => setTarget(row.agentName, next)}
-                            />
-                          </span>
-                          <span className="flex-1" />
-                          <span
-                            className="shrink-0 rounded px-1.5 py-0.5 text-[10px]"
-                            style={{ color: 'var(--text-muted)', background: 'var(--bg-overlay)', border: '1px solid var(--border-base)' }}
-                            title={t('dashboard.install.modeHint', { mode: modeLabel(rowMode) })}
-                          >
-                            {modeLabel(rowMode)}
-                          </span>
-                          <span className="shrink-0 text-[10px] truncate max-w-[140px]" style={{ color: 'var(--text-muted)' }} title={row.dir}>{row.dir}</span>
-                        </div>
-                        {(row.unmanagedExists || row.foreignLink) && (
-                          <p className="text-[11px] pl-[34px]" style={{ color: 'var(--color-warning)' }}>
-                            {t('dashboard.install.unmanagedWarning')}
-                          </p>
+                <div className="min-h-0 flex flex-col gap-2 overflow-y-auto">
+                  {(() => {
+                    const groups = groupTargetsByHost(rows, t('remoteHosts.localHost'))
+                    const showHeaders = groups.some(g => !g.isLocal)
+                    return groups.map(group => (
+                      <div key={group.hostId} className="flex flex-col gap-1">
+                        {showHeaders && (
+                          <div className="flex items-center justify-between px-1 pt-1 text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                            <span>{group.hostName}</span>
+                            {!group.isLocal && (
+                              <span
+                                className="rounded-full px-1.5 py-0.5 text-[10px]"
+                                style={{
+                                  background: group.hostState === 'connected' ? 'rgba(66, 184, 131, 0.14)' : 'var(--bg-hover)',
+                                  color: group.hostState === 'connected' ? 'var(--color-success)' : 'var(--text-muted)',
+                                }}
+                              >
+                                {group.hostState === 'connected' ? t('remoteHosts.stateConnected') : t('remoteHosts.stateDisconnected')}
+                              </span>
+                            )}
+                          </div>
                         )}
-                        {row.nameConflict && (
-                          <p className="text-[11px] pl-[34px]" style={{ color: 'var(--color-warning)' }}>
-                            {conflict
-                              ? t('dashboard.install.nameConflictNamed', { name: conflict.name, category: conflict.category })
-                              : t('dashboard.install.nameConflict')}
-                          </p>
-                        )}
+                        {group.items.map((row) => {
+                          const checked = selection.has(row.agentName)
+                          const isRemote = row.isLocal === false
+                          const rowMode: SkillInstallMode = isRemote ? 'copy' : (row.installed ? (row.mode ?? globalMode) : globalMode)
+                          const conflict = row.nameConflict ? resolveConflictSkill?.(row.conflictSkillId) : undefined
+                          const iconKey = row.agentKind || row.displayName || row.agentName
+                          const label = agentDisplayName[iconKey] ?? row.displayName ?? row.agentName
+                          return (
+                            <div
+                              key={row.agentName}
+                              className="flex flex-col gap-1 px-3 py-2 rounded-lg text-sm"
+                              style={{
+                                background: 'var(--bg-base)',
+                                border: '1px solid var(--border-base)',
+                                color: 'var(--text-primary)',
+                                opacity: row.nameConflict ? 0.6 : 1,
+                              }}
+                            >
+                              <div
+                                onClick={() => { if (!saving && !row.nameConflict) setTarget(row.agentName, !checked) }}
+                                className={`flex items-center gap-3 ${row.nameConflict ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+                              >
+                                <ToolIcon name={iconKey} size={22} />
+                                <span onClick={event => event.stopPropagation()}>
+                                  <Checkbox
+                                    size="sm"
+                                    label={label}
+                                    checked={checked}
+                                    disabled={saving || row.nameConflict}
+                                    onChange={next => setTarget(row.agentName, next)}
+                                  />
+                                </span>
+                                <span className="flex-1" />
+                                {row.outdated && (
+                                  <span
+                                    className="shrink-0 rounded px-1.5 py-0.5 text-[10px]"
+                                    style={{ color: 'var(--color-warning)', background: 'rgba(245, 166, 35, 0.14)' }}
+                                  >
+                                    {t('remoteHosts.outdatedBadge')}
+                                  </span>
+                                )}
+                                <span
+                                  className="shrink-0 rounded px-1.5 py-0.5 text-[10px]"
+                                  style={{ color: 'var(--text-muted)', background: 'var(--bg-overlay)', border: '1px solid var(--border-base)' }}
+                                  title={t('dashboard.install.modeHint', { mode: modeLabel(rowMode) })}
+                                >
+                                  {modeLabel(rowMode)}
+                                </span>
+                                <span className="shrink-0 text-[10px] truncate max-w-[140px]" style={{ color: 'var(--text-muted)' }} title={row.dir}>{row.dir}</span>
+                              </div>
+                              {(row.unmanagedExists || row.foreignLink) && (
+                                <p className="text-[11px] pl-[34px]" style={{ color: 'var(--color-warning)' }}>
+                                  {t('dashboard.install.unmanagedWarning')}
+                                </p>
+                              )}
+                              {row.nameConflict && (
+                                <p className="text-[11px] pl-[34px]" style={{ color: 'var(--color-warning)' }}>
+                                  {conflict
+                                    ? t('dashboard.install.nameConflictNamed', { name: conflict.name, category: conflict.category })
+                                    : t('dashboard.install.nameConflict')}
+                                </p>
+                              )}
+                            </div>
+                          )
+                        })}
                       </div>
-                    )
-                  })}
+                    ))
+                  })()}
                 </div>
               )}
               <GlassDialogFooter>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { isWeb, shell } from '../lib/shell'
 import { backendClient } from '../lib/backendClient'
-import { Plus, Trash2, Settings, Globe, FolderOpen, RefreshCw, Cpu, Flame, Radar, Compass, Check } from 'lucide-react'
+import { Plus, Trash2, Settings, Globe, FolderOpen, RefreshCw, Cpu, Flame, Radar, Compass, Check, Server } from 'lucide-react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
@@ -28,10 +28,14 @@ import {
   GetPersonaPlatformRoots,
   SavePersonaPlatformRoots,
   AdoptPersona,
+  ListRemoteHosts,
+  ConnectRemoteHost,
   type VaultStatus,
   type PersonaPlatform,
   type PersonaPlatformRoots,
 } from '../lib/backend'
+import type { RemoteHostSummary } from '../lib/remoteHosts'
+import RemoteHostDialog from '../components/RemoteHostDialog'
 import { VaultDialog, VaultStatusBar, type VaultDialogMode } from '../components/VaultDialog'
 
 type WebAccessInfo = { source: string; configured: boolean; loopbackOnly: boolean; tls: boolean }
@@ -132,6 +136,90 @@ function WebAccessSection({ onGoCloudSettings }: { onGoCloudSettings: () => void
       )}
       {managed && <p className="text-xs" style={{ color: 'var(--color-warning)' }}>{t('web.access.managed')}</p>}
       {message && <p className="text-xs">{message}</p>}
+    </div>
+  )
+}
+
+function RemoteHostsSettingsCard() {
+  const { t } = useLanguage()
+  const [hosts, setHosts] = useState<RemoteHostSummary[]>([])
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [connectingId, setConnectingId] = useState<string | null>(null)
+
+  const load = useCallback(() => {
+    ListRemoteHosts().then(list => setHosts(list ?? [])).catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const handleConnect = async (id: string) => {
+    setConnectingId(id)
+    try {
+      const updated = await ConnectRemoteHost(id)
+      toast.success(t('remoteHosts.connected', { name: updated.name }))
+      load()
+    } catch (e: any) {
+      toast.error(String(e?.message ?? e ?? ''))
+      load()
+    } finally {
+      setConnectingId(null)
+    }
+  }
+
+  return (
+    <div className="rounded-xl p-4 space-y-3" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-base)' }}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Server size={18} style={{ color: 'var(--accent-primary)' }} />
+          <div>
+            <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{t('remoteHosts.title')}</p>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('remoteHosts.desc')}</p>
+          </div>
+        </div>
+        <GlassButton size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" onClick={() => { setEditingId(null); setDialogOpen(true) }}>
+          <Plus size={14} className="mr-1" />
+          {t('remoteHosts.addHost')}
+        </GlassButton>
+      </div>
+      {hosts.length === 0 ? (
+        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('remoteHosts.emptyHosts')}</p>
+      ) : (
+        <div className="space-y-2">
+          {hosts.map(h => (
+            <div
+              key={h.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2"
+              style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
+            >
+              <div className="min-w-0 flex items-center gap-2">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ background: h.state === 'connected' ? 'var(--color-success)' : 'var(--text-disabled)' }}
+                />
+                <span className="text-sm font-medium truncate" style={{ color: 'var(--text-primary)' }}>{h.name}</span>
+                <span className="text-xs font-mono truncate" style={{ color: 'var(--text-muted)' }}>{h.endpointLabel}</span>
+                <span className="text-[11px] px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-hover)', color: 'var(--text-secondary)' }}>
+                  {h.enabledAgentCount} agents
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {h.state !== 'connected' && (
+                  <GlassButton size="sm" disabled={connectingId === h.id} onClick={() => void handleConnect(h.id)}>
+                    {connectingId === h.id ? t('common.loading') : t('remoteHosts.connect')}
+                  </GlassButton>
+                )}
+                <GlassButton size="sm" onClick={() => { setEditingId(h.id); setDialogOpen(true) }}>
+                  {t('remoteHosts.editHost')}
+                </GlassButton>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <RemoteHostDialog open={dialogOpen} hostId={editingId} onClose={() => setDialogOpen(false)} onSaved={load} />
     </div>
   )
 }
@@ -803,6 +891,7 @@ export default function SettingsPage() {
       {/* Agents tab */}
       {tab === 'agents' && (
         <div className="space-y-4">
+          <RemoteHostsSettingsCard />
           {(cfg.agents ?? []).map((agent: any) => (
             <div
               key={agent.name}

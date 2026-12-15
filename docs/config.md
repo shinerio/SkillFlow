@@ -716,3 +716,27 @@ Local-only persona state (both match `*local.json` and are excluded from cloud b
   - **Hermes Agent**: `$HERMES_HOME` if set, else `~/.hermes` (macOS/Linux) / `%LOCALAPPDATA%\hermes` (Windows)
 - `sync_state_local.json` stores plaintext SHA-256 `baseHash` records (`files`) and pending `conflicts` used by the three-way sync engine.
 - Overwritten local files are snapshotted to `<AppDataDir>/runtime/persona-backups/<id>/<timestamp>/` (local-only, capped at 5 snapshots per persona).
+
+## `hosts/hosts.json`, `hosts/hosts_secrets.sfenc`, and `hosts/hosts_local.json`
+
+Locations:
+- `<AppDataDir>/hosts/hosts.json` (synced)
+- `<AppDataDir>/hosts/hosts_secrets.sfenc` (synced, encrypted via `core/platform/vault` AES-256-GCM with AAD `hosts/hosts_secrets.sfenc`)
+- `<AppDataDir>/hosts/hosts_local.json` (local-only; matches `*local.json` and is excluded from cloud backup / Git sync)
+
+Remote SSH host configuration is split into three scopes:
+- `hosts/hosts.json` stores portable remote host topology (`id`, `name`, `tags`, `enabled`, `ssh.{host,port,user,authMethod,sshConfigAlias,proxyJump,connectTimeoutSec}`, detected `remoteOs`, `remoteHome`, `autoSyncOnline`, `agents[]`, `personaRoots`, and `personaBindings[]`). It never stores plaintext passwords, private keys, or controller-local file paths.
+- `hosts/hosts_secrets.sfenc` stores Vault-encrypted SSH credentials (`password`, `privateKeyPem`, `passphrase`) keyed by `hostId`. When the vault is locked, hosts using Vault credentials surface as `vault_locked` until unlocked.
+- `hosts/hosts_local.json` stores controller-local private key paths (`localKeyPath`), TOFU-trusted SSH host key fingerprints (`hostKeyFingerprint`), and last connection metadata (`lastConnectedAt`, `lastLatencyMs`).
+- Read-only snapshots of remote managed state are cached locally under `<AppDataDir>/cache/remote_hosts/<hostId>.json` (excluded from backup under `cache/`).
+
+## Remote `<remoteHome>/.skillflow/managed_state.json`
+
+Location (on each managed remote host): `<remoteHome>/.skillflow/managed_state.json`
+
+Single source of truth for SkillFlow's managed state on a remote host, written atomically with an incrementing `revision` counter so multiple controller devices stay consistent:
+- `skillInstalls`: `skillID -> agentName -> { mode: "copy", skillName, contentHash, installedAt }`
+- `memoryStates`: `agentName -> { mode, autoPush, lastPushedAt, lastPushedHash }`
+- `subagentInstalls`: `agentName -> string[]` (managed subagent slugs)
+- `mcpStates`: `agentName -> { mode, autoPush, managedServers, lastPushedAt, lastPushedHash }` (server names and hashes only — never stores MCP secrets)
+- `personaStates`: `<personaId>@<remotePath> -> { personaId, remotePath, lastSyncedAt, lastSyncError, files, conflicts }` (shared three-way sync base hashes across all controllers)

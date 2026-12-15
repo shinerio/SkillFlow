@@ -17,11 +17,15 @@ export function AddStarredRepoWithCredentialsByKind(arg1:string,arg2:string,arg3
 
 export function AdoptPersona(arg1:app.AdoptPersonaCommand):Promise<main.PersonaAdoptResultDTO>;
 
+export function AdoptPersonaOnHost(arg1:main.AdoptPersonaOnHostCommand):Promise<main.PersonaAdoptResultDTO>;
+
 export function ApplyAppUpdate():Promise<void>;
 
 export function BackupNow():Promise<void>;
 
 export function BatchSaveMCPServers(arg1:Array<app.SaveServerCommand>):Promise<app.ImportResult>;
+
+export function BindPersonaToHost(arg1:main.BindPersonaToHostCommand):Promise<main.PersonaAdoptResultDTO>;
 
 export function BindRestoredPersona(arg1:app.BindPersonaCommand):Promise<main.PersonaAdoptResultDTO>;
 
@@ -32,6 +36,8 @@ export function ChangeVaultPassword(arg1:string,arg2:string):Promise<vault.Statu
 export function CheckAppUpdateAndNotify():Promise<main.AppUpdateInfo>;
 
 export function CompleteImportPrompts(arg1:string,arg2:Array<string>):Promise<number>;
+
+export function ConnectRemoteHost(arg1:string):Promise<domain.RemoteHostSummary>;
 
 export function CreateCategory(arg1:string):Promise<void>;
 
@@ -57,11 +63,17 @@ export function DeletePrompt(arg1:string):Promise<void>;
 
 export function DeletePromptCategory(arg1:string):Promise<void>;
 
+export function DeleteRemoteHost(arg1:string,arg2:boolean):Promise<void>;
+
 export function DeleteSkills(arg1:Array<string>):Promise<void>;
 
 export function DeleteSubagent(arg1:string):Promise<void>;
 
+export function DisconnectRemoteHost(arg1:string):Promise<void>;
+
 export function DiscoverPersonas():Promise<Array<domain.DiscoveredPersona>>;
+
+export function DiscoverPersonasOnHost(arg1:string):Promise<Array<domain.DiscoveredPersona>>;
 
 export function DownloadAppUpdate(arg1:string):Promise<void>;
 
@@ -103,7 +115,13 @@ export function GetPersonaDefaultRestorePath(arg1:string):Promise<string>;
 
 export function GetPersonaDetail(arg1:string):Promise<domain.PersonaDetail>;
 
+export function GetPersonaDetailOnHost(arg1:string,arg2:string):Promise<domain.PersonaDetail>;
+
 export function GetPersonaPlatformRoots():Promise<domain.PlatformRoots>;
+
+export function GetPersonaPlatformRootsOnHost(arg1:string):Promise<domain.PlatformRoots>;
+
+export function GetRemoteHostDetail(arg1:string):Promise<domain.RemoteHostDetail>;
 
 export function GetSkillInstallStatus(arg1:string):Promise<Array<orchestration.SkillInstallStatusEntry>>;
 
@@ -161,6 +179,8 @@ export function ListPromptCategories():Promise<Array<string>>;
 
 export function ListPrompts():Promise<Array<domain.Prompt>>;
 
+export function ListRemoteHosts():Promise<Array<domain.RemoteHostSummary>>;
+
 export function ListRepoStarMCPServers(arg1:string):Promise<Array<main.StarMCPEntry>>;
 
 export function ListRepoStarSkills(arg1:string):Promise<Array<skills.StarSkillEntry>>;
@@ -205,6 +225,8 @@ export function PrepareImportPrompts():Promise<main.PromptImportPrepareResult>;
 
 export function PreviewPushMCPServers(arg1:app.PushCommand):Promise<app.PushPreview>;
 
+export function ProbeRemoteHostAgents(arg1:string):Promise<Array<domain.DiscoveredRemoteAgent>>;
+
 export function PullFromAgent(arg1:string,arg2:Array<string>,arg3:string):Promise<Array<string>>;
 
 export function PullFromAgentForce(arg1:string,arg2:Array<string>,arg3:string):Promise<void>;
@@ -213,6 +235,8 @@ export function PushMCPServers(arg1:app.PushCommand):Promise<Array<app.PushAgent
 
 export function PushSelectedMemory(arg1:Array<string>,arg2:Array<string>,arg3:string):Promise<Array<main.PushResultDTO>>;
 
+export function ReadAgentSkillFile(arg1:string,arg2:string):Promise<string>;
+
 export function ReadPersonaFile(arg1:string,arg2:string):Promise<string>;
 
 export function ReadSkillFileContent(arg1:string):Promise<string>;
@@ -220,6 +244,8 @@ export function ReadSkillFileContent(arg1:string):Promise<string>;
 export function ReadStarSubagentFile(arg1:string):Promise<string>;
 
 export function ReadSubagentFile(arg1:string):Promise<string>;
+
+export function RefreshRemoteHostState(arg1:string):Promise<domain.RemoteHostSummary>;
 
 export function RemoveAgentMCPServer(arg1:string,arg2:string):Promise<void>;
 
@@ -236,6 +262,8 @@ export function RenamePromptCategory(arg1:string,arg2:string):Promise<void>;
 export function ResolveGitConflict(arg1:boolean):Promise<void>;
 
 export function ResolvePersonaConflict(arg1:app.ResolveConflictCommand):Promise<domain.PersonaDetail>;
+
+export function ResolvePersonaConflictOnHost(arg1:main.ResolvePersonaConflictOnHostCommand):Promise<domain.PersonaDetail>;
 
 export function RestoreFromCloud():Promise<void>;
 
@@ -255,6 +283,12 @@ export function SavePersonaFile(arg1:string,arg2:string,arg3:string):Promise<dom
 
 export function SavePersonaPlatformRoots(arg1:domain.PlatformRoots):Promise<domain.PlatformRoots>;
 
+export function SavePersonaPlatformRootsOnHost(arg1:string,arg2:domain.PlatformRoots):Promise<domain.PlatformRoots>;
+
+export function SaveRemoteHost(arg1:domain.SaveRemoteHostCommand):Promise<domain.RemoteHostSummary>;
+
+export function SaveRemoteHostAgents(arg1:string,arg2:Array<domain.RemoteAgentProfile>):Promise<domain.RemoteHostSummary>;
+
 export function ScanAgentSkills(arg1:string):Promise<Array<domain.AgentSkillCandidate>>;
 
 export function ScanAllAgentMCPServers():Promise<Array<app.ScannedAgentServer>>;
@@ -264,6 +298,8 @@ export function SetMCPServerEnabled(arg1:string,arg2:boolean):Promise<app.Server
 export function SetModuleMemoryEnabled(arg1:string,arg2:boolean):Promise<main.ModuleMemoryDTO>;
 
 export function SetPersonaAutoSync(arg1:string,arg2:boolean):Promise<domain.PersonaSummary>;
+
+export function SetPersonaAutoSyncOnHost(arg1:string,arg2:string,arg3:boolean):Promise<domain.PersonaDetail>;
 
 export function SetSkippedUpdateVersion(arg1:string):Promise<void>;
 
@@ -275,9 +311,19 @@ export function SyncBuiltinSubagentRepo(arg1:string):Promise<app.SyncResult>;
 
 export function SyncMCPTarget(arg1:string):Promise<app.PushAgentResult>;
 
+export function SyncOutdatedSkillsToHost(arg1:string):Promise<Array<domain.BatchTargetOpResult>>;
+
 export function SyncPersona(arg1:string):Promise<domain.SyncReport>;
 
+export function SyncPersonaOnHost(arg1:string,arg2:string):Promise<domain.SyncReport>;
+
 export function TestProxyConnection(arg1:string,arg2:shellsettings.ProxyConfig):Promise<main.ProxyConnectionTestResult>;
+
+export function TestRemoteHostConnection(arg1:domain.TestHostConnectionCommand):Promise<domain.HostConnectionTestResult>;
+
+export function TrustRemoteHostKey(arg1:string,arg2:string):Promise<void>;
+
+export function UnbindPersonaFromHost(arg1:string,arg2:string,arg3:boolean):Promise<domain.PersonaDetail>;
 
 export function UninstallSkillFromAgents(arg1:string,arg2:Array<string>):Promise<void>;
 

@@ -50,6 +50,7 @@
 - **🧠 Modular memory system**: Maintain one shared **Main Memory** plus toggleable **Module Memories**, automatically synced to each agent in **Merge** (non-destructive) or **Takeover** mode.
 - **⚡ Stay fresh automatically**: Track Git skill repositories and let upstream updates apply themselves — library copies and every managed agent install are force-updated hands-free, with your local edits backed up first.
 - **🤖 Personas & Master Password Encrypted Sync**: Manage and two-way sync stateful **Orca** bots, **OpenClaw** workspaces, and **Hermes Agent** profiles (`AGENTS.md`, `SOUL.md`, independent memory, self-contained `skills/`, and sensitive configs encrypted via an in-memory-only master password) with three-way conflict resolution and cross-host restoration.
+- **🌐 Remote Host Management over SSH/SFTP**: Manage Skills, Memories, Subagents, MCP servers, and multi-host Personas on remote Linux, macOS, and Windows servers directly over SSH/SFTP with zero remote daemon installation, Vault-encrypted credentials, TOFU host-key verification, and multi-controller state synchronization.
 - **☁️ Consistent across devices**: Back up all sync-safe assets to a **Git repository** while keeping machine paths local and encrypting sensitive payloads with a master password that never touches disk.
 - **🖥️ Desktop & Headless Linux parity**: Native desktop experience on macOS and Windows with tray residency, plus a single static HTTP server binary for remote Linux workstations and servers.
 

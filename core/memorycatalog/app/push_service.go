@@ -143,6 +143,56 @@ func (s *PushService) pushModulesToAgent(agentType string, moduleNames []string,
 	return nil
 }
 
+// PushToStagedFiles runs the exact memory formatting, merge/takeover, and rules
+// generation logic against a local staging memory file and rules directory (used
+// for remote SSH targets before uploading back atomically). Returns the computed
+// memory hash for RemoteManagedState tracking.
+func (s *PushService) PushToStagedFiles(agentKind, stagedMemoryPath, stagedRulesDir string, moduleNames []string, mode domain.PushMode) (string, error) {
+	mainMemory, err := s.storage.GetMainMemory()
+	if err != nil {
+		return "", fmt.Errorf("get main memory: %w", err)
+	}
+	selectedModules, err := s.modulesForPush(moduleNames)
+	if err != nil {
+		return "", err
+	}
+	pusher, ok := s.resolvePusher(agentKind)
+	if !ok {
+		return "", fmt.Errorf("no pusher registered for agent kind %q", agentKind)
+	}
+
+	if mode == domain.PushModeMerge {
+		if err := pusher.RepairManagedBlock(stagedMemoryPath); err != nil {
+			return "", fmt.Errorf("repair managed block for %q: %w", agentKind, err)
+		}
+	}
+
+	var rulesIndex gatewayport.RulesIndex
+	if strings.TrimSpace(stagedRulesDir) != "" {
+		managedNames, err := pusher.ListManagedModuleNames(stagedRulesDir)
+		if err != nil {
+			return "", fmt.Errorf("list managed modules for %q: %w", agentKind, err)
+		}
+		removedNames := findRemovedManagedModules(managedNames, selectedModules)
+		for _, m := range selectedModules {
+			if err := pusher.PushModuleMemory(m, stagedRulesDir); err != nil {
+				return "", fmt.Errorf("push module %q for %q: %w", m.Name, agentKind, err)
+			}
+		}
+		for _, name := range removedNames {
+			if err := pusher.RemoveModuleMemory(name, stagedRulesDir); err != nil {
+				return "", fmt.Errorf("remove module %q for %q: %w", name, agentKind, err)
+			}
+		}
+		rulesIndex = pusher.BuildRulesIndex(selectedModules, stagedRulesDir)
+	}
+	composedContent := composeManagedMemory(mainMemory.Content, rulesIndex)
+	if err := pusher.PushMainMemory(composedContent, mode, stagedMemoryPath); err != nil {
+		return "", fmt.Errorf("push main memory for %q: %w", agentKind, err)
+	}
+	return computeMemoryHash(mainMemory.Content, selectedModules)
+}
+
 func (s *PushService) modulesForPush(selectedNames []string) ([]*domain.ModuleMemory, error) {
 	allModules, err := s.storage.ListModules()
 	if err != nil {

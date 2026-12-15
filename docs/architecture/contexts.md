@@ -11,6 +11,7 @@
 | `mcpcatalog` | core | MCP server library, local secret readiness gating, and surgical distribution/adoption across agent MCP config files |
 | `personacatalog` | core | stateful AI personas (Orca bots, OpenClaw workspaces, Hermes profiles, custom), three-way bidirectional sync, conflict resolution, and encrypted sensitive file mirroring via `core/platform/vault` |
 | `agentintegration` | core | agent definitions, skill install/uninstall (symlink or copy) and pull semantics, and device-local install records |
+| `remotehost` | core | remote SSH/SFTP host topology, Vault-encrypted SSH credentials, TOFU host key verification, remote environment/agent probing, and remote `managed_state.json` single-source-of-truth persistence |
 | `skillsource` | supporting | tracked repositories (`skill` / `subagent` / `mcp`), logical skill sources, and source discovery |
 | `backup` | supporting | backup and restore planning |
 

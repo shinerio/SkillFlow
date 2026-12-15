@@ -18,6 +18,10 @@ export function AdoptPersona(arg1) {
   return window['go']['main']['App']['AdoptPersona'](arg1);
 }
 
+export function AdoptPersonaOnHost(arg1) {
+  return window['go']['main']['App']['AdoptPersonaOnHost'](arg1);
+}
+
 export function ApplyAppUpdate() {
   return window['go']['main']['App']['ApplyAppUpdate']();
 }
@@ -28,6 +32,10 @@ export function BackupNow() {
 
 export function BatchSaveMCPServers(arg1) {
   return window['go']['main']['App']['BatchSaveMCPServers'](arg1);
+}
+
+export function BindPersonaToHost(arg1) {
+  return window['go']['main']['App']['BindPersonaToHost'](arg1);
 }
 
 export function BindRestoredPersona(arg1) {
@@ -48,6 +56,10 @@ export function CheckAppUpdateAndNotify() {
 
 export function CompleteImportPrompts(arg1, arg2) {
   return window['go']['main']['App']['CompleteImportPrompts'](arg1, arg2);
+}
+
+export function ConnectRemoteHost(arg1) {
+  return window['go']['main']['App']['ConnectRemoteHost'](arg1);
 }
 
 export function CreateCategory(arg1) {
@@ -98,6 +110,10 @@ export function DeletePromptCategory(arg1) {
   return window['go']['main']['App']['DeletePromptCategory'](arg1);
 }
 
+export function DeleteRemoteHost(arg1, arg2) {
+  return window['go']['main']['App']['DeleteRemoteHost'](arg1, arg2);
+}
+
 export function DeleteSkills(arg1) {
   return window['go']['main']['App']['DeleteSkills'](arg1);
 }
@@ -106,8 +122,16 @@ export function DeleteSubagent(arg1) {
   return window['go']['main']['App']['DeleteSubagent'](arg1);
 }
 
+export function DisconnectRemoteHost(arg1) {
+  return window['go']['main']['App']['DisconnectRemoteHost'](arg1);
+}
+
 export function DiscoverPersonas() {
   return window['go']['main']['App']['DiscoverPersonas']();
+}
+
+export function DiscoverPersonasOnHost(arg1) {
+  return window['go']['main']['App']['DiscoverPersonasOnHost'](arg1);
 }
 
 export function DownloadAppUpdate(arg1) {
@@ -190,8 +214,20 @@ export function GetPersonaDetail(arg1) {
   return window['go']['main']['App']['GetPersonaDetail'](arg1);
 }
 
+export function GetPersonaDetailOnHost(arg1, arg2) {
+  return window['go']['main']['App']['GetPersonaDetailOnHost'](arg1, arg2);
+}
+
 export function GetPersonaPlatformRoots() {
   return window['go']['main']['App']['GetPersonaPlatformRoots']();
+}
+
+export function GetPersonaPlatformRootsOnHost(arg1) {
+  return window['go']['main']['App']['GetPersonaPlatformRootsOnHost'](arg1);
+}
+
+export function GetRemoteHostDetail(arg1) {
+  return window['go']['main']['App']['GetRemoteHostDetail'](arg1);
 }
 
 export function GetSkillInstallStatus(arg1) {
@@ -306,6 +342,10 @@ export function ListPrompts() {
   return window['go']['main']['App']['ListPrompts']();
 }
 
+export function ListRemoteHosts() {
+  return window['go']['main']['App']['ListRemoteHosts']();
+}
+
 export function ListRepoStarMCPServers(arg1) {
   return window['go']['main']['App']['ListRepoStarMCPServers'](arg1);
 }
@@ -394,6 +434,10 @@ export function PreviewPushMCPServers(arg1) {
   return window['go']['main']['App']['PreviewPushMCPServers'](arg1);
 }
 
+export function ProbeRemoteHostAgents(arg1) {
+  return window['go']['main']['App']['ProbeRemoteHostAgents'](arg1);
+}
+
 export function PullFromAgent(arg1, arg2, arg3) {
   return window['go']['main']['App']['PullFromAgent'](arg1, arg2, arg3);
 }
@@ -410,6 +454,10 @@ export function PushSelectedMemory(arg1, arg2, arg3) {
   return window['go']['main']['App']['PushSelectedMemory'](arg1, arg2, arg3);
 }
 
+export function ReadAgentSkillFile(arg1, arg2) {
+  return window['go']['main']['App']['ReadAgentSkillFile'](arg1, arg2);
+}
+
 export function ReadPersonaFile(arg1, arg2) {
   return window['go']['main']['App']['ReadPersonaFile'](arg1, arg2);
 }
@@ -424,6 +472,10 @@ export function ReadStarSubagentFile(arg1) {
 
 export function ReadSubagentFile(arg1) {
   return window['go']['main']['App']['ReadSubagentFile'](arg1);
+}
+
+export function RefreshRemoteHostState(arg1) {
+  return window['go']['main']['App']['RefreshRemoteHostState'](arg1);
 }
 
 export function RemoveAgentMCPServer(arg1, arg2) {
@@ -456,6 +508,10 @@ export function ResolveGitConflict(arg1) {
 
 export function ResolvePersonaConflict(arg1) {
   return window['go']['main']['App']['ResolvePersonaConflict'](arg1);
+}
+
+export function ResolvePersonaConflictOnHost(arg1) {
+  return window['go']['main']['App']['ResolvePersonaConflictOnHost'](arg1);
 }
 
 export function RestoreFromCloud() {
@@ -494,6 +550,18 @@ export function SavePersonaPlatformRoots(arg1) {
   return window['go']['main']['App']['SavePersonaPlatformRoots'](arg1);
 }
 
+export function SavePersonaPlatformRootsOnHost(arg1, arg2) {
+  return window['go']['main']['App']['SavePersonaPlatformRootsOnHost'](arg1, arg2);
+}
+
+export function SaveRemoteHost(arg1) {
+  return window['go']['main']['App']['SaveRemoteHost'](arg1);
+}
+
+export function SaveRemoteHostAgents(arg1, arg2) {
+  return window['go']['main']['App']['SaveRemoteHostAgents'](arg1, arg2);
+}
+
 export function ScanAgentSkills(arg1) {
   return window['go']['main']['App']['ScanAgentSkills'](arg1);
 }
@@ -512,6 +580,10 @@ export function SetModuleMemoryEnabled(arg1, arg2) {
 
 export function SetPersonaAutoSync(arg1, arg2) {
   return window['go']['main']['App']['SetPersonaAutoSync'](arg1, arg2);
+}
+
+export function SetPersonaAutoSyncOnHost(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SetPersonaAutoSyncOnHost'](arg1, arg2, arg3);
 }
 
 export function SetSkippedUpdateVersion(arg1) {
@@ -534,12 +606,32 @@ export function SyncMCPTarget(arg1) {
   return window['go']['main']['App']['SyncMCPTarget'](arg1);
 }
 
+export function SyncOutdatedSkillsToHost(arg1) {
+  return window['go']['main']['App']['SyncOutdatedSkillsToHost'](arg1);
+}
+
 export function SyncPersona(arg1) {
   return window['go']['main']['App']['SyncPersona'](arg1);
 }
 
+export function SyncPersonaOnHost(arg1, arg2) {
+  return window['go']['main']['App']['SyncPersonaOnHost'](arg1, arg2);
+}
+
 export function TestProxyConnection(arg1, arg2) {
   return window['go']['main']['App']['TestProxyConnection'](arg1, arg2);
+}
+
+export function TestRemoteHostConnection(arg1) {
+  return window['go']['main']['App']['TestRemoteHostConnection'](arg1);
+}
+
+export function TrustRemoteHostKey(arg1, arg2) {
+  return window['go']['main']['App']['TrustRemoteHostKey'](arg1, arg2);
+}
+
+export function UnbindPersonaFromHost(arg1, arg2, arg3) {
+  return window['go']['main']['App']['UnbindPersonaFromHost'](arg1, arg2, arg3);
 }
 
 export function UninstallSkillFromAgents(arg1, arg2) {

@@ -98,6 +98,13 @@ type SkillInstallStatusEntry struct {
 	agentdomain.AgentInstallState
 	NameConflict    bool   `json:"nameConflict"`
 	ConflictSkillID string `json:"conflictSkillId,omitempty"`
+	Outdated        bool   `json:"outdated,omitempty"`
+	DisplayName     string `json:"displayName,omitempty"`
+	AgentKind       string `json:"agentKind,omitempty"`
+	HostID          string `json:"hostId,omitempty"`
+	HostName        string `json:"hostName,omitempty"`
+	HostState       string `json:"hostState,omitempty"`
+	IsLocal         bool   `json:"isLocal"`
 }
 
 func (s *Service) GetSkillInstallStatus(ctx context.Context, skillID string, profiles []agentdomain.AgentProfile) ([]SkillInstallStatusEntry, error) {
@@ -125,7 +132,14 @@ func (s *Service) GetSkillInstallStatus(ctx context.Context, skillID string, pro
 	}
 	entries := make([]SkillInstallStatusEntry, 0, len(states))
 	for _, state := range states {
-		entry := SkillInstallStatusEntry{AgentInstallState: state}
+		entry := SkillInstallStatusEntry{
+			AgentInstallState: state,
+			DisplayName:       state.AgentName,
+			AgentKind:         state.AgentName,
+			HostID:            "local",
+			HostState:         "connected",
+			IsLocal:           true,
+		}
 		for _, other := range allSkills {
 			if other == nil || other.ID == skill.ID || other.Name != skill.Name {
 				continue

@@ -760,6 +760,12 @@ export namespace app {
 	}
 	export class TargetStatusView {
 	    agentName: string;
+	    displayName?: string;
+	    agentKind?: string;
+	    hostId?: string;
+	    hostName?: string;
+	    isLocal: boolean;
+	    hostState?: string;
 	    mcpConfigPath: string;
 	    custom: boolean;
 	    mode: string;
@@ -775,6 +781,12 @@ export namespace app {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.agentName = source["agentName"];
+	        this.displayName = source["displayName"];
+	        this.agentKind = source["agentKind"];
+	        this.hostId = source["hostId"];
+	        this.hostName = source["hostName"];
+	        this.isLocal = source["isLocal"];
+	        this.hostState = source["hostState"];
 	        this.mcpConfigPath = source["mcpConfigPath"];
 	        this.custom = source["custom"];
 	        this.mode = source["mode"];
@@ -932,6 +944,28 @@ export namespace domain {
 	        this.seenInAgentScan = source["seenInAgentScan"];
 	    }
 	}
+	export class BatchTargetOpResult {
+	    targetKey: string;
+	    hostId: string;
+	    agentName: string;
+	    ok: boolean;
+	    errorCode?: string;
+	    errorMessage?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BatchTargetOpResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.targetKey = source["targetKey"];
+	        this.hostId = source["hostId"];
+	        this.agentName = source["agentName"];
+	        this.ok = source["ok"];
+	        this.errorCode = source["errorCode"];
+	        this.errorMessage = source["errorMessage"];
+	    }
+	}
 	export class ConflictView {
 	    relPath: string;
 	    kind: string;
@@ -990,6 +1024,68 @@ export namespace domain {
 	        this.alreadyManaged = source["alreadyManaged"];
 	        this.matchedPersonaId = source["matchedPersonaId"];
 	        this.matchedPersonaName = source["matchedPersonaName"];
+	    }
+	}
+	export class DiscoveredRemoteAgent {
+	    kind: string;
+	    name: string;
+	    scanDirs: string[];
+	    pushDir: string;
+	    memoryPath: string;
+	    rulesDir: string;
+	    agentsDir: string;
+	    mcpConfigPath: string;
+	    existsOnHost: boolean;
+	    alreadyConfigured: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new DiscoveredRemoteAgent(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.name = source["name"];
+	        this.scanDirs = source["scanDirs"];
+	        this.pushDir = source["pushDir"];
+	        this.memoryPath = source["memoryPath"];
+	        this.rulesDir = source["rulesDir"];
+	        this.agentsDir = source["agentsDir"];
+	        this.mcpConfigPath = source["mcpConfigPath"];
+	        this.existsOnHost = source["existsOnHost"];
+	        this.alreadyConfigured = source["alreadyConfigured"];
+	    }
+	}
+	export class HostConnectionTestResult {
+	    ok: boolean;
+	    needsHostKeyTrust?: boolean;
+	    hostKeyMismatch?: boolean;
+	    vaultLocked?: boolean;
+	    fingerprint?: string;
+	    expectedFingerprint?: string;
+	    keyType?: string;
+	    remoteOs?: string;
+	    remoteHome?: string;
+	    latencyMs?: number;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HostConnectionTestResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ok = source["ok"];
+	        this.needsHostKeyTrust = source["needsHostKeyTrust"];
+	        this.hostKeyMismatch = source["hostKeyMismatch"];
+	        this.vaultLocked = source["vaultLocked"];
+	        this.fingerprint = source["fingerprint"];
+	        this.expectedFingerprint = source["expectedFingerprint"];
+	        this.keyType = source["keyType"];
+	        this.remoteOs = source["remoteOs"];
+	        this.remoteHome = source["remoteHome"];
+	        this.latencyMs = source["latencyMs"];
+	        this.error = source["error"];
 	    }
 	}
 	export class InstallResult {
@@ -1130,6 +1226,42 @@ export namespace domain {
 	        this.size = source["size"];
 	    }
 	}
+	export class PersonaHostBindingView {
+	    hostId: string;
+	    hostName: string;
+	    isLocal: boolean;
+	    hostState: string;
+	    targetPath: string;
+	    autoSync: boolean;
+	    syncStatus: string;
+	    localAhead: number;
+	    mirrorAhead: number;
+	    conflictCount: number;
+	    lockedCount: number;
+	    lastSyncedAt?: string;
+	    lastSyncError?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PersonaHostBindingView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.hostId = source["hostId"];
+	        this.hostName = source["hostName"];
+	        this.isLocal = source["isLocal"];
+	        this.hostState = source["hostState"];
+	        this.targetPath = source["targetPath"];
+	        this.autoSync = source["autoSync"];
+	        this.syncStatus = source["syncStatus"];
+	        this.localAhead = source["localAhead"];
+	        this.mirrorAhead = source["mirrorAhead"];
+	        this.conflictCount = source["conflictCount"];
+	        this.lockedCount = source["lockedCount"];
+	        this.lastSyncedAt = source["lastSyncedAt"];
+	        this.lastSyncError = source["lastSyncError"];
+	    }
+	}
 	export class PersonaDetail {
 	    id: string;
 	    platform: string;
@@ -1153,6 +1285,7 @@ export namespace domain {
 	    lastSyncedAt?: string;
 	    lastSyncError?: string;
 	    updatedAt?: string;
+	    hostBindings?: PersonaHostBindingView[];
 	    files: PersonaFileEntry[];
 	    skills: PersonaSkillEntry[];
 	    conflicts: ConflictView[];
@@ -1185,6 +1318,7 @@ export namespace domain {
 	        this.lastSyncedAt = source["lastSyncedAt"];
 	        this.lastSyncError = source["lastSyncError"];
 	        this.updatedAt = source["updatedAt"];
+	        this.hostBindings = this.convertValues(source["hostBindings"], PersonaHostBindingView);
 	        this.files = this.convertValues(source["files"], PersonaFileEntry);
 	        this.skills = this.convertValues(source["skills"], PersonaSkillEntry);
 	        this.conflicts = this.convertValues(source["conflicts"], ConflictView);
@@ -1210,6 +1344,23 @@ export namespace domain {
 	}
 	
 	
+	export class PersonaPlatformRoots {
+	    orca?: string;
+	    openclaw?: string;
+	    hermes?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PersonaPlatformRoots(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.orca = source["orca"];
+	        this.openclaw = source["openclaw"];
+	        this.hermes = source["hermes"];
+	    }
+	}
+	
 	export class PersonaSummary {
 	    id: string;
 	    platform: string;
@@ -1233,6 +1384,7 @@ export namespace domain {
 	    lastSyncedAt?: string;
 	    lastSyncError?: string;
 	    updatedAt?: string;
+	    hostBindings?: PersonaHostBindingView[];
 	
 	    static createFrom(source: any = {}) {
 	        return new PersonaSummary(source);
@@ -1262,7 +1414,26 @@ export namespace domain {
 	        this.lastSyncedAt = source["lastSyncedAt"];
 	        this.lastSyncError = source["lastSyncError"];
 	        this.updatedAt = source["updatedAt"];
+	        this.hostBindings = this.convertValues(source["hostBindings"], PersonaHostBindingView);
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class PlatformRoots {
 	    orca: string;
@@ -1359,6 +1530,36 @@ export namespace domain {
 	        this.serverName = source["serverName"];
 	    }
 	}
+	export class RemoteAgentProfile {
+	    name: string;
+	    kind: string;
+	    scanDirs: string[];
+	    pushDir: string;
+	    memoryPath: string;
+	    rulesDir: string;
+	    agentsDir: string;
+	    mcpConfigPath: string;
+	    enabled: boolean;
+	    custom: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new RemoteAgentProfile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	        this.scanDirs = source["scanDirs"];
+	        this.pushDir = source["pushDir"];
+	        this.memoryPath = source["memoryPath"];
+	        this.rulesDir = source["rulesDir"];
+	        this.agentsDir = source["agentsDir"];
+	        this.mcpConfigPath = source["mcpConfigPath"];
+	        this.enabled = source["enabled"];
+	        this.custom = source["custom"];
+	    }
+	}
 	export class RemoteFile {
 	    path: string;
 	    size: number;
@@ -1377,6 +1578,249 @@ export namespace domain {
 	        this.action = source["action"];
 	    }
 	}
+	export class RemotePersonaBinding {
+	    personaId: string;
+	    remotePath: string;
+	    hostBotId?: string;
+	    autoSync: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new RemotePersonaBinding(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.personaId = source["personaId"];
+	        this.remotePath = source["remotePath"];
+	        this.hostBotId = source["hostBotId"];
+	        this.autoSync = source["autoSync"];
+	    }
+	}
+	export class SSHConfig {
+	    host: string;
+	    port: number;
+	    user: string;
+	    authMethod: string;
+	    sshConfigAlias?: string;
+	    proxyJump?: string;
+	    connectTimeoutSec: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new SSHConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.host = source["host"];
+	        this.port = source["port"];
+	        this.user = source["user"];
+	        this.authMethod = source["authMethod"];
+	        this.sshConfigAlias = source["sshConfigAlias"];
+	        this.proxyJump = source["proxyJump"];
+	        this.connectTimeoutSec = source["connectTimeoutSec"];
+	    }
+	}
+	export class RemoteHostDetail {
+	    id: string;
+	    name: string;
+	    tags: string[];
+	    enabled: boolean;
+	    endpointLabel: string;
+	    authMethod: string;
+	    remoteOs: string;
+	    remoteHome: string;
+	    autoSyncOnline: boolean;
+	    state: string;
+	    latencyMs?: number;
+	    lastConnectedAt?: string;
+	    lastSyncedStateAt?: string;
+	    lastError?: string;
+	    pendingFingerprint?: string;
+	    hostKeyFingerprint?: string;
+	    agentCount: number;
+	    enabledAgentCount: number;
+	    personaBindingCount: number;
+	    outdatedSkillCount: number;
+	    ssh: SSHConfig;
+	    localKeyPath?: string;
+	    hasVaultSecret: boolean;
+	    agents: RemoteAgentProfile[];
+	    personaRoots: PersonaPlatformRoots;
+	    personaBindings: RemotePersonaBinding[];
+	
+	    static createFrom(source: any = {}) {
+	        return new RemoteHostDetail(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.tags = source["tags"];
+	        this.enabled = source["enabled"];
+	        this.endpointLabel = source["endpointLabel"];
+	        this.authMethod = source["authMethod"];
+	        this.remoteOs = source["remoteOs"];
+	        this.remoteHome = source["remoteHome"];
+	        this.autoSyncOnline = source["autoSyncOnline"];
+	        this.state = source["state"];
+	        this.latencyMs = source["latencyMs"];
+	        this.lastConnectedAt = source["lastConnectedAt"];
+	        this.lastSyncedStateAt = source["lastSyncedStateAt"];
+	        this.lastError = source["lastError"];
+	        this.pendingFingerprint = source["pendingFingerprint"];
+	        this.hostKeyFingerprint = source["hostKeyFingerprint"];
+	        this.agentCount = source["agentCount"];
+	        this.enabledAgentCount = source["enabledAgentCount"];
+	        this.personaBindingCount = source["personaBindingCount"];
+	        this.outdatedSkillCount = source["outdatedSkillCount"];
+	        this.ssh = this.convertValues(source["ssh"], SSHConfig);
+	        this.localKeyPath = source["localKeyPath"];
+	        this.hasVaultSecret = source["hasVaultSecret"];
+	        this.agents = this.convertValues(source["agents"], RemoteAgentProfile);
+	        this.personaRoots = this.convertValues(source["personaRoots"], PersonaPlatformRoots);
+	        this.personaBindings = this.convertValues(source["personaBindings"], RemotePersonaBinding);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class RemoteHostSummary {
+	    id: string;
+	    name: string;
+	    tags: string[];
+	    enabled: boolean;
+	    endpointLabel: string;
+	    authMethod: string;
+	    remoteOs: string;
+	    remoteHome: string;
+	    autoSyncOnline: boolean;
+	    state: string;
+	    latencyMs?: number;
+	    lastConnectedAt?: string;
+	    lastSyncedStateAt?: string;
+	    lastError?: string;
+	    pendingFingerprint?: string;
+	    hostKeyFingerprint?: string;
+	    agentCount: number;
+	    enabledAgentCount: number;
+	    personaBindingCount: number;
+	    outdatedSkillCount: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new RemoteHostSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.tags = source["tags"];
+	        this.enabled = source["enabled"];
+	        this.endpointLabel = source["endpointLabel"];
+	        this.authMethod = source["authMethod"];
+	        this.remoteOs = source["remoteOs"];
+	        this.remoteHome = source["remoteHome"];
+	        this.autoSyncOnline = source["autoSyncOnline"];
+	        this.state = source["state"];
+	        this.latencyMs = source["latencyMs"];
+	        this.lastConnectedAt = source["lastConnectedAt"];
+	        this.lastSyncedStateAt = source["lastSyncedStateAt"];
+	        this.lastError = source["lastError"];
+	        this.pendingFingerprint = source["pendingFingerprint"];
+	        this.hostKeyFingerprint = source["hostKeyFingerprint"];
+	        this.agentCount = source["agentCount"];
+	        this.enabledAgentCount = source["enabledAgentCount"];
+	        this.personaBindingCount = source["personaBindingCount"];
+	        this.outdatedSkillCount = source["outdatedSkillCount"];
+	    }
+	}
+	
+	
+	export class SecretUpdate {
+	    password?: string;
+	    privateKeyPem?: string;
+	    passphrase?: string;
+	    clear?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SecretUpdate(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.password = source["password"];
+	        this.privateKeyPem = source["privateKeyPem"];
+	        this.passphrase = source["passphrase"];
+	        this.clear = source["clear"];
+	    }
+	}
+	export class SaveRemoteHostCommand {
+	    id?: string;
+	    name: string;
+	    tags?: string[];
+	    enabled: boolean;
+	    autoSyncOnline: boolean;
+	    ssh: SSHConfig;
+	    localKeyPath?: string;
+	    trustedFingerprint?: string;
+	    secretUpdate?: SecretUpdate;
+	    agents?: RemoteAgentProfile[];
+	    personaRoots?: PersonaPlatformRoots;
+	
+	    static createFrom(source: any = {}) {
+	        return new SaveRemoteHostCommand(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.tags = source["tags"];
+	        this.enabled = source["enabled"];
+	        this.autoSyncOnline = source["autoSyncOnline"];
+	        this.ssh = this.convertValues(source["ssh"], SSHConfig);
+	        this.localKeyPath = source["localKeyPath"];
+	        this.trustedFingerprint = source["trustedFingerprint"];
+	        this.secretUpdate = this.convertValues(source["secretUpdate"], SecretUpdate);
+	        this.agents = this.convertValues(source["agents"], RemoteAgentProfile);
+	        this.personaRoots = this.convertValues(source["personaRoots"], PersonaPlatformRoots);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class SkillMeta {
 	    Name: string;
 	    Description: string;
@@ -1522,11 +1966,69 @@ export namespace domain {
 	        this.lockedSecrets = source["lockedSecrets"];
 	    }
 	}
+	export class TestHostConnectionCommand {
+	    hostId?: string;
+	    ssh: SSHConfig;
+	    localKeyPath?: string;
+	    trustedFingerprint?: string;
+	    secretUpdate?: SecretUpdate;
+	
+	    static createFrom(source: any = {}) {
+	        return new TestHostConnectionCommand(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.hostId = source["hostId"];
+	        this.ssh = this.convertValues(source["ssh"], SSHConfig);
+	        this.localKeyPath = source["localKeyPath"];
+	        this.trustedFingerprint = source["trustedFingerprint"];
+	        this.secretUpdate = this.convertValues(source["secretUpdate"], SecretUpdate);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 
 }
 
 export namespace main {
 	
+	export class AdoptPersonaOnHostCommand {
+	    hostId: string;
+	    platform: string;
+	    targetPath: string;
+	    name?: string;
+	    slug?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AdoptPersonaOnHostCommand(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.hostId = source["hostId"];
+	        this.platform = source["platform"];
+	        this.targetPath = source["targetPath"];
+	        this.name = source["name"];
+	        this.slug = source["slug"];
+	    }
+	}
 	export class AgentMemoryRuleDTO {
 	    name: string;
 	    path: string;
@@ -1624,6 +2126,22 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.baseUrl = source["baseUrl"];
 	        this.token = source["token"];
+	    }
+	}
+	export class BindPersonaToHostCommand {
+	    personaId: string;
+	    hostId: string;
+	    targetPath?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BindPersonaToHostCommand(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.personaId = source["personaId"];
+	        this.hostId = source["hostId"];
+	        this.targetPath = source["targetPath"];
 	    }
 	}
 	export class ImportStarMCPItem {
@@ -1836,8 +2354,35 @@ export namespace main {
 	        this.status = source["status"];
 	    }
 	}
+	export class ResolvePersonaConflictOnHostCommand {
+	    personaId: string;
+	    hostId: string;
+	    relPath: string;
+	    resolution: string;
+	    mergedContent?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ResolvePersonaConflictOnHostCommand(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.personaId = source["personaId"];
+	        this.hostId = source["hostId"];
+	        this.relPath = source["relPath"];
+	        this.resolution = source["resolution"];
+	        this.mergedContent = source["mergedContent"];
+	    }
+	}
 	export class SkillInstallTarget {
 	    agentName: string;
+	    displayName?: string;
+	    agentKind?: string;
+	    hostId?: string;
+	    hostName?: string;
+	    isLocal: boolean;
+	    hostState?: string;
+	    supportsSymlink: boolean;
 	    dir: string;
 	    dirExists: boolean;
 	
@@ -1848,6 +2393,13 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.agentName = source["agentName"];
+	        this.displayName = source["displayName"];
+	        this.agentKind = source["agentKind"];
+	        this.hostId = source["hostId"];
+	        this.hostName = source["hostName"];
+	        this.isLocal = source["isLocal"];
+	        this.hostState = source["hostState"];
+	        this.supportsSymlink = source["supportsSymlink"];
 	        this.dir = source["dir"];
 	        this.dirExists = source["dirExists"];
 	    }
@@ -1938,6 +2490,12 @@ export namespace main {
 	}
 	export class SubagentInstallTarget {
 	    agentName: string;
+	    displayName?: string;
+	    agentKind?: string;
+	    hostId?: string;
+	    hostName?: string;
+	    isLocal: boolean;
+	    hostState?: string;
 	    dir: string;
 	    dirExists: boolean;
 	
@@ -1948,6 +2506,12 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.agentName = source["agentName"];
+	        this.displayName = source["displayName"];
+	        this.agentKind = source["agentKind"];
+	        this.hostId = source["hostId"];
+	        this.hostName = source["hostName"];
+	        this.isLocal = source["isLocal"];
+	        this.hostState = source["hostState"];
 	        this.dir = source["dir"];
 	        this.dirExists = source["dirExists"];
 	    }
@@ -2033,6 +2597,13 @@ export namespace orchestration {
 	    foreignLink: boolean;
 	    nameConflict: boolean;
 	    conflictSkillId?: string;
+	    outdated?: boolean;
+	    displayName?: string;
+	    agentKind?: string;
+	    hostId?: string;
+	    hostName?: string;
+	    hostState?: string;
+	    isLocal: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new SkillInstallStatusEntry(source);
@@ -2049,6 +2620,13 @@ export namespace orchestration {
 	        this.foreignLink = source["foreignLink"];
 	        this.nameConflict = source["nameConflict"];
 	        this.conflictSkillId = source["conflictSkillId"];
+	        this.outdated = source["outdated"];
+	        this.displayName = source["displayName"];
+	        this.agentKind = source["agentKind"];
+	        this.hostId = source["hostId"];
+	        this.hostName = source["hostName"];
+	        this.hostState = source["hostState"];
+	        this.isLocal = source["isLocal"];
 	    }
 	}
 
@@ -2090,6 +2668,7 @@ export namespace skills {
 	    pushedAgents: string[];
 	    installedAgents: string[];
 	    installedModes: Record<string, string>;
+	    outdatedRemoteTargets?: string[];
 	    // Go type: time
 	    installedAt: any;
 	    lastUpdateError?: string;
@@ -2116,6 +2695,7 @@ export namespace skills {
 	        this.pushedAgents = source["pushedAgents"];
 	        this.installedAgents = source["installedAgents"];
 	        this.installedModes = source["installedModes"];
+	        this.outdatedRemoteTargets = source["outdatedRemoteTargets"];
 	        this.installedAt = this.convertValues(source["installedAt"], null);
 	        this.lastUpdateError = source["lastUpdateError"];
 	        this.lastUpdateErrorAt = this.convertValues(source["lastUpdateErrorAt"], null);

@@ -3,6 +3,7 @@ export type MemoryModuleStatus = 'enabled' | 'disabled'
 
 export type MemoryAgentLike = {
   name: string
+  displayLabel?: string
 }
 
 export type MemoryPushStatusEntry = {
@@ -42,7 +43,7 @@ export function buildMemoryPushStatusEntries(
 ): MemoryPushStatusEntry[] {
   return agents.map(agent => ({
     agentType: agent.name,
-    label: getMemoryAgentLabel(agent.name),
+    label: agent.displayLabel ?? getMemoryAgentLabel(agent.name),
     status: pushStatuses[agent.name] ?? 'neverPushed',
   }))
 }

@@ -30,8 +30,9 @@ type InstalledSkillEntry struct {
 	InstalledAgents []string `json:"installedAgents"`
 	// InstalledModes maps agentName -> actual install mode, used by the delete
 	// confirmation to count removed links vs kept copies.
-	InstalledModes    map[string]string `json:"installedModes"`
-	InstalledAt       time.Time `json:"installedAt"`
+	InstalledModes        map[string]string `json:"installedModes"`
+	OutdatedRemoteTargets []string          `json:"outdatedRemoteTargets,omitempty"`
+	InstalledAt           time.Time         `json:"installedAt"`
 	LastUpdateError   string    `json:"lastUpdateError,omitempty"`
 	LastUpdateErrorAt time.Time `json:"lastUpdateErrorAt,omitempty"`
 }

@@ -10,12 +10,26 @@ export function normalizeSkillInstallMode(value: unknown): SkillInstallMode {
 
 export type SkillInstallTarget = {
   agentName: string
+  displayName?: string
+  agentKind?: string
+  hostId?: string
+  hostName?: string
+  isLocal?: boolean
+  hostState?: string
+  supportsSymlink?: boolean
   dir: string
   dirExists: boolean
 }
 
 export type SkillInstallStatusEntry = {
   agentName: string
+  displayName?: string
+  agentKind?: string
+  hostId?: string
+  hostName?: string
+  isLocal?: boolean
+  hostState?: string
+  outdated?: boolean
   dir: string
   dirExists: boolean
   installed: boolean
@@ -28,6 +42,14 @@ export type SkillInstallStatusEntry = {
 
 export type SkillInstallRow = {
   agentName: string
+  displayName?: string
+  agentKind?: string
+  hostId?: string
+  hostName?: string
+  isLocal?: boolean
+  hostState?: string
+  supportsSymlink?: boolean
+  outdated?: boolean
   dir: string
   dirExists: boolean
   installed: boolean
@@ -50,6 +72,14 @@ export function buildSkillInstallRows(
     const status = statusByAgent.get(target.agentName)
     return {
       agentName: target.agentName,
+      displayName: target.displayName ?? status?.displayName,
+      agentKind: target.agentKind ?? status?.agentKind,
+      hostId: target.hostId ?? status?.hostId,
+      hostName: target.hostName ?? status?.hostName,
+      isLocal: target.isLocal ?? status?.isLocal ?? true,
+      hostState: target.hostState ?? status?.hostState,
+      supportsSymlink: target.supportsSymlink ?? true,
+      outdated: !!status?.outdated,
       dir: target.dir,
       dirExists: target.dirExists,
       installed: !!status?.installed,

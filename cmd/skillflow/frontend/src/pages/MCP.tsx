@@ -35,6 +35,12 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { ToolIcon } from '../config/toolIcons'
 import { useLanguage } from '../contexts/LanguageContext'
 import {
+  formatTargetLabel,
+  groupTargetsByHost,
+  isRemoteTargetKey,
+  parseTargetKey,
+} from '../lib/remoteHosts'
+import {
   BatchSaveMCPServers,
   DeleteMCPServer,
   GetMCPServerDetail,
@@ -84,6 +90,12 @@ type EditorDraft = {
 
 type TargetStatusItem = {
   agentName: string
+  displayName?: string
+  agentKind?: string
+  hostId?: string
+  hostName?: string
+  isLocal?: boolean
+  hostState?: string
   mcpConfigPath: string
   custom: boolean
   mode: 'merge' | 'takeover' | string
@@ -285,6 +297,41 @@ export default function MCP() {
     [targets],
   )
 
+  const hostNameById = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const target of targets) {
+      if (target.hostId && target.hostName) {
+        map.set(target.hostId, target.hostName)
+      }
+    }
+    return map
+  }, [targets])
+
+  const formatTargetDisplay = useCallback(
+    (targetKey: string) => {
+      const target = targets.find(item => item.agentName === targetKey)
+      if (target) {
+        const ref = parseTargetKey(target.agentName)
+        const isLocal = target.isLocal ?? ref.isLocal
+        const agentLabel = target.displayName || ref.agentName || target.agentName
+        if (isLocal) return agentLabel
+        const hostLabel = target.hostName || hostNameById.get(target.hostId || ref.hostId) || ref.hostId
+        return `${hostLabel} / ${agentLabel}`
+      }
+      return formatTargetLabel(targetKey, hostNameById)
+    },
+    [hostNameById, targets],
+  )
+
+  const groupedTargets = useMemo(
+    () => groupTargetsByHost(targets, t('remoteHosts.localHost')),
+    [targets, t],
+  )
+  const showTargetHostHeaders = useMemo(
+    () => groupedTargets.some(group => !group.isLocal),
+    [groupedTargets],
+  )
+
   useEffect(() => {
     setAgentPanelState(prev => syncAgentSyncPanelForBatchMode(prev, batchMode))
   }, [batchMode])
@@ -393,9 +440,9 @@ export default function MCP() {
     try {
       const res = await SyncMCPTarget(agentName)
       if (res && !res.success) {
-        showBanner('error', `${agentName}: ${res.error || 'sync failed'}`)
+        showBanner('error', `${formatTargetDisplay(agentName)}: ${res.error || 'sync failed'}`)
       } else {
-        showBanner('success', t('mcp.syncTargetSuccess', { agent: agentName }))
+        showBanner('success', t('mcp.syncTargetSuccess', { agent: formatTargetDisplay(agentName) }))
       }
       await reloadAll()
     } catch (err: any) {
@@ -429,7 +476,7 @@ export default function MCP() {
       })
       const failed = (results ?? []).filter((r: any) => !r.success)
       if (failed.length > 0) {
-        showBanner('error', failed.map((f: any) => `${f.agentName}: ${f.error}`).join('; '))
+        showBanner('error', failed.map((f: any) => `${formatTargetDisplay(f.agentName)}: ${f.error}`).join('; '))
       } else {
         showBanner('success', t('mcp.pushSuccess'))
       }
@@ -491,7 +538,7 @@ export default function MCP() {
       }
       const failed = (res?.results ?? []).filter((r: any) => !r.success)
       if (failed.length > 0) {
-        setDistError(failed.map((f: any) => `${f.agentName}: ${f.error}`).join('; '))
+        setDistError(failed.map((f: any) => `${formatTargetDisplay(f.agentName)}: ${f.error}`).join('; '))
         setDistSaving(false)
         return
       }
@@ -845,89 +892,123 @@ export default function MCP() {
             targets.length === 0 ? (
               <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{t('mcp.noTargets')}</p>
             ) : (
-              <div className="flex flex-wrap gap-2">
-                {targets.map(target => {
-                  const checked = selectedAgents.includes(target.agentName)
-                  return (
-                    <button
-                      key={target.agentName}
-                      type="button"
-                      onClick={() =>
-                        setSelectedAgents(prev =>
-                          checked ? prev.filter(n => n !== target.agentName) : [...prev, target.agentName],
+              <div className="flex flex-col gap-3">
+                {groupedTargets.map(group => (
+                  <div key={group.hostId} className="flex flex-col gap-1.5">
+                    {showTargetHostHeaders && (
+                      <div className="flex items-center gap-1.5 text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                        <span>{group.hostName}</span>
+                        {!group.isLocal && (
+                          <span
+                            className="inline-block w-1.5 h-1.5 rounded-full"
+                            style={{ background: group.hostState === 'connected' ? 'var(--color-success)' : 'var(--text-muted)' }}
+                          />
+                        )}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      {group.items.map(target => {
+                        const checked = selectedAgents.includes(target.agentName)
+                        const label = target.displayName || parseTargetKey(target.agentName).agentName
+                        return (
+                          <button
+                            key={target.agentName}
+                            type="button"
+                            onClick={() =>
+                              setSelectedAgents(prev =>
+                                checked ? prev.filter(n => n !== target.agentName) : [...prev, target.agentName],
+                              )
+                            }
+                            className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs transition-all"
+                            style={checked ? {
+                              background: 'var(--accent-glow)',
+                              color: 'var(--accent-primary)',
+                              border: '1px solid var(--border-accent)',
+                            } : {
+                              background: 'var(--bg-hover)',
+                              color: 'var(--text-secondary)',
+                              border: '1px solid var(--border-base)',
+                            }}
+                          >
+                            <ToolIcon name={target.agentKind || target.agentName} size={18} />
+                            <span>{label}</span>
+                            {target.autoPush && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-surface)', color: 'var(--text-muted)' }}>
+                                {t('mcp.batchAutoManagedTag')}
+                              </span>
+                            )}
+                            {checked && <Check size={12} />}
+                          </button>
                         )
-                      }
-                      className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs transition-all"
-                      style={checked ? {
-                        background: 'var(--accent-glow)',
-                        color: 'var(--accent-primary)',
-                        border: '1px solid var(--border-accent)',
-                      } : {
-                        background: 'var(--bg-hover)',
-                        color: 'var(--text-secondary)',
-                        border: '1px solid var(--border-base)',
-                      }}
-                    >
-                      <ToolIcon name={target.agentName} size={18} />
-                      <span>{target.agentName}</span>
-                      {target.autoPush && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-surface)', color: 'var(--text-muted)' }}>
-                          {t('mcp.batchAutoManagedTag')}
-                        </span>
-                      )}
-                      {checked && <Check size={12} />}
-                    </button>
-                  )
-                })}
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
             )
           ) : (
             targets.length === 0 ? (
               <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{t('mcp.noTargets')}</p>
             ) : (
-              <div className="flex flex-col gap-2.5">
-                {targets.map(target => {
-                  const currentChoice: 'off' | 'merge' | 'takeover' = !target.autoPush
-                    ? 'off'
-                    : target.mode === 'takeover'
-                      ? 'takeover'
-                      : 'merge'
-                  return (
-                    <div
-                      key={target.agentName}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl px-3 py-2"
-                      style={{ background: 'var(--bg-hover)' }}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <ToolIcon name={target.agentName} size={18} />
-                        <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                          {target.agentName}
-                        </span>
-                        {renderSyncStatusBadge(target)}
-                        {!target.autoPush && target.status === 'pendingPush' && (
-                          <GlassButton
-                            size="sm"
-                            onClick={() => void handleSyncTarget(target.agentName)}
-                          >
-                            {t('mcp.syncTargetNow')}
-                          </GlassButton>
+              <div className="flex flex-col gap-3">
+                {groupedTargets.map(group => (
+                  <div key={group.hostId} className="flex flex-col gap-2">
+                    {showTargetHostHeaders && (
+                      <div className="flex items-center gap-1.5 text-[11px] font-medium px-1" style={{ color: 'var(--text-muted)' }}>
+                        <span>{group.hostName}</span>
+                        {!group.isLocal && (
+                          <span
+                            className="inline-block w-1.5 h-1.5 rounded-full"
+                            style={{ background: group.hostState === 'connected' ? 'var(--color-success)' : 'var(--text-muted)' }}
+                          />
                         )}
                       </div>
-                      <GlassTabs
-                        aria-label={`${t('mcp.autoSyncTitle')} (${target.agentName})`}
-                        size="md"
-                        value={currentChoice}
-                        onValueChange={value => void handleAutoSyncChange(target.agentName, value as 'off' | 'merge' | 'takeover')}
-                        highlightClassName="bg-[var(--bg-elevated)]"
-                        options={[
-                          { value: 'off', label: t('mcp.modeOff') },
-                          { value: 'merge', label: t('mcp.modeMerge') },
-                          { value: 'takeover', label: t('mcp.modeTakeover') },
-                        ]}
-                      />
-                    </div>
-                  )
-                })}
+                    )}
+                    {group.items.map(target => {
+                      const currentChoice: 'off' | 'merge' | 'takeover' = !target.autoPush
+                        ? 'off'
+                        : target.mode === 'takeover'
+                          ? 'takeover'
+                          : 'merge'
+                      const label = target.displayName || parseTargetKey(target.agentName).agentName
+                      return (
+                        <div
+                          key={target.agentName}
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl px-3 py-2"
+                          style={{ background: 'var(--bg-hover)' }}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <ToolIcon name={target.agentKind || target.agentName} size={18} />
+                            <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                              {label}
+                            </span>
+                            {renderSyncStatusBadge(target)}
+                            {!target.autoPush && target.status === 'pendingPush' && (
+                              <GlassButton
+                                size="sm"
+                                onClick={() => void handleSyncTarget(target.agentName)}
+                              >
+                                {t('mcp.syncTargetNow')}
+                              </GlassButton>
+                            )}
+                          </div>
+                          <GlassTabs
+                            aria-label={`${t('mcp.autoSyncTitle')} (${formatTargetDisplay(target.agentName)})`}
+                            size="md"
+                            value={currentChoice}
+                            onValueChange={value => void handleAutoSyncChange(target.agentName, value as 'off' | 'merge' | 'takeover')}
+                            highlightClassName="bg-[var(--bg-elevated)]"
+                            options={[
+                              { value: 'off', label: t('mcp.modeOff') },
+                              { value: 'merge', label: t('mcp.modeMerge') },
+                              { value: 'takeover', label: t('mcp.modeTakeover') },
+                            ]}
+                          />
+                        </div>
+                      )
+                    })}
+                  </div>
+                ))}
               </div>
             )
           )}
@@ -1049,11 +1130,20 @@ export default function MCP() {
                     ) : (
                       <div className="flex items-center gap-1">
                         {(srv.pushedAgents ?? []).length > 0 ? (
-                          (srv.pushedAgents ?? []).map(agent => (
-                            <span key={agent} title={agent}>
-                              <ToolIcon name={agent} size={18} />
-                            </span>
-                          ))
+                          (srv.pushedAgents ?? []).map(agent => {
+                            const remote = isRemoteTargetKey(agent)
+                            return (
+                              <span key={agent} title={formatTargetDisplay(agent)} className="relative inline-flex shrink-0">
+                                <ToolIcon name={agent} size={18} />
+                                {remote && (
+                                  <span
+                                    className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full ring-1 ring-[var(--bg-surface)]"
+                                    style={{ background: 'var(--accent-primary)' }}
+                                  />
+                                )}
+                              </span>
+                            )
+                          })
                         ) : (
                           <span className="text-[11px]" style={{ color: 'var(--text-disabled)' }}>
                             {t('mcp.notDistributed')}
@@ -1390,39 +1480,55 @@ export default function MCP() {
                 </div>
               )}
 
-              <div className="min-h-0 space-y-2 max-h-72 overflow-y-auto">
-                {targets.map(target => {
-                  const checked = distSelectedAgents.includes(target.agentName)
-                  const disableAdd = !checked && !distTargetServer.readyToPush
-                  return (
-                    <div
-                      key={target.agentName}
-                      className={`flex items-center gap-3 p-2.5 rounded-xl border transition-all ${disableAdd ? 'opacity-45 cursor-not-allowed' : ''}`}
-                      style={checked ? {
-                        background: 'var(--accent-glow)',
-                        borderColor: 'var(--border-accent)',
-                      } : {
-                        background: 'var(--bg-surface)',
-                        borderColor: 'var(--border-base)',
-                      }}
-                    >
-                      <ToolIcon name={target.agentName} size={22} />
-                      <div className="min-w-0 flex-1">
-                        <Checkbox
-                          checked={checked}
-                          disabled={disableAdd}
-                          onChange={() =>
-                            setDistSelectedAgents(prev =>
-                              checked ? prev.filter(n => n !== target.agentName) : [...prev, target.agentName],
-                            )
-                          }
-                          label={target.agentName}
-                          description={target.mcpConfigPath}
-                        />
+              <div className="min-h-0 space-y-3 max-h-72 overflow-y-auto">
+                {groupedTargets.map(group => (
+                  <div key={group.hostId} className="space-y-1.5">
+                    {showTargetHostHeaders && (
+                      <div className="flex items-center gap-1.5 text-[11px] font-medium px-1" style={{ color: 'var(--text-muted)' }}>
+                        <span>{group.hostName}</span>
+                        {!group.isLocal && (
+                          <span
+                            className="inline-block w-1.5 h-1.5 rounded-full"
+                            style={{ background: group.hostState === 'connected' ? 'var(--color-success)' : 'var(--text-muted)' }}
+                          />
+                        )}
                       </div>
-                    </div>
-                  )
-                })}
+                    )}
+                    {group.items.map(target => {
+                      const checked = distSelectedAgents.includes(target.agentName)
+                      const disableAdd = !checked && !distTargetServer.readyToPush
+                      const label = target.displayName || parseTargetKey(target.agentName).agentName
+                      return (
+                        <div
+                          key={target.agentName}
+                          className={`flex items-center gap-3 p-2.5 rounded-xl border transition-all ${disableAdd ? 'opacity-45 cursor-not-allowed' : ''}`}
+                          style={checked ? {
+                            background: 'var(--accent-glow)',
+                            borderColor: 'var(--border-accent)',
+                          } : {
+                            background: 'var(--bg-surface)',
+                            borderColor: 'var(--border-base)',
+                          }}
+                        >
+                          <ToolIcon name={target.agentKind || target.agentName} size={22} />
+                          <div className="min-w-0 flex-1">
+                            <Checkbox
+                              checked={checked}
+                              disabled={disableAdd}
+                              onChange={() =>
+                                setDistSelectedAgents(prev =>
+                                  checked ? prev.filter(n => n !== target.agentName) : [...prev, target.agentName],
+                                )
+                              }
+                              label={label}
+                              description={target.mcpConfigPath}
+                            />
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                ))}
               </div>
 
               {distError && (
@@ -1678,7 +1784,7 @@ export default function MCP() {
                           }
                         />
                         <ToolIcon name={item.agentName} size={18} />
-                        <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{item.agentName}</span>
+                        <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{formatTargetDisplay(item.agentName)}</span>
                         <span className="font-mono text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{item.name}</span>
                         <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded" style={{ background: 'var(--bg-elevated)', color: 'var(--accent-primary)' }}>
                           {item.transport}
@@ -1803,7 +1909,7 @@ export default function MCP() {
                 {pendingConflicts.conflicts.map((c, idx) => (
                   <div key={`${c.agentName}-${c.serverName}-${idx}`} className="flex items-center gap-2 text-xs">
                     <ToolIcon name={c.agentName} size={16} />
-                    <span style={{ color: 'var(--text-secondary)' }}>{c.agentName}</span>
+                    <span style={{ color: 'var(--text-secondary)' }}>{formatTargetDisplay(c.agentName)}</span>
                     <span style={{ color: 'var(--text-muted)' }}>→</span>
                     <span className="font-mono font-semibold" style={{ color: 'var(--text-primary)' }}>{c.serverName}</span>
                   </div>

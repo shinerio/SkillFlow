@@ -14,23 +14,36 @@ import { useLanguage } from '../contexts/LanguageContext'
 import { useSkillStatusVisibility } from '../contexts/SkillStatusVisibilityContext'
 import { buildAgentMemoryEntries } from '../lib/agentMemoryPreview'
 import {
+  ConnectRemoteHost,
   DeleteAgentSkill,
   GetAgentMCPPreview,
   GetAgentMemoryPreview,
   GetAgentSubagentsPreview,
   GetEnabledAgents,
+  GetRemoteHostDetail,
   GetSkillMetaByPath,
   ImportAgentSubagent,
   ImportMCPFromAgents,
   ListAgentSkills,
   ListCategories,
+  ListRemoteHosts,
   PullFromAgent,
   PullFromAgentForce,
-  ReadSkillFileContent,
+  ReadAgentSkillFile,
+  RefreshRemoteHostState,
   RemoveAgentMCPServer,
   RemoveAgentSubagent,
   ScanAgentSkills,
+  SyncOutdatedSkillsToHost,
 } from '../lib/backend'
+import RemoteHostDialog from '../components/RemoteHostDialog'
+import {
+  buildRemoteTargetKey,
+  isRemoteTargetKey,
+  parseTargetKey,
+  type RemoteHostDetail,
+  type RemoteHostSummary,
+} from '../lib/remoteHosts'
 import { copyTextToClipboard } from '../lib/clipboard'
 import { createToolSkillsEventSubscriptions } from '../lib/dashboardSkillSettings'
 import { filterAndSortSkills, type SkillSortOrder } from '../lib/skillList'
@@ -71,8 +84,11 @@ import {
   FolderOpenDot,
   Lock,
   Plug,
+  Plus,
   RefreshCw,
   ScanLine,
+  Server,
+  Settings,
   Trash2,
 } from 'lucide-react'
 
@@ -199,6 +215,59 @@ export default function ToolSkills() {
   const [pullConflicts, setPullConflicts] = useState<string[]>([])
   const [pullDone, setPullDone] = useState(false)
 
+  // Remote hosts state
+  const [remoteHosts, setRemoteHosts] = useState<RemoteHostSummary[]>([])
+  const [remoteHostDetails, setRemoteHostDetails] = useState<Record<string, RemoteHostDetail>>({})
+  const [hostDialogOpen, setHostDialogOpen] = useState(false)
+  const [editingHostId, setEditingHostId] = useState<string | null>(null)
+  const [connectingHostId, setConnectingHostId] = useState<string | null>(null)
+  const [syncingHostId, setSyncingHostId] = useState<string | null>(null)
+
+  const loadRemoteHosts = useCallback(async () => {
+    try {
+      const list = (await ListRemoteHosts()) ?? []
+      setRemoteHosts(list)
+      const detailsEntries = await Promise.all(
+        list.filter(h => h.enabled).map(async h => {
+          try {
+            const d = await GetRemoteHostDetail(h.id)
+            return [h.id, d] as const
+          } catch {
+            return null
+          }
+        }),
+      )
+      const nextMap: Record<string, RemoteHostDetail> = {}
+      for (const entry of detailsEntries) {
+        if (entry) nextMap[entry[0]] = entry[1]
+      }
+      setRemoteHostDetails(nextMap)
+    } catch {
+      // keep existing state on transient errors
+    }
+  }, [])
+
+  const selectedRef = useMemo(() => parseTargetKey(selectedTarget), [selectedTarget])
+  const selectedIsRemote = !selectedRef.isLocal
+  const selectedRemoteHost = useMemo(
+    () => (selectedIsRemote ? remoteHosts.find(h => h.id === selectedRef.hostId) ?? null : null),
+    [remoteHosts, selectedIsRemote, selectedRef.hostId],
+  )
+  const selectedRemoteAgent = useMemo(() => {
+    if (!selectedIsRemote) return null
+    const detail = remoteHostDetails[selectedRef.hostId]
+    return detail?.agents?.find(a => a.name === selectedRef.agentName) ?? null
+  }, [remoteHostDetails, selectedIsRemote, selectedRef.agentName, selectedRef.hostId])
+
+  const openOrCopyPath = useCallback((targetPath: string) => {
+    if (!targetPath) return
+    if (selectedIsRemote) {
+      void copyTextToClipboard(targetPath).then(() => toast.success(t('remoteHosts.pathCopied')))
+      return
+    }
+    void shell.OpenPath(targetPath)
+  }, [selectedIsRemote, t])
+
   const resetSkillModes = useCallback(() => {
     setSelectMode(false)
     setSelectedPaths(new Set())
@@ -289,11 +358,53 @@ export default function ToolSkills() {
     }
   }, [t])
 
+  const handleConnectHost = useCallback(async (hostId: string) => {
+    setConnectingHostId(hostId)
+    try {
+      const updated = await ConnectRemoteHost(hostId)
+      await loadRemoteHosts()
+      toast.success(t('remoteHosts.connected', { name: updated.name }))
+      if (selectedIsRemote && selectedRef.hostId === hostId) {
+        void loadAgentView(selectedTarget)
+        if (activePanel === 'memory') void loadMemoryPreview(selectedTarget)
+        if (activePanel === 'mcp') void loadMcpPreview(selectedTarget)
+        if (activePanel === 'subagents') void loadSubagentsPreview(selectedTarget)
+      }
+    } catch (e: any) {
+      toast.error(String(e?.message ?? e ?? ''))
+      await loadRemoteHosts()
+    } finally {
+      setConnectingHostId(null)
+    }
+  }, [activePanel, loadAgentView, loadMcpPreview, loadMemoryPreview, loadRemoteHosts, loadSubagentsPreview, selectedIsRemote, selectedRef.hostId, selectedTarget, t])
+
+  const handleSyncOutdatedHost = useCallback(async (hostId: string) => {
+    setSyncingHostId(hostId)
+    try {
+      const results = (await SyncOutdatedSkillsToHost(hostId)) ?? []
+      const ok = results.filter(r => r.ok).length
+      const fail = results.length - ok
+      toast.success(t('remoteHosts.syncCompleted', { ok: String(ok), fail: String(fail) }))
+      await RefreshRemoteHostState(hostId).catch(() => {})
+      await loadRemoteHosts()
+      if (selectedIsRemote && selectedRef.hostId === hostId) {
+        await loadAgentView(selectedTarget)
+      }
+    } catch (e: any) {
+      toast.error(String(e?.message ?? e ?? ''))
+    } finally {
+      setSyncingHostId(null)
+    }
+  }, [loadAgentView, loadRemoteHosts, selectedIsRemote, selectedRef.hostId, selectedTarget, t])
+
   const reloadSelected = useCallback(async () => {
     await loadCategories()
+    await loadRemoteHosts()
     const enabledAgents = (await GetEnabledAgents()) ?? []
     setAgents(enabledAgents)
-    const nextTarget = resolveSelectedAgentTarget(selectedTarget, enabledAgents)
+    const nextTarget = isRemoteTargetKey(selectedTarget)
+      ? selectedTarget
+      : resolveSelectedAgentTarget(selectedTarget, enabledAgents)
     if (nextTarget !== selectedTarget) {
       setSelectedTarget(nextTarget)
     }
@@ -358,6 +469,16 @@ export default function ToolSkills() {
       }
     })()
   }, [])
+
+  useEffect(() => {
+    void loadRemoteHosts()
+  }, [loadRemoteHosts])
+
+  useEffect(() => {
+    return subscribeToEvents(register, [
+      ['remote.host.status_changed', () => { void loadRemoteHosts() }],
+    ])
+  }, [loadRemoteHosts])
 
   useEffect(() => {
     if (!selectedTarget) return
@@ -701,9 +822,9 @@ export default function ToolSkills() {
 
   return (
     <div className="flex h-full overflow-hidden">
-      <div className="w-48 shrink-0 p-3 flex flex-col gap-0.5 overflow-y-auto" style={{ borderRight: '1px solid var(--border-base)' }}>
-        <div className="px-3 py-1.5 text-xs font-medium tracking-wide uppercase" style={{ color: 'var(--text-muted)' }}>
-          {t('toolSkills.toolList')}
+      <div className="w-56 shrink-0 p-3 flex flex-col gap-0.5 overflow-y-auto" style={{ borderRight: '1px solid var(--border-base)' }}>
+        <div className="px-3 py-1.5 text-xs font-medium tracking-wide uppercase flex items-center justify-between" style={{ color: 'var(--text-muted)' }}>
+          <span>{remoteHosts.length > 0 ? t('remoteHosts.localHost') : t('toolSkills.toolList')}</span>
         </div>
         {agentNavItems.map(item => (
           <button
@@ -719,6 +840,88 @@ export default function ToolSkills() {
         {!loading && agentNavItems.length === 0 && (
           <p className="px-3 text-xs mt-2" style={{ color: 'var(--text-disabled)' }}>{t('toolSkills.noTools')}</p>
         )}
+
+        {/* Remote hosts sections */}
+        {remoteHosts.map(rh => {
+          const detail = remoteHostDetails[rh.id]
+          const hostAgents = (detail?.agents ?? []).filter(a => a.enabled)
+          const isConnected = rh.state === 'connected'
+          const dotColor = isConnected
+            ? 'var(--color-success)'
+            : rh.state === 'vault_locked' || rh.state === 'host_key_untrusted'
+              ? 'var(--color-warning)'
+              : rh.state === 'unreachable' || rh.state === 'auth_failed'
+                ? 'var(--color-error)'
+                : 'var(--text-disabled)'
+          return (
+            <div key={rh.id} className="mt-3 pt-2 flex flex-col gap-0.5" style={{ borderTop: '1px solid var(--border-base)' }}>
+              <div className="px-2 py-1 flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full shrink-0" style={{ background: dotColor }} />
+                <span className="text-xs font-semibold truncate flex-1" style={{ color: 'var(--text-secondary)' }} title={rh.endpointLabel}>
+                  {rh.name}
+                </span>
+                {!isConnected && (
+                  <button
+                    type="button"
+                    onClick={() => void handleConnectHost(rh.id)}
+                    disabled={connectingHostId === rh.id}
+                    className="text-[10px] px-1.5 py-0.5 rounded cursor-pointer"
+                    style={{ background: 'var(--bg-hover)', color: 'var(--accent-primary)' }}
+                    title={t('remoteHosts.connect')}
+                  >
+                    {connectingHostId === rh.id ? '...' : t('remoteHosts.connect')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => { setEditingHostId(rh.id); setHostDialogOpen(true) }}
+                  className="p-1 rounded hover:bg-[var(--bg-hover)] cursor-pointer"
+                  style={{ color: 'var(--text-muted)' }}
+                  title={t('remoteHosts.editHost')}
+                >
+                  <Settings size={12} />
+                </button>
+              </div>
+              {rh.outdatedSkillCount > 0 && (
+                <button
+                  type="button"
+                  disabled={syncingHostId === rh.id}
+                  onClick={() => void handleSyncOutdatedHost(rh.id)}
+                  className="mx-2 mb-1 px-2 py-1 rounded-lg text-[11px] text-left cursor-pointer"
+                  style={{ background: 'rgba(245, 166, 35, 0.14)', color: 'var(--color-warning)' }}
+                >
+                  {syncingHostId === rh.id ? t('common.loading') : t('remoteHosts.syncOutdated', { count: String(rh.outdatedSkillCount) })}
+                </button>
+              )}
+              {hostAgents.map(ag => {
+                const tkey = buildRemoteTargetKey(rh.id, ag.name)
+                return (
+                  <button
+                    key={tkey}
+                    onClick={() => void selectTarget(tkey)}
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-left transition-all duration-150"
+                    style={getNavStyle(selectedTarget === tkey)}
+                  >
+                    <ToolIcon name={ag.kind || ag.name} size={18} />
+                    <span className="truncate">{ag.name}</span>
+                  </button>
+                )
+              })}
+            </div>
+          )
+        })}
+
+        <div className="mt-auto pt-3" style={{ borderTop: '1px solid var(--border-base)' }}>
+          <button
+            type="button"
+            onClick={() => { setEditingHostId(null); setHostDialogOpen(true) }}
+            className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
+            style={{ color: 'var(--accent-primary)', border: '1px dashed var(--border-base)' }}
+          >
+            <Plus size={14} />
+            <span>{t('remoteHosts.addHost')}</span>
+          </button>
+        </div>
       </div>
 
       <div className="flex-1 flex flex-col overflow-hidden">
@@ -726,10 +929,28 @@ export default function ToolSkills() {
           <div className="px-6 py-4 flex flex-col gap-4" style={{ borderBottom: '1px solid var(--border-base)' }}>
             <div className="flex items-center gap-3 flex-wrap">
               <div className="flex items-center gap-2">
-                <ToolIcon name={selectedTarget} size={22} />
+                <ToolIcon name={selectedIsRemote ? (selectedRemoteAgent?.kind || selectedRef.agentName) : selectedTarget} size={22} />
                 <span className="font-medium text-sm" style={{ color: 'var(--text-primary)' }}>
-                  {selectedTarget}
+                  {selectedIsRemote
+                    ? `${selectedRemoteHost?.name ?? selectedRef.hostId} / ${selectedRef.agentName}`
+                    : selectedTarget}
                 </span>
+                {selectedIsRemote && selectedRemoteHost && (
+                  <span
+                    className="text-[11px] px-2 py-0.5 rounded-full flex items-center gap-1"
+                    style={{
+                      background: selectedRemoteHost.state === 'connected' ? 'rgba(66, 184, 131, 0.14)' : 'var(--bg-hover)',
+                      color: selectedRemoteHost.state === 'connected' ? 'var(--color-success)' : 'var(--text-muted)',
+                    }}
+                  >
+                    <Server size={11} />
+                    <span>
+                      {selectedRemoteHost.state === 'connected'
+                        ? `${selectedRemoteHost.remoteOs}${selectedRemoteHost.latencyMs ? ` · ${selectedRemoteHost.latencyMs}ms` : ''}`
+                        : t('remoteHosts.stateDisconnected')}
+                    </span>
+                  </span>
+                )}
               </div>
 
               <GlassTabs
@@ -896,7 +1117,7 @@ export default function ToolSkills() {
                           className="bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
                           icon={<FolderOpenDot />}
                           iconPosition="start"
-                          onClick={() => { if (memoryPreview.memoryPath) void shell.OpenPath(memoryPreview.memoryPath) }}
+                          onClick={() => { if (memoryPreview.memoryPath) openOrCopyPath(memoryPreview.memoryPath) }}
                           disabled={!memoryPreview.memoryPath}
                         >
                           {t('toolSkills.openFile')}
@@ -926,7 +1147,7 @@ export default function ToolSkills() {
                         size="md"
                         icon={<FolderOpenDot />}
                         iconPosition="start"
-                        onClick={() => { if (memoryPreview.rulesDir) void shell.OpenPath(memoryPreview.rulesDir) }}
+                        onClick={() => { if (memoryPreview.rulesDir) openOrCopyPath(memoryPreview.rulesDir) }}
                         disabled={!memoryPreview.rulesDir}
                       >
                         {t('toolSkills.openDir')}
@@ -963,7 +1184,7 @@ export default function ToolSkills() {
                                 className="w-10 !px-0 shrink-0 bg-[var(--bg-overlay)] text-[var(--text-muted)]"
                                 aria-label={t('toolSkills.openFile')}
                                 title={t('toolSkills.openFile')}
-                                onClick={() => shell.OpenPath(entry.path)}
+                                onClick={() => openOrCopyPath(entry.path)}
                               >
                                 <FolderOpenDot />
                               </GlassButton>
@@ -1025,7 +1246,7 @@ export default function ToolSkills() {
                       className="bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
                       icon={<FolderOpenDot />}
                       iconPosition="start"
-                      onClick={() => { if (mcpPreview.mcpConfigPath) void shell.OpenPath(mcpPreview.mcpConfigPath) }}
+                      onClick={() => { if (mcpPreview.mcpConfigPath) openOrCopyPath(mcpPreview.mcpConfigPath) }}
                       disabled={!mcpPreview.mcpConfigPath}
                     >
                       {t('toolSkills.openFile')}
@@ -1197,7 +1418,7 @@ export default function ToolSkills() {
                       className="bg-[var(--bg-overlay)] text-[var(--text-secondary)]"
                       icon={<FolderOpenDot />}
                       iconPosition="start"
-                      onClick={() => { if (subagentsPreview.agentsDir) void shell.OpenPath(subagentsPreview.agentsDir) }}
+                      onClick={() => { if (subagentsPreview.agentsDir) openOrCopyPath(subagentsPreview.agentsDir) }}
                       disabled={!subagentsPreview.agentsDir}
                     >
                       {t('toolSkills.openDir')}
@@ -1242,7 +1463,7 @@ export default function ToolSkills() {
                               type="button"
                               onClick={(event) => {
                                 event.stopPropagation()
-                                void shell.OpenPath(entry.filePath)
+                                openOrCopyPath(entry.filePath)
                               }}
                               title={t('toolSkills.openFile')}
                               className="p-1 rounded opacity-0 group-hover:opacity-100 transition-opacity"
@@ -1379,6 +1600,7 @@ export default function ToolSkills() {
                     {filteredPushSkills.map(skill => (
                       <ToolSkillCard
                         key={skill.path}
+                        agentTargetKey={selectedTarget}
                         name={skill.name}
                         path={skill.path}
                         source={skill.source}
@@ -1417,6 +1639,7 @@ export default function ToolSkills() {
                     {filteredScanOnlySkills.map(skill => (
                       <ToolSkillCard
                         key={skill.path}
+                        agentTargetKey={selectedTarget}
                         name={skill.name}
                         path={skill.path}
                         source={skill.source}
@@ -1515,7 +1738,7 @@ export default function ToolSkills() {
                 </pre>
               </div>
               <GlassDialogFooter>
-                <GlassDialogClose onClick={() => { void shell.OpenPath(subagentDetailTarget.filePath) }}>
+                <GlassDialogClose onClick={() => { openOrCopyPath(subagentDetailTarget.filePath) }}>
                   {t('toolSkills.openFile')}
                 </GlassDialogClose>
                 <GlassDialogClose variant="solid" onClick={() => setSubagentDetailTarget(null)}>
@@ -1561,11 +1784,18 @@ export default function ToolSkills() {
           </GlassDialogFooter>
         </GlassDialogContent>
       </GlassDialog>
+      <RemoteHostDialog
+        open={hostDialogOpen}
+        hostId={editingHostId}
+        onClose={() => setHostDialogOpen(false)}
+        onSaved={() => { void loadRemoteHosts() }}
+      />
     </div>
   )
 }
 
 interface ToolSkillCardProps {
+  agentTargetKey?: string
   name: string
   path: string
   source?: string
@@ -1581,6 +1811,7 @@ interface ToolSkillCardProps {
 }
 
 function ToolSkillCard({
+  agentTargetKey = '',
   name,
   path,
   source,
@@ -1615,6 +1846,10 @@ function ToolSkillCard({
       if (!cardRef.current) return
       setHoveredRect(cardRef.current.getBoundingClientRect())
       setMeta(null)
+      if (isRemoteTargetKey(agentTargetKey)) {
+        setMeta({})
+        return
+      }
       try {
         const nextMeta = await GetSkillMetaByPath(path)
         setMeta(nextMeta ?? {})
@@ -1632,13 +1867,17 @@ function ToolSkillCard({
 
   const handleOpen = (event: ReactMouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
+    if (isRemoteTargetKey(agentTargetKey)) {
+      void copyTextToClipboard(path).then(() => toast.success(t('remoteHosts.pathCopied')))
+      return
+    }
     void shell.OpenPath(path)
   }
 
   const handleCopy = async (event: ReactMouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
     try {
-      const content = await ReadSkillFileContent(path)
+      const content = await ReadAgentSkillFile(agentTargetKey, path)
       await copyTextToClipboard(content)
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
