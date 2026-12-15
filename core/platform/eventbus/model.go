@@ -22,6 +22,10 @@ const (
 	EventAppUpdateDownloadFail EventType = "app.update.download.fail"
 
 	EventMemoryContentChanged EventType = "memory:content:changed"
+
+	EventRemoteHostStatusChanged EventType = "remote.host.status_changed"
+	EventRemoteOpProgress        EventType = "remote.op.progress"
+	EventRemoteOpCompleted       EventType = "remote.op.completed"
 )
 
 type Event struct {
@@ -67,4 +71,31 @@ type StarSyncProgressPayload struct {
 type GitConflictPayload struct {
 	Message string   `json:"message"`
 	Files   []string `json:"files,omitempty"`
+}
+
+type RemoteHostStatusChangedPayload struct {
+	HostID      string `json:"hostId"`
+	State       string `json:"state"`
+	LatencyMs   int64  `json:"latencyMs,omitempty"`
+	Error       string `json:"error,omitempty"`
+	Fingerprint string `json:"fingerprint,omitempty"`
+	UpdatedAt   string `json:"updatedAt,omitempty"`
+}
+
+type RemoteOpProgressPayload struct {
+	JobID       string `json:"jobId"`
+	HostID      string `json:"hostId"`
+	Resource    string `json:"resource"` // skill | memory | subagent | mcp | persona
+	TargetKey   string `json:"targetKey"`
+	Completed   int    `json:"completed"`
+	Total       int    `json:"total"`
+	CurrentItem string `json:"currentItem,omitempty"`
+}
+
+type RemoteOpCompletedPayload struct {
+	JobID     string `json:"jobId"`
+	HostID    string `json:"hostId"`
+	Resource  string `json:"resource"`
+	Succeeded int    `json:"succeeded"`
+	Failed    int    `json:"failed"`
 }

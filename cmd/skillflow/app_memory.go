@@ -3,10 +3,13 @@ package main
 import (
 	"fmt"
 	"path/filepath"
+	"time"
 
 	memorydomain "github.com/shinerio/skillflow/core/memorycatalog/domain"
 	memoryeditor "github.com/shinerio/skillflow/core/memorycatalog/infra/editor"
+	"github.com/shinerio/skillflow/core/orchestration"
 	"github.com/shinerio/skillflow/core/platform/eventbus"
+	"github.com/shinerio/skillflow/core/shared/targetkey"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -179,8 +182,13 @@ func (a *App) SetModuleMemoryEnabled(name string, enabled bool) (*ModuleMemoryDT
 
 // ── Push configuration ────────────────────────────────────────────────────────
 
-// SaveMemoryPushConfig saves push configuration for an agent.
+// SaveMemoryPushConfig saves push configuration for an agent (local or remote).
 func (a *App) SaveMemoryPushConfig(agentType, mode string, autoPush bool) error {
+	if ref := targetkey.Parse(agentType); !ref.IsLocal() {
+		ctx, cancel := a.remoteOpContext(30 * time.Second)
+		defer cancel()
+		return orchestration.NewRemoteMemoryOps(a.ensureRemoteHosts()).SavePushConfig(ctx, a.memoryPushService, ref.Key(), mode, autoPush)
+	}
 	cfg := memorydomain.MemoryPushConfig{
 		AgentType: agentType,
 		Mode:      memorydomain.PushMode(mode),
@@ -198,7 +206,7 @@ func (a *App) SaveMemoryPushConfig(agentType, mode string, autoPush bool) error 
 	return nil
 }
 
-// GetAllMemoryPushConfigs returns push configurations for all agents that have been configured.
+// GetAllMemoryPushConfigs returns push configurations for all local and remote agents.
 func (a *App) GetAllMemoryPushConfigs() ([]*MemoryPushConfigDTO, error) {
 	cfgs, err := a.memoryService.GetAllPushConfigs()
 	if err != nil {
@@ -212,36 +220,64 @@ func (a *App) GetAllMemoryPushConfigs() ([]*MemoryPushConfigDTO, error) {
 			AutoPush:  c.AutoPush,
 		})
 	}
+	for _, rc := range orchestration.NewRemoteMemoryOps(a.ensureRemoteHosts()).GetAllPushConfigs() {
+		dtos = append(dtos, &MemoryPushConfigDTO{
+			AgentType: rc.AgentType,
+			Mode:      string(rc.Mode),
+			AutoPush:  rc.AutoPush,
+		})
+	}
 	return dtos, nil
 }
 
 // ── Push operations ───────────────────────────────────────────────────────────
 
-// PushSelectedMemory pushes main memory plus the selected modules to target agents.
+// PushSelectedMemory pushes main memory plus the selected modules to local and/or remote agents.
 func (a *App) PushSelectedMemory(agentTypes []string, moduleNames []string, mode string) ([]*PushResultDTO, error) {
-	results, err := a.memoryPushService.PushSelection(agentTypes, moduleNames, memorydomain.PushMode(mode))
-	if err != nil {
-		return nil, err
+	localKeys, remoteKeys := splitTargetKeys(agentTypes)
+	dtos := make([]*PushResultDTO, 0, len(agentTypes))
+
+	if len(localKeys) > 0 {
+		results, err := a.memoryPushService.PushSelection(localKeys, moduleNames, memorydomain.PushMode(mode))
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range results {
+			errStr := ""
+			if r.Error != nil {
+				errStr = r.Error.Error()
+			}
+			dtos = append(dtos, &PushResultDTO{
+				AgentType: r.AgentType,
+				Success:   r.Success,
+				Error:     errStr,
+			})
+		}
 	}
 
-	dtos := make([]*PushResultDTO, 0, len(results))
-	for _, r := range results {
-		errStr := ""
-		if r.Error != nil {
-			errStr = r.Error.Error()
+	if len(remoteKeys) > 0 {
+		remoteOps := orchestration.NewRemoteMemoryOps(a.ensureRemoteHosts())
+		ctx, cancel := a.remoteOpContext(60 * time.Second)
+		defer cancel()
+		for _, rk := range remoteKeys {
+			pErr := remoteOps.PushToTarget(ctx, a.memoryPushService, rk, moduleNames, memorydomain.PushMode(mode))
+			errStr := ""
+			if pErr != nil {
+				errStr = pErr.Error()
+			}
+			dtos = append(dtos, &PushResultDTO{
+				AgentType: rk,
+				Success:   pErr == nil,
+				Error:     errStr,
+			})
 		}
-		dtos = append(dtos, &PushResultDTO{
-			AgentType: r.AgentType,
-			Success:   r.Success,
-			Error:     errStr,
-		})
 	}
 	return dtos, nil
 }
 
 // ── Push status ───────────────────────────────────────────────────────────────
 
-// GetAllMemoryPushStatuses returns push status for all enabled agents.
+// GetAllMemoryPushStatuses returns push status for all enabled local and remote agents.
 func (a *App) GetAllMemoryPushStatuses() ([]*PushStatusDTO, error) {
 	statuses, err := a.memoryPushService.GetAllPushStatuses()
 	if err != nil {
@@ -249,6 +285,13 @@ func (a *App) GetAllMemoryPushStatuses() ([]*PushStatusDTO, error) {
 	}
 	dtos := make([]*PushStatusDTO, 0, len(statuses))
 	for agentType, status := range statuses {
+		dtos = append(dtos, &PushStatusDTO{
+			AgentType: agentType,
+			Status:    status,
+		})
+	}
+	curHash, _ := a.memoryPushService.ComputeContentHash()
+	for agentType, status := range orchestration.NewRemoteMemoryOps(a.ensureRemoteHosts()).GetAllPushStatuses(curHash) {
 		dtos = append(dtos, &PushStatusDTO{
 			AgentType: agentType,
 			Status:    status,
@@ -297,23 +340,28 @@ func (a *App) syncMemoryToAutoPushAgents() error {
 			autoPushAgents = append(autoPushAgents, agent.Name)
 		}
 	}
-	if len(autoPushAgents) == 0 {
-		return nil
-	}
-
-	a.logInfof("memory auto sync started: agentCount=%d", len(autoPushAgents))
 	var firstErr error
-	for _, agentType := range autoPushAgents {
-		pushErr := a.memoryPushService.PushToAgent(agentType)
-		if pushErr != nil {
-			a.logErrorf("memory auto sync failed: agent=%s err=%v", agentType, pushErr)
-			if firstErr == nil {
-				firstErr = pushErr
+	if len(autoPushAgents) > 0 {
+		a.logInfof("memory auto sync started: agentCount=%d", len(autoPushAgents))
+		for _, agentType := range autoPushAgents {
+			pushErr := a.memoryPushService.PushToAgent(agentType)
+			if pushErr != nil {
+				a.logErrorf("memory auto sync failed: agent=%s err=%v", agentType, pushErr)
+				if firstErr == nil {
+					firstErr = pushErr
+				}
 			}
 		}
+		if firstErr == nil {
+			a.logInfof("memory auto sync completed: agentCount=%d", len(autoPushAgents))
+		}
 	}
-	if firstErr == nil {
-		a.logInfof("memory auto sync completed: agentCount=%d", len(autoPushAgents))
+	// Always sync connected remote hosts with autoPush enabled (never blocks offline hosts),
+	// even when no local agent has autoPush enabled.
+	ctx, cancel := a.remoteOpContext(30 * time.Second)
+	defer cancel()
+	if rErr := orchestration.NewRemoteMemoryOps(a.ensureRemoteHosts()).SyncConnectedAutoPushTargets(ctx, a.memoryPushService); rErr != nil {
+		a.logErrorf("remote memory auto sync failed: %v", rErr)
 	}
 	return firstErr
 }

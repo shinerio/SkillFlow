@@ -34,6 +34,7 @@
     "src/lib/promptParameters.ts",
     "src/lib/promptRichContent.ts",
     "src/lib/proxyConnection.ts",
+    "src/lib/remoteHosts.ts",
     "src/lib/settingsPaths.ts",
     "src/lib/sharedElementTransition.ts",
     "src/lib/skillStatusStrip.ts",

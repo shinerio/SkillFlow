@@ -6,6 +6,7 @@ import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescripti
 import { shell } from '../lib/shell'
 import SkillListControls from '../components/SkillListControls'
 import { useLanguage } from '../contexts/LanguageContext'
+import { formatTargetLabel, groupTargetsByHost, isRemoteTargetKey } from '../lib/remoteHosts'
 import { matchesKeywordExpression } from '../lib/search'
 import { SkillSortOrder } from '../lib/skillList'
 import { readListCache, loadListData } from '../lib/listDataCache'
@@ -42,6 +43,12 @@ type SubagentItem = {
 
 type InstallTarget = {
   agentName: string
+  displayName?: string
+  agentKind?: string
+  hostId?: string
+  hostName?: string
+  isLocal?: boolean
+  hostState?: string
   dir: string
   dirExists: boolean
 }
@@ -494,39 +501,54 @@ export default function Subagents() {
               {installTargets.length === 0 ? (
                 <p className="text-sm" style={{ color: 'var(--color-warning)' }}>{t('subagents.emptyTargets')}</p>
               ) : (
-                <div className="min-h-0 flex flex-col gap-1 overflow-y-auto">
-                  {installTargets.map((target) => {
-                    const checked = manageSelection.has(target.agentName)
-                    const setTarget = (next: boolean) => {
-                      setManageSelection(prev => {
-                        const nextSet = new Set(prev)
-                        if (next) nextSet.add(target.agentName)
-                        else nextSet.delete(target.agentName)
-                        return nextSet
-                      })
-                    }
-                    return (
-                      <div
-                        key={target.agentName}
-                        onClick={() => { if (!managing) setTarget(!checked) }}
-                        className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm cursor-pointer"
-                        style={{ background: 'var(--bg-base)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
-                      >
-                        <ToolIcon name={target.agentName} size={22} />
-                        <span onClick={event => event.stopPropagation()}>
-                          <Checkbox
-                            size="sm"
-                            label={agentDisplayName[target.agentName] ?? target.agentName}
-                            checked={checked}
-                            disabled={managing}
-                            onChange={setTarget}
-                          />
-                        </span>
-                        <span className="flex-1" />
-                        <span className="shrink-0 text-[10px] truncate max-w-[140px]" style={{ color: 'var(--text-muted)' }} title={target.dir}>{target.dir}</span>
+                <div className="min-h-0 flex flex-col gap-2 overflow-y-auto">
+                  {(() => {
+                    const groups = groupTargetsByHost(installTargets, t('remoteHosts.localHost'))
+                    const showHeaders = groups.some(g => !g.isLocal)
+                    return groups.map(group => (
+                      <div key={group.hostId} className="flex flex-col gap-1">
+                        {showHeaders && (
+                          <div className="flex items-center justify-between px-1 pt-1 text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                            <span>{group.hostName}</span>
+                          </div>
+                        )}
+                        {group.items.map((target) => {
+                          const checked = manageSelection.has(target.agentName)
+                          const iconKey = target.agentKind || target.displayName || target.agentName
+                          const label = agentDisplayName[iconKey] ?? target.displayName ?? target.agentName
+                          const setTarget = (next: boolean) => {
+                            setManageSelection(prev => {
+                              const nextSet = new Set(prev)
+                              if (next) nextSet.add(target.agentName)
+                              else nextSet.delete(target.agentName)
+                              return nextSet
+                            })
+                          }
+                          return (
+                            <div
+                              key={target.agentName}
+                              onClick={() => { if (!managing) setTarget(!checked) }}
+                              className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm cursor-pointer"
+                              style={{ background: 'var(--bg-base)', border: '1px solid var(--border-base)', color: 'var(--text-primary)' }}
+                            >
+                              <ToolIcon name={iconKey} size={22} />
+                              <span onClick={event => event.stopPropagation()}>
+                                <Checkbox
+                                  size="sm"
+                                  label={label}
+                                  checked={checked}
+                                  disabled={managing}
+                                  onChange={setTarget}
+                                />
+                              </span>
+                              <span className="flex-1" />
+                              <span className="shrink-0 text-[10px] truncate max-w-[140px]" style={{ color: 'var(--text-muted)' }} title={target.dir}>{target.dir}</span>
+                            </div>
+                          )
+                        })}
                       </div>
-                    )
-                  })}
+                    ))
+                  })()}
                 </div>
               )}
               <GlassDialogFooter>
@@ -657,11 +679,21 @@ function SubagentCard({ item, installedAgents, onOpen, onManage, onDelete }: Sub
           {item.category}
         </span>
         <div className="flex items-center gap-1 min-w-0">
-          {installedAgents.slice(0, 4).map((agentName) => (
-            <span key={agentName} title={agentDisplayName[agentName] ?? agentName} className="shrink-0">
-              <ToolIcon name={agentName} size={16} />
-            </span>
-          ))}
+          {installedAgents.slice(0, 4).map((agentName) => {
+            const remote = isRemoteTargetKey(agentName)
+            const tooltip = remote ? formatTargetLabel(agentName) : (agentDisplayName[agentName] ?? agentName)
+            return (
+              <span key={agentName} title={tooltip} className="relative inline-flex shrink-0">
+                <ToolIcon name={agentName} size={16} />
+                {remote && (
+                  <span
+                    className="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full ring-1 ring-[var(--bg-surface)]"
+                    style={{ background: 'var(--accent-primary)' }}
+                  />
+                )}
+              </span>
+            )
+          })}
           {installedAgents.length === 0 && (
             <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{t('subagents.notInstalled')}</span>
           )}

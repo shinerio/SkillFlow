@@ -4,10 +4,14 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/shinerio/skillflow/core/orchestration"
 	personaapp "github.com/shinerio/skillflow/core/personacatalog/app"
 	personadomain "github.com/shinerio/skillflow/core/personacatalog/domain"
 	personarepo "github.com/shinerio/skillflow/core/personacatalog/infra/repository"
+	remotehostdomain "github.com/shinerio/skillflow/core/remotehost/domain"
+	"github.com/shinerio/skillflow/core/shared/targetkey"
 )
 
 type PersonaAdoptResultDTO struct {
@@ -110,12 +114,29 @@ func (a *App) DiscoverPersonas() ([]personadomain.DiscoveredPersona, error) {
 	return svc.DiscoverPersonas()
 }
 
+func (a *App) remotePersonaOps() *orchestration.RemotePersonaOps {
+	root := a.dataDir()
+	if a.config != nil {
+		if cfg, err := a.config.Load(); err == nil {
+			root = a.newBackupService().BackupRootDir(a.backupProfile(cfg))
+		}
+	}
+	backupDir := filepath.Join(a.dataDir(), "runtime", "persona-backups")
+	repo := personarepo.NewFilesystemRepository(root, backupDir)
+	return orchestration.NewRemotePersonaOps(a.ensureRemoteHosts(), repo, a.ensureVault(), backupDir)
+}
+
 func (a *App) ListPersonas() ([]*personadomain.PersonaSummary, error) {
 	svc, err := a.personaService()
 	if err != nil {
 		return nil, err
 	}
-	return svc.ListPersonas()
+	list, err := svc.ListPersonas()
+	if err != nil {
+		return nil, err
+	}
+	a.remotePersonaOps().EnrichSummaries(list)
+	return list, nil
 }
 
 func (a *App) GetPersonaDetail(personaID string) (*personadomain.PersonaDetail, error) {
@@ -123,7 +144,12 @@ func (a *App) GetPersonaDetail(personaID string) (*personadomain.PersonaDetail, 
 	if err != nil {
 		return nil, err
 	}
-	return svc.GetPersonaDetail(personaID)
+	detail, err := svc.GetPersonaDetail(personaID)
+	if err != nil {
+		return nil, err
+	}
+	a.remotePersonaOps().EnrichSummaries([]*personadomain.PersonaSummary{&detail.PersonaSummary})
+	return detail, nil
 }
 
 func (a *App) AdoptPersona(cmd personaapp.AdoptPersonaCommand) (*PersonaAdoptResultDTO, error) {
@@ -179,6 +205,9 @@ func (a *App) DeletePersona(personaID string, deleteMirror, deleteLocal bool) er
 		return err
 	}
 	if deleteMirror {
+		ctx, cancel := a.remoteOpContext(20 * time.Second)
+		defer cancel()
+		a.remotePersonaOps().CleanupDeletedPersona(ctx, personaID)
 		a.scheduleAutoBackup()
 	}
 	a.logInfof("delete persona completed: id=%s", personaID)
@@ -233,6 +262,11 @@ func (a *App) SyncAllPersonas() ([]*personadomain.SyncReport, error) {
 		a.logErrorf("sync all personas failed: err=%v", err)
 		return nil, err
 	}
+	// Also sync auto-sync bindings on currently connected remote hosts (non-blocking for offline hosts).
+	ctx, cancel := a.remoteOpContext(90 * time.Second)
+	defer cancel()
+	remoteReports := a.remotePersonaOps().SyncConnectedAutoSyncBindings(ctx)
+	reports = append(reports, remoteReports...)
 	mirrorChanged := false
 	for _, r := range reports {
 		if len(r.LocalToMirror) > 0 || len(r.DeletedFromMirror) > 0 {
@@ -337,5 +371,222 @@ func (a *App) RemovePersonaSkill(personaID, skillName string) (*personadomain.Pe
 	}
 	a.scheduleAutoBackup()
 	a.logInfof("remove persona skill completed: id=%s skill=%s", personaID, skillName)
+	return detail, nil
+}
+
+// --- Remote Host Persona Methods ---
+
+type AdoptPersonaOnHostCommand struct {
+	HostID     string                 `json:"hostId"`
+	Platform   personadomain.Platform `json:"platform"`
+	TargetPath string                 `json:"targetPath"`
+	Name       string                 `json:"name,omitempty"`
+	Slug       string                 `json:"slug,omitempty"`
+}
+
+type BindPersonaToHostCommand struct {
+	PersonaID  string `json:"personaId"`
+	HostID     string `json:"hostId"`
+	TargetPath string `json:"targetPath,omitempty"`
+}
+
+type ResolvePersonaConflictOnHostCommand struct {
+	PersonaID     string `json:"personaId"`
+	HostID        string `json:"hostId"`
+	RelPath       string `json:"relPath"`
+	Resolution    string `json:"resolution"`
+	MergedContent string `json:"mergedContent,omitempty"`
+}
+
+func (a *App) GetPersonaPlatformRootsOnHost(hostID string) (personadomain.PlatformRoots, error) {
+	if strings.TrimSpace(hostID) == "" || hostID == targetkey.LocalHostID {
+		return a.GetPersonaPlatformRoots()
+	}
+	roots, err := a.ensureRemoteHosts().GetPersonaRoots(hostID)
+	if err != nil {
+		return personadomain.PlatformRoots{}, err
+	}
+	return personadomain.PlatformRoots{
+		Orca:     roots.Orca,
+		OpenClaw: roots.OpenClaw,
+		Hermes:   roots.Hermes,
+	}, nil
+}
+
+func (a *App) SavePersonaPlatformRootsOnHost(hostID string, roots personadomain.PlatformRoots) (personadomain.PlatformRoots, error) {
+	if strings.TrimSpace(hostID) == "" || hostID == targetkey.LocalHostID {
+		return a.SavePersonaPlatformRoots(roots)
+	}
+	saved, err := a.ensureRemoteHosts().SavePersonaRoots(hostID, remotehostdomain.PersonaPlatformRoots{
+		Orca:     roots.Orca,
+		OpenClaw: roots.OpenClaw,
+		Hermes:   roots.Hermes,
+	})
+	if err != nil {
+		return personadomain.PlatformRoots{}, err
+	}
+	a.scheduleAutoBackup()
+	return personadomain.PlatformRoots{
+		Orca:     saved.Orca,
+		OpenClaw: saved.OpenClaw,
+		Hermes:   saved.Hermes,
+	}, nil
+}
+
+func (a *App) DiscoverPersonasOnHost(hostID string) ([]personadomain.DiscoveredPersona, error) {
+	if strings.TrimSpace(hostID) == "" || hostID == targetkey.LocalHostID {
+		return a.DiscoverPersonas()
+	}
+	a.logInfof("discover remote personas started: hostId=%s", hostID)
+	ctx, cancel := a.remoteOpContext(45 * time.Second)
+	defer cancel()
+	items, err := a.remotePersonaOps().DiscoverOnHost(ctx, hostID)
+	if err != nil {
+		a.logErrorf("discover remote personas failed: hostId=%s err=%v", hostID, err)
+		return nil, err
+	}
+	a.logInfof("discover remote personas completed: hostId=%s count=%d", hostID, len(items))
+	return items, nil
+}
+
+func (a *App) AdoptPersonaOnHost(cmd AdoptPersonaOnHostCommand) (*PersonaAdoptResultDTO, error) {
+	if strings.TrimSpace(cmd.HostID) == "" || cmd.HostID == targetkey.LocalHostID {
+		return a.AdoptPersona(personaapp.AdoptPersonaCommand{
+			Platform:  cmd.Platform,
+			LocalPath: cmd.TargetPath,
+			Name:      cmd.Name,
+			Slug:      cmd.Slug,
+		})
+	}
+	a.logInfof("adopt remote persona started: hostId=%s platform=%s path=%s", cmd.HostID, cmd.Platform, cmd.TargetPath)
+	ctx, cancel := a.remoteOpContext(90 * time.Second)
+	defer cancel()
+	p, report, err := a.remotePersonaOps().AdoptOnHost(ctx, cmd.HostID, cmd.Platform, cmd.TargetPath, cmd.Name, cmd.Slug)
+	if err != nil {
+		a.logErrorf("adopt remote persona failed: hostId=%s err=%v", cmd.HostID, err)
+		return nil, err
+	}
+	a.scheduleAutoBackup()
+	detail, dErr := a.GetPersonaDetail(p.ID)
+	var summary *personadomain.PersonaSummary
+	if dErr == nil && detail != nil {
+		s := detail.PersonaSummary
+		summary = &s
+	} else {
+		summary = &personadomain.PersonaSummary{ID: p.ID, Platform: p.Platform, Slug: p.Slug, Name: p.Name, Bound: true}
+	}
+	a.logInfof("adopt remote persona completed: id=%s hostId=%s", p.ID, cmd.HostID)
+	return &PersonaAdoptResultDTO{Persona: summary, Report: report}, nil
+}
+
+func (a *App) BindPersonaToHost(cmd BindPersonaToHostCommand) (*PersonaAdoptResultDTO, error) {
+	if strings.TrimSpace(cmd.HostID) == "" || cmd.HostID == targetkey.LocalHostID {
+		return a.BindRestoredPersona(personaapp.BindPersonaCommand{
+			PersonaID: cmd.PersonaID,
+			LocalPath: cmd.TargetPath,
+		})
+	}
+	a.logInfof("bind persona to remote host started: personaId=%s hostId=%s path=%s", cmd.PersonaID, cmd.HostID, cmd.TargetPath)
+	ctx, cancel := a.remoteOpContext(90 * time.Second)
+	defer cancel()
+	p, report, err := a.remotePersonaOps().BindToHost(ctx, cmd.PersonaID, cmd.HostID, cmd.TargetPath)
+	if err != nil {
+		a.logErrorf("bind persona to remote host failed: personaId=%s hostId=%s err=%v", cmd.PersonaID, cmd.HostID, err)
+		return nil, err
+	}
+	a.scheduleAutoBackup()
+	detail, dErr := a.GetPersonaDetail(p.ID)
+	var summary *personadomain.PersonaSummary
+	if dErr == nil && detail != nil {
+		s := detail.PersonaSummary
+		summary = &s
+	} else {
+		summary = &personadomain.PersonaSummary{ID: p.ID, Platform: p.Platform, Slug: p.Slug, Name: p.Name, Bound: true}
+	}
+	a.logInfof("bind persona to remote host completed: personaId=%s hostId=%s", p.ID, cmd.HostID)
+	return &PersonaAdoptResultDTO{Persona: summary, Report: report}, nil
+}
+
+func (a *App) UnbindPersonaFromHost(personaID, hostID string, deleteRemoteFiles bool) (*personadomain.PersonaDetail, error) {
+	a.logInfof("unbind persona from host started: personaId=%s hostId=%s deleteRemote=%t", personaID, hostID, deleteRemoteFiles)
+	ctx, cancel := a.remoteOpContext(45 * time.Second)
+	defer cancel()
+	if err := a.remotePersonaOps().UnbindFromHost(ctx, personaID, hostID, deleteRemoteFiles); err != nil {
+		a.logErrorf("unbind persona from host failed: personaId=%s hostId=%s err=%v", personaID, hostID, err)
+		return nil, err
+	}
+	a.scheduleAutoBackup()
+	a.logInfof("unbind persona from host completed: personaId=%s hostId=%s", personaID, hostID)
+	return a.GetPersonaDetail(personaID)
+}
+
+func (a *App) GetPersonaDetailOnHost(personaID, hostID string) (*personadomain.PersonaDetail, error) {
+	if strings.TrimSpace(hostID) == "" || hostID == targetkey.LocalHostID {
+		return a.GetPersonaDetail(personaID)
+	}
+	ctx, cancel := a.remoteOpContext(45 * time.Second)
+	defer cancel()
+	detail, err := a.remotePersonaOps().GetDetailOnHost(ctx, personaID, hostID)
+	if err != nil {
+		return nil, err
+	}
+	a.remotePersonaOps().EnrichSummaries([]*personadomain.PersonaSummary{&detail.PersonaSummary})
+	return detail, nil
+}
+
+func (a *App) SyncPersonaOnHost(personaID, hostID string) (*personadomain.SyncReport, error) {
+	if strings.TrimSpace(hostID) == "" || hostID == targetkey.LocalHostID {
+		return a.SyncPersona(personaID)
+	}
+	a.logInfof("sync remote persona started: personaId=%s hostId=%s", personaID, hostID)
+	ctx, cancel := a.remoteOpContext(90 * time.Second)
+	defer cancel()
+	report, err := a.remotePersonaOps().SyncOnHost(ctx, personaID, hostID)
+	if err != nil {
+		a.logErrorf("sync remote persona failed: personaId=%s hostId=%s err=%v", personaID, hostID, err)
+		return nil, err
+	}
+	if len(report.LocalToMirror) > 0 || len(report.DeletedFromMirror) > 0 {
+		a.scheduleAutoBackup()
+	}
+	a.logInfof("sync remote persona completed: personaId=%s hostId=%s toMirror=%d toRemote=%d conflicts=%d",
+		personaID, hostID, len(report.LocalToMirror), len(report.MirrorToLocal), len(report.Conflicts))
+	return report, nil
+}
+
+func (a *App) SetPersonaAutoSyncOnHost(personaID, hostID string, enabled bool) (*personadomain.PersonaDetail, error) {
+	if strings.TrimSpace(hostID) == "" || hostID == targetkey.LocalHostID {
+		if _, err := a.SetPersonaAutoSync(personaID, enabled); err != nil {
+			return nil, err
+		}
+		return a.GetPersonaDetail(personaID)
+	}
+	if err := a.remotePersonaOps().SetAutoSyncOnHost(personaID, hostID, enabled); err != nil {
+		return nil, err
+	}
+	a.scheduleAutoBackup()
+	return a.GetPersonaDetail(personaID)
+}
+
+func (a *App) ResolvePersonaConflictOnHost(cmd ResolvePersonaConflictOnHostCommand) (*personadomain.PersonaDetail, error) {
+	if strings.TrimSpace(cmd.HostID) == "" || cmd.HostID == targetkey.LocalHostID {
+		return a.ResolvePersonaConflict(personaapp.ResolveConflictCommand{
+			PersonaID:     cmd.PersonaID,
+			RelPath:       cmd.RelPath,
+			Resolution:    cmd.Resolution,
+			MergedContent: cmd.MergedContent,
+		})
+	}
+	a.logInfof("resolve remote persona conflict started: personaId=%s hostId=%s relPath=%s strategy=%s", cmd.PersonaID, cmd.HostID, cmd.RelPath, cmd.Resolution)
+	ctx, cancel := a.remoteOpContext(45 * time.Second)
+	defer cancel()
+	detail, err := a.remotePersonaOps().ResolveConflictOnHost(ctx, cmd.PersonaID, cmd.HostID, cmd.RelPath, cmd.Resolution, cmd.MergedContent)
+	if err != nil {
+		a.logErrorf("resolve remote persona conflict failed: personaId=%s hostId=%s err=%v", cmd.PersonaID, cmd.HostID, err)
+		return nil, err
+	}
+	a.remotePersonaOps().EnrichSummaries([]*personadomain.PersonaSummary{&detail.PersonaSummary})
+	a.scheduleAutoBackup()
+	a.logInfof("resolve remote persona conflict completed: personaId=%s hostId=%s", cmd.PersonaID, cmd.HostID)
 	return detail, nil
 }

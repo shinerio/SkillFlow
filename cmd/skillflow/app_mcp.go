@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	agentapp "github.com/shinerio/skillflow/core/agentintegration/app"
 	agentdomain "github.com/shinerio/skillflow/core/agentintegration/domain"
@@ -11,6 +12,8 @@ import (
 	mcpdomain "github.com/shinerio/skillflow/core/mcpcatalog/domain"
 	mcpadapters "github.com/shinerio/skillflow/core/mcpcatalog/infra/adapters"
 	mcprepo "github.com/shinerio/skillflow/core/mcpcatalog/infra/repository"
+	"github.com/shinerio/skillflow/core/orchestration"
+	"github.com/shinerio/skillflow/core/shared/targetkey"
 )
 
 type MCPDistributionResultDTO struct {
@@ -65,6 +68,21 @@ func (a *App) syncMCPAutoPushAgents() {
 			a.logInfof("mcp auto sync agent completed: agent=%s conflicts=%d warnings=%d", r.AgentName, len(r.Conflicts), len(r.Warnings))
 		}
 	}
+	// Also sync connected remote hosts whose MCP targets have AutoPush enabled (non-blocking for offline hosts).
+	ctx, cancel := a.remoteOpContext(30 * time.Second)
+	defer cancel()
+	for _, r := range a.remoteMCPOps().SyncConnectedAutoPushTargets(ctx, svc) {
+		if !r.Success {
+			a.logErrorf("mcp remote auto sync agent failed: agent=%s err=%s", r.AgentName, r.Error)
+		} else {
+			a.logInfof("mcp remote auto sync agent completed: agent=%s conflicts=%d warnings=%d", r.AgentName, len(r.Conflicts), len(r.Warnings))
+		}
+	}
+}
+
+func (a *App) remoteMCPOps() *orchestration.RemoteMCPOps {
+	backupDir := filepath.Join(a.dataDir(), "runtime", "mcp-backups")
+	return orchestration.NewRemoteMCPOps(a.ensureRemoteHosts(), backupDir)
 }
 
 func (a *App) ListMCPServers() ([]*mcpapp.ServerSummary, error) {
@@ -73,7 +91,12 @@ func (a *App) ListMCPServers() ([]*mcpapp.ServerSummary, error) {
 		a.logErrorf("list mcp servers failed: %v", err)
 		return nil, err
 	}
-	return svc.ListServers(targets)
+	list, err := svc.ListServers(targets)
+	if err != nil {
+		return nil, err
+	}
+	a.remoteMCPOps().EnrichServerSummaries(list)
+	return list, nil
 }
 
 func (a *App) GetMCPServerDetail(name string) (*mcpapp.ServerDetail, error) {
@@ -99,8 +122,9 @@ func (a *App) SaveMCPServer(input mcpapp.SaveServerCommand) (*mcpapp.ServerSumma
 	a.syncMCPAutoPushAgents()
 	a.scheduleAutoBackup()
 
-	// Reload summary so pushedAgents reflects any immediate auto-sync changes.
+	// Reload summary so pushedAgents reflects any immediate local + remote auto-sync changes.
 	if list, listErr := svc.ListServers(targets); listErr == nil {
+		a.remoteMCPOps().EnrichServerSummaries(list)
 		for _, item := range list {
 			if item.Name == saved.Name {
 				saved = item
@@ -176,6 +200,7 @@ func (a *App) SetMCPServerEnabled(name string, enabled bool) (*mcpapp.ServerSumm
 	a.scheduleAutoBackup()
 
 	if list, listErr := svc.ListServers(targets); listErr == nil {
+		a.remoteMCPOps().EnrichServerSummaries(list)
 		for _, item := range list {
 			if item.Name == updated.Name {
 				updated = item
@@ -206,7 +231,12 @@ func (a *App) ListMCPPushTargets() ([]*mcpapp.TargetStatusView, error) {
 	if err != nil {
 		return nil, err
 	}
-	return svc.ListTargetStatuses(targets)
+	localViews, err := svc.ListTargetStatuses(targets)
+	if err != nil {
+		return nil, err
+	}
+	remoteViews := a.remoteMCPOps().ListTargetStatuses(svc)
+	return append(localViews, remoteViews...), nil
 }
 
 func (a *App) SaveMCPPushConfig(agentName string, mode string, autoPush bool) error {
@@ -216,6 +246,16 @@ func (a *App) SaveMCPPushConfig(agentName string, mode string, autoPush bool) er
 	if err != nil {
 		a.logErrorf("save mcp push config failed: agent=%s err=%v", trimmed, err)
 		return err
+	}
+	if ref := targetkey.Parse(trimmed); !ref.IsLocal() {
+		ctx, cancel := a.remoteOpContext(45 * time.Second)
+		defer cancel()
+		if err := a.remoteMCPOps().SavePushConfig(ctx, svc, ref.Key(), mode, autoPush); err != nil {
+			a.logErrorf("save mcp push config failed: agent=%s err=%v", trimmed, err)
+			return err
+		}
+		a.logInfof("save mcp push config completed: agent=%s mode=%s autoPush=%t", trimmed, mode, autoPush)
+		return nil
 	}
 	if err := svc.SavePushConfig(trimmed, mode, autoPush, targets); err != nil {
 		a.logErrorf("save mcp push config failed: agent=%s err=%v", trimmed, err)
@@ -230,7 +270,29 @@ func (a *App) PreviewPushMCPServers(cmd mcpapp.PushCommand) (*mcpapp.PushPreview
 	if err != nil {
 		return nil, err
 	}
-	return svc.PreviewPush(cmd, targets)
+	localKeys, remoteKeys := splitTargetKeys(cmd.AgentNames)
+	combined := &mcpapp.PushPreview{}
+	if len(localKeys) > 0 {
+		localCmd := cmd
+		localCmd.AgentNames = localKeys
+		lp, lErr := svc.PreviewPush(localCmd, targets)
+		if lErr != nil {
+			return nil, lErr
+		}
+		combined.Conflicts = append(combined.Conflicts, lp.Conflicts...)
+		combined.Warnings = append(combined.Warnings, lp.Warnings...)
+	}
+	if len(remoteKeys) > 0 {
+		ctx, cancel := a.remoteOpContext(45 * time.Second)
+		defer cancel()
+		rp, rErr := a.remoteMCPOps().PreviewPush(ctx, svc, cmd, remoteKeys)
+		if rErr != nil {
+			return nil, rErr
+		}
+		combined.Conflicts = append(combined.Conflicts, rp.Conflicts...)
+		combined.Warnings = append(combined.Warnings, rp.Warnings...)
+	}
+	return combined, nil
 }
 
 func (a *App) PushMCPServers(cmd mcpapp.PushCommand) ([]*mcpapp.PushAgentResult, error) {
@@ -240,10 +302,27 @@ func (a *App) PushMCPServers(cmd mcpapp.PushCommand) ([]*mcpapp.PushAgentResult,
 		a.logErrorf("push mcp servers failed: %v", err)
 		return nil, err
 	}
-	results, err := svc.PushServers(cmd, targets)
-	if err != nil {
-		a.logErrorf("push mcp servers failed: %v", err)
-		return nil, err
+	localKeys, remoteKeys := splitTargetKeys(cmd.AgentNames)
+	var results []*mcpapp.PushAgentResult
+	if len(localKeys) > 0 {
+		localCmd := cmd
+		localCmd.AgentNames = localKeys
+		lRes, lErr := svc.PushServers(localCmd, targets)
+		if lErr != nil {
+			a.logErrorf("push mcp servers failed: %v", lErr)
+			return nil, lErr
+		}
+		results = append(results, lRes...)
+	}
+	if len(remoteKeys) > 0 {
+		ctx, cancel := a.remoteOpContext(60 * time.Second)
+		defer cancel()
+		rRes, rErr := a.remoteMCPOps().PushServers(ctx, svc, cmd, remoteKeys)
+		if rErr != nil {
+			a.logErrorf("push mcp servers (remote) failed: %v", rErr)
+			return results, rErr
+		}
+		results = append(results, rRes...)
 	}
 	a.logInfof("push mcp servers completed: agents=%d", len(results))
 	return results, nil
@@ -257,11 +336,21 @@ func (a *App) UpdateMCPServerAgents(serverName string, agentNames []string, forc
 		a.logErrorf("update mcp server agents failed: server=%s err=%v", trimmed, err)
 		return nil, err
 	}
-	results, conflicts, err := svc.UpdateServerAgents(trimmed, agentNames, forceOverwrite, targets)
+	localKeys, remoteKeys := splitTargetKeys(agentNames)
+	results, conflicts, err := svc.UpdateServerAgents(trimmed, localKeys, forceOverwrite, targets)
 	if err != nil {
 		a.logErrorf("update mcp server agents failed: server=%s err=%v", trimmed, err)
 		return nil, err
 	}
+	ctx, cancel := a.remoteOpContext(60 * time.Second)
+	defer cancel()
+	rResults, rConflicts, rErr := a.remoteMCPOps().UpdateServerAgents(ctx, svc, trimmed, remoteKeys, forceOverwrite)
+	if rErr != nil {
+		a.logErrorf("update mcp server agents (remote) failed: server=%s err=%v", trimmed, rErr)
+		return nil, rErr
+	}
+	results = append(results, rResults...)
+	conflicts = append(conflicts, rConflicts...)
 	a.logInfof("update mcp server agents completed: server=%s results=%d conflicts=%d", trimmed, len(results), len(conflicts))
 	return &MCPDistributionResultDTO{
 		Results:   results,
@@ -292,17 +381,43 @@ func (a *App) ImportMCPFromAgents(cmd mcpapp.ImportFromAgentCommand) (*mcpapp.Im
 		a.logErrorf("import mcp from agents failed: %v", err)
 		return nil, err
 	}
-	res, err := svc.ImportFromAgents(cmd, targets)
-	if err != nil {
-		a.logErrorf("import mcp from agents failed: %v", err)
-		return nil, err
+	var localItems, remoteItems []mcpapp.ImportFromAgentItem
+	for _, it := range cmd.Items {
+		if targetkey.Parse(it.AgentName).IsLocal() {
+			localItems = append(localItems, it)
+		} else {
+			remoteItems = append(remoteItems, it)
+		}
 	}
-	if res.Imported > 0 {
+	combined := &mcpapp.ImportResult{}
+	if len(localItems) > 0 {
+		res, lErr := svc.ImportFromAgents(mcpapp.ImportFromAgentCommand{Items: localItems, Overwrite: cmd.Overwrite}, targets)
+		if lErr != nil {
+			a.logErrorf("import mcp from agents failed: %v", lErr)
+			return nil, lErr
+		}
+		combined.Imported += res.Imported
+		combined.Skipped += res.Skipped
+		combined.Names = append(combined.Names, res.Names...)
+	}
+	if len(remoteItems) > 0 {
+		ctx, cancel := a.remoteOpContext(45 * time.Second)
+		defer cancel()
+		res, rErr := a.remoteMCPOps().ImportFromRemoteAgents(ctx, svc, remoteItems, cmd.Overwrite)
+		if rErr != nil {
+			a.logErrorf("import mcp from remote agents failed: %v", rErr)
+			return nil, rErr
+		}
+		combined.Imported += res.Imported
+		combined.Skipped += res.Skipped
+		combined.Names = append(combined.Names, res.Names...)
+	}
+	if combined.Imported > 0 {
 		a.syncMCPAutoPushAgents()
 		a.scheduleAutoBackup()
 	}
-	a.logInfof("import mcp from agents completed: imported=%d skipped=%d", res.Imported, res.Skipped)
-	return res, nil
+	a.logInfof("import mcp from agents completed: imported=%d skipped=%d", combined.Imported, combined.Skipped)
+	return combined, nil
 }
 
 func (a *App) SyncMCPTarget(agentName string) (*mcpapp.PushAgentResult, error) {
@@ -312,6 +427,17 @@ func (a *App) SyncMCPTarget(agentName string) (*mcpapp.PushAgentResult, error) {
 	if err != nil {
 		a.logErrorf("sync mcp target failed: agent=%s err=%v", trimmed, err)
 		return nil, err
+	}
+	if ref := targetkey.Parse(trimmed); !ref.IsLocal() {
+		ctx, cancel := a.remoteOpContext(45 * time.Second)
+		defer cancel()
+		res, rErr := a.remoteMCPOps().SyncTarget(ctx, svc, ref.Key())
+		if rErr != nil {
+			a.logErrorf("sync mcp target failed: agent=%s err=%v", trimmed, rErr)
+			return res, rErr
+		}
+		a.logInfof("sync mcp target completed: agent=%s success=%t", trimmed, res != nil && res.Success)
+		return res, nil
 	}
 	res, err := svc.ReconcileManagedAgent(trimmed, targets)
 	if err != nil {
@@ -326,6 +452,22 @@ func (a *App) SyncMCPTarget(agentName string) (*mcpapp.PushAgentResult, error) {
 func (a *App) GetAgentMCPPreview(agentName string) (*mcpapp.AgentMCPPreview, error) {
 	trimmed := strings.TrimSpace(agentName)
 	a.logInfof("agent mcp preview load started: agent=%s", trimmed)
+	svc, _, err := a.mcpServiceAndTargets()
+	if err != nil {
+		a.logErrorf("agent mcp preview load failed: agent=%s err=%v", trimmed, err)
+		return nil, err
+	}
+	if ref := targetkey.Parse(trimmed); !ref.IsLocal() {
+		ctx, cancel := a.remoteOpContext(25 * time.Second)
+		defer cancel()
+		preview, rErr := a.remoteMCPOps().GetAgentPreview(ctx, svc, ref.Key())
+		if rErr != nil {
+			a.logErrorf("agent mcp preview load failed: agent=%s err=%v", trimmed, rErr)
+			return nil, rErr
+		}
+		a.logInfof("agent mcp preview load completed: agent=%s fileExists=%t servers=%d", trimmed, preview.FileExists, len(preview.Servers))
+		return preview, nil
+	}
 	cfg, err := a.config.Load()
 	if err != nil {
 		a.logErrorf("agent mcp preview load failed: agent=%s err=%v", trimmed, err)
@@ -334,11 +476,6 @@ func (a *App) GetAgentMCPPreview(agentName string) (*mcpapp.AgentMCPPreview, err
 	profile, ok := agentapp.FindProfile(cfg.Agents, trimmed)
 	if !ok {
 		err := fmt.Errorf("agent %s not found", trimmed)
-		a.logErrorf("agent mcp preview load failed: agent=%s err=%v", trimmed, err)
-		return nil, err
-	}
-	svc, _, err := a.mcpServiceAndTargets()
-	if err != nil {
 		a.logErrorf("agent mcp preview load failed: agent=%s err=%v", trimmed, err)
 		return nil, err
 	}
@@ -360,6 +497,21 @@ func (a *App) RemoveAgentMCPServer(agentName string, serverName string) error {
 	trimmedAgent := strings.TrimSpace(agentName)
 	trimmedServer := strings.TrimSpace(serverName)
 	a.logInfof("remove agent mcp server started: agent=%s server=%s", trimmedAgent, trimmedServer)
+	svc, _, err := a.mcpServiceAndTargets()
+	if err != nil {
+		a.logErrorf("remove agent mcp server failed: agent=%s server=%s err=%v", trimmedAgent, trimmedServer, err)
+		return err
+	}
+	if ref := targetkey.Parse(trimmedAgent); !ref.IsLocal() {
+		ctx, cancel := a.remoteOpContext(30 * time.Second)
+		defer cancel()
+		if err := a.remoteMCPOps().RemoveAgentServer(ctx, svc, ref.Key(), trimmedServer); err != nil {
+			a.logErrorf("remove agent mcp server failed: agent=%s server=%s err=%v", trimmedAgent, trimmedServer, err)
+			return err
+		}
+		a.logInfof("remove agent mcp server completed: agent=%s server=%s", trimmedAgent, trimmedServer)
+		return nil
+	}
 	cfg, err := a.config.Load()
 	if err != nil {
 		a.logErrorf("remove agent mcp server failed: agent=%s server=%s err=%v", trimmedAgent, trimmedServer, err)
@@ -368,11 +520,6 @@ func (a *App) RemoveAgentMCPServer(agentName string, serverName string) error {
 	profile, ok := agentapp.FindProfile(cfg.Agents, trimmedAgent)
 	if !ok {
 		err := fmt.Errorf("agent %s not found", trimmedAgent)
-		a.logErrorf("remove agent mcp server failed: agent=%s server=%s err=%v", trimmedAgent, trimmedServer, err)
-		return err
-	}
-	svc, _, err := a.mcpServiceAndTargets()
-	if err != nil {
 		a.logErrorf("remove agent mcp server failed: agent=%s server=%s err=%v", trimmedAgent, trimmedServer, err)
 		return err
 	}

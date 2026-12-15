@@ -165,6 +165,14 @@ const toolIconMap: Record<string, ToolIconConfig> = {
 const defaultConfig: ToolIconConfig = { color: '#6b7280', svg: (s) => <DefaultToolIcon s={s} /> }
 
 export function getToolIconConfig(name: string): ToolIconConfig {
+  if (name.startsWith('remote:')) {
+    const rest = name.slice('remote:'.length)
+    const idx = rest.indexOf(':')
+    if (idx > 0 && idx < rest.length - 1) {
+      const bare = rest.slice(idx + 1)
+      if (toolIconMap[bare]) return toolIconMap[bare]
+    }
+  }
   return toolIconMap[name] ?? defaultConfig
 }
 

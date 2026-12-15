@@ -189,29 +189,46 @@ type ConflictView struct {
 	MirrorContent string       `json:"mirrorContent"`
 }
 
+type PersonaHostBindingView struct {
+	HostID        string     `json:"hostId"`
+	HostName      string     `json:"hostName"`
+	IsLocal       bool       `json:"isLocal"`
+	HostState     string     `json:"hostState"`
+	TargetPath    string     `json:"targetPath"`
+	AutoSync      bool       `json:"autoSync"`
+	SyncStatus    SyncStatus `json:"syncStatus"`
+	LocalAhead    int        `json:"localAhead"`
+	MirrorAhead   int        `json:"mirrorAhead"`
+	ConflictCount int        `json:"conflictCount"`
+	LockedCount   int        `json:"lockedCount"`
+	LastSyncedAt  string     `json:"lastSyncedAt,omitempty"`
+	LastSyncError string     `json:"lastSyncError,omitempty"`
+}
+
 type PersonaSummary struct {
-	ID             string     `json:"id"`
-	Platform       Platform   `json:"platform"`
-	Slug           string     `json:"slug"`
-	Name           string     `json:"name"`
-	Description    string     `json:"description,omitempty"`
-	Avatar         string     `json:"avatar,omitempty"`
-	Agent          string     `json:"agent,omitempty"`
-	Bound          bool       `json:"bound"`
-	AutoSync       bool       `json:"autoSync"`
-	LocalPath      string     `json:"localPath,omitempty"`
-	SyncStatus     SyncStatus `json:"syncStatus"`
-	FileCount      int        `json:"fileCount"`
-	MemoryCount    int        `json:"memoryCount"`
-	SkillCount     int        `json:"skillCount"`
-	SecretCount    int        `json:"secretCount"`
-	ConflictCount  int        `json:"conflictCount"`
-	LockedCount    int        `json:"lockedCount"`
-	LocalAhead     int        `json:"localAhead"`
-	MirrorAhead    int        `json:"mirrorAhead"`
-	LastSyncedAt   string     `json:"lastSyncedAt,omitempty"`
-	LastSyncError  string     `json:"lastSyncError,omitempty"`
-	UpdatedAt      string     `json:"updatedAt,omitempty"`
+	ID            string                   `json:"id"`
+	Platform      Platform                 `json:"platform"`
+	Slug          string                   `json:"slug"`
+	Name          string                   `json:"name"`
+	Description   string                   `json:"description,omitempty"`
+	Avatar        string                   `json:"avatar,omitempty"`
+	Agent         string                   `json:"agent,omitempty"`
+	Bound         bool                     `json:"bound"`
+	AutoSync      bool                     `json:"autoSync"`
+	LocalPath     string                   `json:"localPath,omitempty"`
+	SyncStatus    SyncStatus               `json:"syncStatus"`
+	FileCount     int                      `json:"fileCount"`
+	MemoryCount   int                      `json:"memoryCount"`
+	SkillCount    int                      `json:"skillCount"`
+	SecretCount   int                      `json:"secretCount"`
+	ConflictCount int                      `json:"conflictCount"`
+	LockedCount   int                      `json:"lockedCount"`
+	LocalAhead    int                      `json:"localAhead"`
+	MirrorAhead   int                      `json:"mirrorAhead"`
+	LastSyncedAt  string                   `json:"lastSyncedAt,omitempty"`
+	LastSyncError string                   `json:"lastSyncError,omitempty"`
+	UpdatedAt     string                   `json:"updatedAt,omitempty"`
+	HostBindings  []PersonaHostBindingView `json:"hostBindings,omitempty"`
 }
 
 type PersonaDetail struct {

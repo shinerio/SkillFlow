@@ -1049,4 +1049,27 @@ SkillFlow 提供统一的记忆管理工作台，支持在一处编写、组织�
 
 ---
 
-*最后更新：2026-12-13*
+## 20. 远程主机与远程智能体托管（SSH / SFTP）
+
+通过纯 **SSH / SFTP** 零部署托管远程 Linux、macOS 与 Windows 主机上的智能体与数字分身，完整覆盖 Windows 桌面、macOS 桌面与 Linux 无头 Web。
+
+### 主机配置、Vault 加密凭据与 TOFU 指纹校验
+
+- **添加 / 编辑远程主机**：可从 **我的智能体** 左侧边栏底部（`+ 添加远程主机`）或 **设置 → 智能体 → 远程主机** 打开两步向导：
+  1. **SSH 连接与认证**：配置主机地址、端口、用户名、可选 `ProxyJump` 跳板机与认证方式：系统 SSH Agent（`ssh_agent`）、复用 `~/.ssh/config`（`ssh_config`）、控制端本地私钥文件（`local_key_file`）、私钥存入主密码加密库（`vault_key`）或密码存入加密库（`vault_password`）。敏感凭据通过 `core/platform/vault` 加密存储在 `<AppDataDir>/hosts/hosts_secrets.sfenc`，绝不明文落盘。
+  2. **自动探测智能体**：连接后自动识别远端操作系统、`$HOME` 与已安装的 8 类内置智能体目录（Claude Code、OpenCode、Codex、Antigravity、OpenClaw、Copilot、Pi、DeepSeek Harness），支持一键勾选启用并微调路径。
+- **TOFU 公钥指纹校验**：首次连接必须由用户核对并信任远程主机 SSH 公钥指纹；若后续指纹变更将触发安全告警拦截。已信任指纹仅保存在本机 `hosts/hosts_local.json`。
+
+### 五大能力全范围远程托管与多控制端状态一致
+
+- **远端单一状态真相源**：每台远程主机在 `<remoteHome>/.skillflow/managed_state.json` 保存不含密钥的托管元数据（Skill 安装记录与内容指纹、Memory 推送模式与哈希、Subagent 托管清单、MCP 托管键清单、远程 Persona 三方同步基准），写入采用原子重命名 + `revision` 乐观锁，使多台控制端管理同一远程主机时状态天然一致；控制端本地保留 `cache/remote_hosts/<hostId>.json` 只读缓存，离线时不阻塞本地界面。
+- **技能（Skills）**：远程安装固定采用 `copy` 模式（SFTP 暂存目录原子替换）。本机技能库更新后自动比对 `ContentHash` 标注 **待更新**，在侧边栏提供按主机一键 **同步 N 个待更新技能**；支持远程扫描、预览 `SKILL.md`、删除与拉取回本机库。
+- **记忆（Memory）**：远程智能体统一纳入 **我的记忆** 推送目标，支持无损 **合并**（保留 `<skillflow-managed>` 外手写内容与 Antigravity `trigger: always_on` frontmatter）、**覆盖** 以及在 **我的智能体 → 记忆** 实时预览。
+- **子代理（Subagents）**：安装弹窗按主机分组展示，支持向远程主机安装/卸载/预览/反向导入 Markdown 子代理卡片。
+- **MCP**：统一复用控制端就绪的 MCP 定义与本地密钥无损合并写入远端 JSON / JSON5 / Codex TOML 配置，修改前自动在本机 `runtime/mcp-backups/<hostId>/` 留存原配置备份。
+- **数字分身（Personas 多宿主绑定）**：**扫描发现** 支持切换目标主机发现并纳管远端 Orca / OpenClaw / Hermes 分身；分身详情页展示 **宿主绑定（本机 + 远程主机）**，支持将同一分身同时绑定并双向同步到多台远程主机。敏感文件仅在控制端内存中经 Vault 加解密（Mirror 保持 `*.sfenc`，远端落明文且不存主密码），三方基准保存在远端 `managed_state.json`，多控制端交替同步无伪冲突。
+- **实时事件**：桌面端与 Web 端（`/events`）同构推送 `remote.host.status_changed`、`remote.op.progress`、`remote.op.completed`。
+
+---
+
+*最后更新：2026-12-14*

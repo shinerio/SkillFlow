@@ -1051,4 +1051,28 @@ Manage and two-way sync stateful AI agent personas (such as **Orca** bots under 
 
 ---
 
-*Last updated: 2026-12-13*
+## 20. Remote Hosts & Remote Agents (SSH / SFTP)
+
+Manage AI coding agents and personas hosted on remote Linux, macOS, and Windows machines directly over **SSH / SFTP** with zero remote daemon installation, across Windows desktop, macOS desktop, and Linux headless Web.
+
+### Host Configuration, Vault Credentials & TOFU Verification
+
+- **Add / Edit Remote Host**: Accessible from the bottom of the **Agents** sidebar (`+ Add Remote Host`) or **Settings → Agents → Remote Hosts**.
+- **Two-step Wizard**:
+  1. **SSH Connection & Auth**: Configure Host/Port/User, optional `ProxyJump` bastion, and authentication mode: System SSH Agent (`ssh_agent`), `~/.ssh/config` alias (`ssh_config`), controller-local private key file (`local_key_file`), or Master Password Vault-encrypted private key PEM (`vault_key`) / password (`vault_password`). Sensitive credentials are stored encrypted in `<AppDataDir>/hosts/hosts_secrets.sfenc` using `core/platform/vault` and never touch disk in plaintext.
+  2. **Probe & Configure Agents**: Automatically detects the remote OS, `$HOME`, and installed built-in agents (Claude Code, OpenCode, Codex, Antigravity, OpenClaw, Copilot, Pi, DeepSeek Harness), letting you toggle and customize remote paths in one step.
+- **TOFU Host Key Verification**: First connections require explicit confirmation of the remote SSH public key fingerprint (`HostKeyUntrustedError`); unexpected fingerprint changes are blocked with a security warning (`HostKeyMismatchError`). Trusted fingerprints are saved locally in `hosts/hosts_local.json`.
+
+### Unified Multi-Host Management Across All Five Resource Domains
+
+- **Remote State Single Source of Truth**: Each managed remote host stores its non-secret management state (installed skills & content hashes, memory push mode/hashes, managed subagents, managed MCP keys, and remote Persona three-way sync baselines) at `<remoteHome>/.skillflow/managed_state.json` using atomic rename + revision checks, so multiple controller machines share consistent state automatically. A read-only cache snapshot is kept locally in `cache/remote_hosts/<hostId>.json` so disconnected hosts never block UI startup.
+- **Skills**: Remote skill installs always use `copy` mode (atomic staged directory swap over SFTP). Library updates mark remote copies as **Outdated** when `ContentHash` diverges and provide a one-click **Sync N outdated skill(s)** action per host. Supports remote scanning, previewing `SKILL.md`, deleting, and pulling skills back to the local library.
+- **Memory**: Remote agents appear in **My Memory** alongside local agents and support lossless **Merge** (`<skillflow-managed>` / `<skillflow-module>` blocks, including Antigravity `trigger: always_on` frontmatter), **Takeover**, and live inspection in **Agents → Memory**.
+- **Subagents**: Install, uninstall, preview, and import Markdown subagents directly on remote hosts via grouped target dialogs.
+- **MCP**: Pushes unified ready MCP definitions to remote agent config files (JSON, JSON5, Codex TOML) with lossless subtree merging and controller-local pre-write backups under `runtime/mcp-backups/<hostId>/`.
+- **Personas (Multi-Host Bindings)**: Discover and adopt remote Orca, OpenClaw, and Hermes personas from the **Personas → Discover** host selector, or bind any existing persona to one or more remote hosts in the persona detail dialog. Remote three-way bidirectional sync runs with Vault encryption/decryption strictly in controller memory (`*.sfenc` in Mirror, plaintext on remote) and stores shared sync baselines in remote `managed_state.json`.
+- **Real-time Events**: Emits `remote.host.status_changed`, `remote.op.progress`, and `remote.op.completed` identically on desktop and headless Web (`/events`).
+
+---
+
+*Last updated: 2026-12-14*

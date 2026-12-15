@@ -714,3 +714,27 @@
   - **Hermes Agent**：优先 `$HERMES_HOME`，否则 `~/.hermes`（macOS / Linux）/ `%LOCALAPPDATA%\hermes`（Windows）
 - `sync_state_local.json` 保存三方同步使用的明文 SHA-256 基准哈希（`files`）与挂起冲突记录（`conflicts`）。
 - 从镜像覆盖写回本机文件前，原文件会自动快照备份到 `<AppDataDir>/runtime/persona-backups/<id>/<timestamp>/`（仅本机保存，每个分身最多保留 5 份）。
+
+## `hosts/hosts.json`、`hosts/hosts_secrets.sfenc` 与 `hosts/hosts_local.json`
+
+路径：
+- `<AppDataDir>/hosts/hosts.json`（参与云同步）
+- `<AppDataDir>/hosts/hosts_secrets.sfenc`（参与云同步，经 `core/platform/vault` AES-256-GCM 加密，AAD 为 `hosts/hosts_secrets.sfenc`）
+- `<AppDataDir>/hosts/hosts_local.json`（仅本机保存，匹配 `*local.json`，自动排除出云备份与 Git 同步）
+
+远程 SSH 主机配置按同步与安全边界拆分为三层：
+- `hosts/hosts.json` 保存跨控制端通用的远程主机拓扑（`id`、`name`、`tags`、`enabled`、`ssh.{host,port,user,authMethod,sshConfigAlias,proxyJump,connectTimeoutSec}`、探测回填的 `remoteOs`/`remoteHome`、`autoSyncOnline`、远端托管的 `agents[]`、`personaRoots` 与 `personaBindings[]`），绝不保存明文密码、私钥或控制端本机路径。
+- `hosts/hosts_secrets.sfenc` 保存经主密码加密库加密的 SSH 凭据（`password`、`privateKeyPem`、`passphrase`，按 `hostId` 索引）；主密码未解锁时，依赖加密库凭据的主机显示为 `vault_locked`。
+- `hosts/hosts_local.json` 保存控制端本机私钥路径（`localKeyPath`）、TOFU 信任的远程主机公钥指纹（`hostKeyFingerprint`）及最近连接延迟元数据。
+- 远端托管状态的只读缓存快照保存在 `<AppDataDir>/cache/remote_hosts/<hostId>.json`（位于 `cache/` 下，不参与备份）。
+
+## 远程主机 `<remoteHome>/.skillflow/managed_state.json`
+
+路径（位于每台被托管的远程主机上）：`<remoteHome>/.skillflow/managed_state.json`
+
+作为远程主机托管状态的单一权威真相源，采用临时文件原子重命名 + 递增 `revision` 乐观锁写入，使多台控制端管理同一远程主机时状态一致：
+- `skillInstalls`：`skillID -> agentName -> { mode: "copy", skillName, contentHash, installedAt }`
+- `memoryStates`：`agentName -> { mode, autoPush, lastPushedAt, lastPushedHash }`
+- `subagentInstalls`：`agentName -> string[]`（已托管子代理 slug 列表）
+- `mcpStates`：`agentName -> { mode, autoPush, managedServers, lastPushedAt, lastPushedHash }`（仅存服务名与摘要，绝不存 MCP 密钥明文）
+- `personaStates`：`<personaId>@<remotePath> -> { personaId, remotePath, lastSyncedAt, lastSyncError, files, conflicts }`（跨控制端共享的远程数字分身三方同步基准）

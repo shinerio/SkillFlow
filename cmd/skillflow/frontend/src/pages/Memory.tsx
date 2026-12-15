@@ -36,6 +36,7 @@ import {
   getMemoryModuleStatusColor,
   type MemoryPushStatus,
 } from '../lib/memoryUi'
+import { buildRemoteTargetKey, isRemoteTargetKey } from '../lib/remoteHosts'
 import { subscribeToEvents } from '../lib/wailsEvents'
 import { readListCache, loadListData } from '../lib/listDataCache'
 import {
@@ -45,7 +46,9 @@ import {
   GetAllMemoryPushStatuses,
   GetEnabledAgents,
   GetMainMemory,
+  GetRemoteHostDetail,
   ListModuleMemories,
+  ListRemoteHosts,
   PushSelectedMemory,
   SaveMainMemory,
   SaveMemoryPushConfig,
@@ -149,13 +152,37 @@ export default function Memory() {
   const loadAll = async () => {
     try {
       const { data, stale } = await loadListData(MEMORY_LIST_CACHE_KEY, async () => {
-        const [mm, mods, statuses, configs, enabledAgents] = await Promise.all([
+        const [mm, mods, statuses, configs, enabledAgents, remoteHosts] = await Promise.all([
           GetMainMemory(),
           ListModuleMemories(),
           GetAllMemoryPushStatuses(),
           GetAllMemoryPushConfigs(),
           GetEnabledAgents(),
+          ListRemoteHosts().catch(() => []),
         ])
+        const remoteAgentEntries: Array<domain.AgentProfile & { displayLabel?: string }> = []
+        for (const rh of (remoteHosts ?? []).filter(h => h.enabled)) {
+          try {
+            const detail = await GetRemoteHostDetail(rh.id)
+            for (const ag of (detail?.agents ?? []).filter(a => a.enabled && a.memoryPath)) {
+              const tkey = buildRemoteTargetKey(rh.id, ag.name)
+              remoteAgentEntries.push({
+                name: tkey,
+                pushDir: ag.pushDir,
+                scanDirs: ag.scanDirs,
+                memoryPath: ag.memoryPath,
+                rulesDir: ag.rulesDir,
+                agentsDir: ag.agentsDir,
+                mcpConfigPath: ag.mcpConfigPath,
+                enabled: true,
+                custom: ag.custom,
+                displayLabel: `${rh.name} / ${getMemoryAgentLabel(ag.name)}`,
+              })
+            }
+          } catch {
+            // ignore unreachable metadata
+          }
+        }
         const statusMap: PushStatusMap = {}
         for (const status of (statuses ?? []) as main.PushStatusDTO[]) {
           statusMap[status.agentType] = status.status as PushStatus
@@ -167,7 +194,7 @@ export default function Memory() {
         return {
           mainMemory: mm as MainMemoryItem,
           modules: (mods ?? []) as ModuleItem[],
-          agents: (enabledAgents ?? []) as domain.AgentProfile[],
+          agents: [...((enabledAgents ?? []) as domain.AgentProfile[]), ...remoteAgentEntries],
           pushStatuses: statusMap,
           pushConfigs: configMap,
         }
@@ -513,6 +540,8 @@ export default function Memory() {
                 {availableAgents.map(agent => {
                   const currentMode = getMemoryAutoSyncMode(pushConfigs[agent.name])
                   const status = pushStatuses[agent.name] ?? 'neverPushed'
+                  const label = (agent as domain.AgentProfile & { displayLabel?: string }).displayLabel ?? getMemoryAgentLabel(agent.name)
+                  const remote = isRemoteTargetKey(agent.name)
                   return (
                     <div
                       key={agent.name}
@@ -525,11 +554,19 @@ export default function Memory() {
                           style={{ width: 8, height: 8, background: statusColor(status) }}
                         />
                         <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                          {getMemoryAgentLabel(agent.name)}
+                          {label}
                         </span>
+                        {remote && (
+                          <span
+                            className="text-[10px] px-1.5 py-0.5 rounded font-medium"
+                            style={{ background: 'var(--accent-glow)', color: 'var(--accent-primary)' }}
+                          >
+                            SSH
+                          </span>
+                        )}
                       </div>
                       <GlassTabs
-                        aria-label={getMemoryAgentLabel(agent.name)}
+                        aria-label={label}
                         size="md"
                         value={currentMode}
                         onValueChange={value => void handleAutoSyncModeChange(agent.name, value as 'off' | 'merge' | 'takeover')}
@@ -554,6 +591,8 @@ export default function Memory() {
               <div className="flex flex-wrap gap-2">
                 {availableAgents.map(agent => {
                   const selected = batchPushState.selectedAgents.includes(agent.name)
+                  const label = (agent as domain.AgentProfile & { displayLabel?: string }).displayLabel ?? getMemoryAgentLabel(agent.name)
+                  const remote = isRemoteTargetKey(agent.name)
                   return (
                     <button
                       key={agent.name}
@@ -561,14 +600,22 @@ export default function Memory() {
                         ...prev,
                         selectedAgents: toggleMemoryBatchAgent(prev.selectedAgents, agent.name),
                       }))}
-                      className="text-xs px-2.5 py-1.5 rounded-lg"
+                      className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg"
                       style={{
                         background: selected ? 'var(--active-surface)' : 'var(--bg-hover)',
                         color: selected ? 'var(--active-text)' : 'var(--text-muted)',
                         border: selected ? '1px solid var(--active-border)' : '1px solid var(--border-base)',
                       }}
                     >
-                      {getMemoryAgentLabel(agent.name)}
+                      <span>{label}</span>
+                      {remote && (
+                        <span
+                          className="text-[9px] px-1 rounded"
+                          style={{ background: 'var(--accent-glow)', color: 'var(--accent-primary)' }}
+                        >
+                          SSH
+                        </span>
+                      )}
                     </button>
                   )
                 })}

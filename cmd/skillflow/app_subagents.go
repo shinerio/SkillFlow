@@ -5,17 +5,27 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	agentapp "github.com/shinerio/skillflow/core/agentintegration/app"
+	"github.com/shinerio/skillflow/core/orchestration"
+	remotehostdomain "github.com/shinerio/skillflow/core/remotehost/domain"
+	"github.com/shinerio/skillflow/core/shared/targetkey"
 	subagentcatalogapp "github.com/shinerio/skillflow/core/subagentcatalog/app"
 	subagentdomain "github.com/shinerio/skillflow/core/subagentcatalog/domain"
 	subagentrepo "github.com/shinerio/skillflow/core/subagentcatalog/infra/repository"
 )
 
 type SubagentInstallTarget struct {
-	AgentName string `json:"agentName"`
-	Dir       string `json:"dir"`
-	DirExists bool   `json:"dirExists"`
+	AgentName   string `json:"agentName"`
+	DisplayName string `json:"displayName,omitempty"`
+	AgentKind   string `json:"agentKind,omitempty"`
+	HostID      string `json:"hostId,omitempty"`
+	HostName    string `json:"hostName,omitempty"`
+	IsLocal     bool   `json:"isLocal"`
+	HostState   string `json:"hostState,omitempty"`
+	Dir         string `json:"dir"`
+	DirExists   bool   `json:"dirExists"`
 }
 
 func (a *App) subagentService() (*subagentcatalogapp.Service, string, error) {
@@ -141,9 +151,27 @@ func (a *App) ListSubagentInstallTargets() ([]SubagentInstallTarget, error) {
 	for _, target := range targets {
 		info, err := os.Stat(target.Dir)
 		result = append(result, SubagentInstallTarget{
-			AgentName: target.AgentName,
-			Dir:       target.Dir,
-			DirExists: err == nil && info.IsDir(),
+			AgentName:   target.AgentName,
+			DisplayName: target.AgentName,
+			AgentKind:   target.AgentName,
+			HostID:      targetkey.LocalHostID,
+			IsLocal:     true,
+			HostState:   string(remotehostdomain.StateConnected),
+			Dir:         target.Dir,
+			DirExists:   err == nil && info.IsDir(),
+		})
+	}
+	for _, rt := range orchestration.NewRemoteSubagentOps(a.ensureRemoteHosts()).ListInstallTargets() {
+		result = append(result, SubagentInstallTarget{
+			AgentName:   rt.AgentName,
+			DisplayName: rt.DisplayName,
+			AgentKind:   rt.AgentKind,
+			HostID:      rt.HostID,
+			HostName:    rt.HostName,
+			IsLocal:     false,
+			HostState:   rt.HostState,
+			Dir:         rt.Dir,
+			DirExists:   rt.DirExists,
 		})
 	}
 	return result, nil
@@ -155,19 +183,34 @@ func (a *App) InstallSubagentsToAgents(names []string, agentNames []string) (int
 		a.logErrorf("subagent install failed: load storage failed: %v", err)
 		return 0, err
 	}
-	targets, err := a.resolveSubagentInstallTargets(agentNames)
-	if err != nil {
-		a.logErrorf("subagent install failed: resolve targets failed: %v", err)
-		return 0, err
+	localKeys, remoteKeys := splitTargetKeys(agentNames)
+	a.logInfof("subagent install started: names=%d local=%d remote=%d", len(names), len(localKeys), len(remoteKeys))
+	total := 0
+	if len(localKeys) > 0 {
+		targets, tErr := a.resolveSubagentInstallTargets(localKeys)
+		if tErr != nil {
+			a.logErrorf("subagent install failed: resolve targets failed: %v", tErr)
+			return 0, tErr
+		}
+		count, lErr := service.InstallSubagents(names, targets)
+		if lErr != nil {
+			a.logErrorf("subagent install failed: names=%d agents=%v err=%v", len(names), localKeys, lErr)
+			return 0, lErr
+		}
+		total += count
 	}
-	a.logInfof("subagent install started: names=%d agents=%v", len(names), agentNames)
-	count, err := service.InstallSubagents(names, targets)
-	if err != nil {
-		a.logErrorf("subagent install failed: names=%d agents=%v err=%v", len(names), agentNames, err)
-		return 0, err
+	if len(remoteKeys) > 0 {
+		ctx, cancel := a.remoteOpContext(45 * time.Second)
+		defer cancel()
+		rCount, rErr := orchestration.NewRemoteSubagentOps(a.ensureRemoteHosts()).InstallSubagents(ctx, service, names, remoteKeys)
+		if rErr != nil {
+			a.logErrorf("subagent remote install failed: names=%d targets=%v err=%v", len(names), remoteKeys, rErr)
+			return total, rErr
+		}
+		total += rCount
 	}
-	a.logInfof("subagent install completed: names=%d agents=%v count=%d", len(names), agentNames, count)
-	return count, nil
+	a.logInfof("subagent install completed: names=%d count=%d", len(names), total)
+	return total, nil
 }
 
 func (a *App) UninstallSubagentsFromAgents(names []string, agentNames []string) error {
@@ -176,17 +219,28 @@ func (a *App) UninstallSubagentsFromAgents(names []string, agentNames []string) 
 		a.logErrorf("subagent uninstall failed: load storage failed: %v", err)
 		return err
 	}
-	targets, err := a.resolveSubagentInstallTargets(agentNames)
-	if err != nil {
-		a.logErrorf("subagent uninstall failed: resolve targets failed: %v", err)
-		return err
+	localKeys, remoteKeys := splitTargetKeys(agentNames)
+	a.logInfof("subagent uninstall started: names=%d local=%d remote=%d", len(names), len(localKeys), len(remoteKeys))
+	if len(localKeys) > 0 {
+		targets, tErr := a.resolveSubagentInstallTargets(localKeys)
+		if tErr != nil {
+			a.logErrorf("subagent uninstall failed: resolve targets failed: %v", tErr)
+			return tErr
+		}
+		if err := service.UninstallSubagents(names, targets); err != nil {
+			a.logErrorf("subagent uninstall failed: names=%d agents=%v err=%v", len(names), localKeys, err)
+			return err
+		}
 	}
-	a.logInfof("subagent uninstall started: names=%d agents=%v", len(names), agentNames)
-	if err := service.UninstallSubagents(names, targets); err != nil {
-		a.logErrorf("subagent uninstall failed: names=%d agents=%v err=%v", len(names), agentNames, err)
-		return err
+	if len(remoteKeys) > 0 {
+		ctx, cancel := a.remoteOpContext(45 * time.Second)
+		defer cancel()
+		if err := orchestration.NewRemoteSubagentOps(a.ensureRemoteHosts()).UninstallSubagents(ctx, names, remoteKeys); err != nil {
+			a.logErrorf("subagent remote uninstall failed: names=%d targets=%v err=%v", len(names), remoteKeys, err)
+			return err
+		}
 	}
-	a.logInfof("subagent uninstall completed: names=%d agents=%v", len(names), agentNames)
+	a.logInfof("subagent uninstall completed: names=%d", len(names))
 	return nil
 }
 
@@ -199,7 +253,15 @@ func (a *App) GetSubagentInstallStatus() (map[string][]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return service.InstallStatus(targets)
+	status, err := service.InstallStatus(targets)
+	if err != nil {
+		return nil, err
+	}
+	if status == nil {
+		status = map[string][]string{}
+	}
+	orchestration.NewRemoteSubagentOps(a.ensureRemoteHosts()).CollectInstallStatus(status)
+	return status, nil
 }
 
 // resolveSubagentSourceLang returns the effective built-in source language for
@@ -302,6 +364,22 @@ func (a *App) SwitchBuiltinSubagentSource(lang, uiLang string) (*subagentcatalog
 func (a *App) GetAgentSubagentsPreview(agentName string) (*subagentcatalogapp.AgentSubagentsPreview, error) {
 	trimmed := strings.TrimSpace(agentName)
 	a.logInfof("agent subagents preview load started: agent=%s", trimmed)
+	service, _, err := a.subagentService()
+	if err != nil {
+		a.logErrorf("agent subagents preview load failed: agent=%s err=%v", trimmed, err)
+		return nil, err
+	}
+	if ref := targetkey.Parse(trimmed); !ref.IsLocal() {
+		ctx, cancel := a.remoteOpContext(25 * time.Second)
+		defer cancel()
+		preview, rErr := orchestration.NewRemoteSubagentOps(a.ensureRemoteHosts()).GetAgentPreview(ctx, service, ref.Key())
+		if rErr != nil {
+			a.logErrorf("agent subagents preview load failed: agent=%s err=%v", trimmed, rErr)
+			return nil, rErr
+		}
+		a.logInfof("agent subagents preview load completed: agent=%s dirExists=%t subagents=%d", trimmed, preview.DirExists, len(preview.Subagents))
+		return preview, nil
+	}
 	cfg, err := a.config.Load()
 	if err != nil {
 		a.logErrorf("agent subagents preview load failed: agent=%s err=%v", trimmed, err)
@@ -310,11 +388,6 @@ func (a *App) GetAgentSubagentsPreview(agentName string) (*subagentcatalogapp.Ag
 	profile, ok := agentapp.FindProfile(cfg.Agents, trimmed)
 	if !ok {
 		err := fmt.Errorf("agent %s not found", trimmed)
-		a.logErrorf("agent subagents preview load failed: agent=%s err=%v", trimmed, err)
-		return nil, err
-	}
-	service, _, err := a.subagentService()
-	if err != nil {
 		a.logErrorf("agent subagents preview load failed: agent=%s err=%v", trimmed, err)
 		return nil, err
 	}
@@ -331,6 +404,16 @@ func (a *App) RemoveAgentSubagent(agentName, filePath string) error {
 	trimmedAgent := strings.TrimSpace(agentName)
 	trimmedPath := strings.TrimSpace(filePath)
 	a.logInfof("remove agent subagent started: agent=%s path=%s", trimmedAgent, trimmedPath)
+	if ref := targetkey.Parse(trimmedAgent); !ref.IsLocal() {
+		ctx, cancel := a.remoteOpContext(25 * time.Second)
+		defer cancel()
+		if err := orchestration.NewRemoteSubagentOps(a.ensureRemoteHosts()).RemoveAgentSubagent(ctx, ref.Key(), trimmedPath); err != nil {
+			a.logErrorf("remove agent subagent failed: agent=%s path=%s err=%v", trimmedAgent, trimmedPath, err)
+			return err
+		}
+		a.logInfof("remove agent subagent completed: agent=%s path=%s", trimmedAgent, trimmedPath)
+		return nil
+	}
 	cfg, err := a.config.Load()
 	if err != nil {
 		a.logErrorf("remove agent subagent failed: agent=%s path=%s err=%v", trimmedAgent, trimmedPath, err)
@@ -359,6 +442,23 @@ func (a *App) ImportAgentSubagent(agentName, filePath string) (string, error) {
 	trimmedAgent := strings.TrimSpace(agentName)
 	trimmedPath := strings.TrimSpace(filePath)
 	a.logInfof("import agent subagent started: agent=%s path=%s", trimmedAgent, trimmedPath)
+	service, _, err := a.subagentService()
+	if err != nil {
+		a.logErrorf("import agent subagent failed: agent=%s path=%s err=%v", trimmedAgent, trimmedPath, err)
+		return "", err
+	}
+	if ref := targetkey.Parse(trimmedAgent); !ref.IsLocal() {
+		ctx, cancel := a.remoteOpContext(25 * time.Second)
+		defer cancel()
+		name, rErr := orchestration.NewRemoteSubagentOps(a.ensureRemoteHosts()).ImportAgentSubagent(ctx, service, ref.Key(), trimmedPath)
+		if rErr != nil {
+			a.logErrorf("import agent subagent failed: agent=%s path=%s err=%v", trimmedAgent, trimmedPath, rErr)
+			return "", rErr
+		}
+		a.logInfof("import agent subagent completed: agent=%s name=%s", trimmedAgent, name)
+		a.scheduleAutoBackup()
+		return name, nil
+	}
 	cfg, err := a.config.Load()
 	if err != nil {
 		a.logErrorf("import agent subagent failed: agent=%s path=%s err=%v", trimmedAgent, trimmedPath, err)
@@ -367,11 +467,6 @@ func (a *App) ImportAgentSubagent(agentName, filePath string) (string, error) {
 	profile, ok := agentapp.FindProfile(cfg.Agents, trimmedAgent)
 	if !ok {
 		err := fmt.Errorf("agent %s not found", trimmedAgent)
-		a.logErrorf("import agent subagent failed: agent=%s path=%s err=%v", trimmedAgent, trimmedPath, err)
-		return "", err
-	}
-	service, _, err := a.subagentService()
-	if err != nil {
 		a.logErrorf("import agent subagent failed: agent=%s path=%s err=%v", trimmedAgent, trimmedPath, err)
 		return "", err
 	}

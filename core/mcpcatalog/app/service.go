@@ -84,14 +84,20 @@ type ParsedSnippetCandidate struct {
 }
 
 type TargetStatusView struct {
-	AgentName      string `json:"agentName"`
-	MCPConfigPath  string `json:"mcpConfigPath"`
-	Custom         bool   `json:"custom"`
-	Mode           string `json:"mode"`
-	AutoPush       bool   `json:"autoPush"`
-	Status         string `json:"status"`
-	ManagedCount   int    `json:"managedCount"`
-	LastPushedAt   string `json:"lastPushedAt,omitempty"`
+	AgentName     string `json:"agentName"`
+	DisplayName   string `json:"displayName,omitempty"`
+	AgentKind     string `json:"agentKind,omitempty"`
+	HostID        string `json:"hostId,omitempty"`
+	HostName      string `json:"hostName,omitempty"`
+	IsLocal       bool   `json:"isLocal"`
+	HostState     string `json:"hostState,omitempty"`
+	MCPConfigPath string `json:"mcpConfigPath"`
+	Custom        bool   `json:"custom"`
+	Mode          string `json:"mode"`
+	AutoPush      bool   `json:"autoPush"`
+	Status        string `json:"status"`
+	ManagedCount  int    `json:"managedCount"`
+	LastPushedAt  string `json:"lastPushedAt,omitempty"`
 }
 
 type PushCommand struct {
@@ -525,6 +531,11 @@ func (s *Service) ListTargetStatuses(targets []AgentTarget) ([]*TargetStatusView
 		}
 		views = append(views, &TargetStatusView{
 			AgentName:     target.Name,
+			DisplayName:   target.Name,
+			AgentKind:     target.Name,
+			HostID:        "local",
+			IsLocal:       true,
+			HostState:     "connected",
 			MCPConfigPath: target.MCPConfigPath,
 			Custom:        target.Custom,
 			Mode:          string(mode),
@@ -1655,4 +1666,202 @@ func dedupSorted(in []string) []string {
 		out = append(out, s)
 	}
 	return out
+}
+
+// --- Helpers for Remote SSH Targets ---
+
+func (s *Service) AdapterFor(agentKind string, custom bool) gateway.AgentConfigAdapter {
+	return s.adapters.ForAgent(agentKind, custom)
+}
+
+func (s *Service) ResolveServersForPush(names []string) ([]domain.ResolvedMCPServer, error) {
+	return s.resolveRequestedServersForPush(names)
+}
+
+func (s *Service) ResolveAllReadyEnabledServers() ([]domain.ResolvedMCPServer, bool, error) {
+	servers, err := s.repo.ListServers()
+	if err != nil {
+		return nil, false, err
+	}
+	local, err := s.repo.LoadLocalData()
+	if err != nil {
+		return nil, false, err
+	}
+	var ready []domain.ResolvedMCPServer
+	hasMissing := false
+	for _, srv := range servers {
+		if !srv.Enabled {
+			continue
+		}
+		resolved, resErr := srv.Resolve(local.Secrets[srv.Name])
+		if resErr != nil {
+			hasMissing = true
+			continue
+		}
+		ready = append(ready, resolved)
+	}
+	return ready, hasMissing, nil
+}
+
+func (s *Service) ComputeManagedHash(managedNames []string) (string, error) {
+	servers, err := s.repo.ListServers()
+	if err != nil {
+		return "", err
+	}
+	local, err := s.repo.LoadLocalData()
+	if err != nil {
+		return "", err
+	}
+	return s.computeManagedSnapshotHash(servers, local, managedNames), nil
+}
+
+func (s *Service) EvaluateRemoteTargetStatus(autoPush bool, managedServers []string, lastPushedAt time.Time, lastPushedHash string) (string, error) {
+	servers, err := s.repo.ListServers()
+	if err != nil {
+		return "", err
+	}
+	local, err := s.repo.LoadLocalData()
+	if err != nil {
+		return "", err
+	}
+	byName := make(map[string]*domain.MCPServer, len(servers))
+	var readyBaseline []domain.ResolvedMCPServer
+	hasMissing := false
+	for _, srv := range servers {
+		byName[srv.Name] = srv
+		if !srv.Enabled {
+			continue
+		}
+		resolved, resErr := srv.Resolve(local.Secrets[srv.Name])
+		if resErr != nil {
+			hasMissing = true
+			continue
+		}
+		readyBaseline = append(readyBaseline, resolved)
+	}
+	baselineHash := domain.ComputeResolvedSnapshotHash(readyBaseline)
+	st := domain.AgentPushState{
+		ManagedServers: managedServers,
+		LastPushedAt:   lastPushedAt,
+		LastPushedHash: lastPushedHash,
+	}
+	if autoPush {
+		switch {
+		case hasMissing:
+			return string(domain.SyncStatusPendingSecrets), nil
+		case len(readyBaseline) == 0 && len(managedServers) == 0:
+			return string(domain.SyncStatusIdle), nil
+		case lastPushedHash == baselineHash:
+			return string(domain.SyncStatusSynced), nil
+		default:
+			return string(domain.SyncStatusPendingPush), nil
+		}
+	}
+	return string(evaluateManualTargetStatus(byName, local, st)), nil
+}
+
+func (s *Service) BuildAgentPreviewFromObserved(agentName, configPath string, fileExists bool, observed []domain.ObservedAgentServer, managedNames []string, parseErr string) (*AgentMCPPreview, error) {
+	preview := &AgentMCPPreview{
+		AgentName:     agentName,
+		MCPConfigPath: strings.TrimSpace(configPath),
+		FileExists:    fileExists,
+		Servers:       []*AgentMCPServerView{},
+		ParseError:    parseErr,
+	}
+	if !fileExists || parseErr != "" {
+		return preview, nil
+	}
+	servers, err := s.repo.ListServers()
+	if err != nil {
+		return nil, err
+	}
+	inLib := make(map[string]bool, len(servers))
+	for _, srv := range servers {
+		inLib[srv.Name] = true
+	}
+	managedSet := make(map[string]bool, len(managedNames))
+	for _, m := range managedNames {
+		managedSet[m] = true
+	}
+	for _, obs := range observed {
+		preview.Servers = append(preview.Servers, &AgentMCPServerView{
+			Name:       obs.Name,
+			Transport:  string(obs.Transport),
+			Command:    obs.Command,
+			Args:       obs.Args,
+			URL:        obs.URL,
+			Enabled:    obs.Enabled,
+			EnvKeys:    buildObservedKeyInfos(obs.Env),
+			HeaderKeys: buildObservedKeyInfos(obs.Headers),
+			Managed:    managedSet[obs.Name],
+			InLibrary:  inLib[obs.Name],
+		})
+	}
+	return preview, nil
+}
+
+type ObservedImportEntry struct {
+	Observed         domain.ObservedAgentServer
+	TargetName       string
+	SecretEnvKeys    []string
+	SecretHeaderKeys []string
+}
+
+func (s *Service) ImportObservedServers(entries []ObservedImportEntry, overwrite bool) (*ImportResult, error) {
+	if len(entries) == 0 {
+		return &ImportResult{}, nil
+	}
+	servers, err := s.repo.ListServers()
+	if err != nil {
+		return nil, err
+	}
+	local, err := s.repo.LoadLocalData()
+	if err != nil {
+		return nil, err
+	}
+	byName := make(map[string]int, len(servers))
+	for idx, srv := range servers {
+		byName[srv.Name] = idx
+	}
+	now := s.nowFn()
+	res := &ImportResult{}
+	for _, entry := range entries {
+		targetName := strings.TrimSpace(entry.TargetName)
+		if targetName == "" {
+			targetName = entry.Observed.Name
+		}
+		if _, exists := byName[targetName]; exists && !overwrite {
+			res.Skipped++
+			continue
+		}
+		srv, sec, err := splitObservedWithExplicitSecretKeys(targetName, entry.Observed, entry.SecretEnvKeys, entry.SecretHeaderKeys)
+		if err != nil {
+			return nil, err
+		}
+		if existingIdx, exists := byName[targetName]; exists {
+			srv.CreatedAt = servers[existingIdx].CreatedAt
+			srv.UpdatedAt = now
+			servers[existingIdx] = &srv
+		} else {
+			srv.CreatedAt = now
+			srv.UpdatedAt = now
+			byName[targetName] = len(servers)
+			servers = append(servers, &srv)
+		}
+		if local.Secrets == nil {
+			local.Secrets = map[string]domain.ServerSecrets{}
+		}
+		local.Secrets[targetName] = sec
+		res.Imported++
+		res.Names = append(res.Names, targetName)
+	}
+	if res.Imported > 0 {
+		if err := s.repo.SaveServers(servers); err != nil {
+			return nil, err
+		}
+		if err := s.repo.SaveLocalData(local); err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
 }

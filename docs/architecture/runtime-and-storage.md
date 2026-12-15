@@ -202,7 +202,12 @@ Current persisted layout is split between the fixed app-data root and the option
       persona.json      # sync-safe persona metadata (no absolute paths)
       files/**          # mirrored persona files (sensitive files stored as *.sfenc envelopes)
       sync_state_local.json # local-only three-way sync base hashes and pending conflicts
+  hosts/
+    hosts.json          # sync-safe remote SSH host topology, remote agents, and remote persona bindings
+    hosts_secrets.sfenc # Vault-encrypted SSH credentials (password / privateKeyPem / passphrase)
+    hosts_local.json    # local-only private key path overrides and TOFU trusted fingerprints
   cache/
+    remote_hosts/       # local read-only cache of remote managed_state.json snapshots
     viewstate/
     backup_snapshot.json
   runtime/

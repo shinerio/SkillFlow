@@ -202,7 +202,12 @@ server 构建不新增按资源划分的 REST API。浏览器客户端使用与�
       persona.json      # 可同步数字分身元数据（不含本机绝对路径）
       files/**          # 双向同步镜像文件树（敏感文件以 *.sfenc 密文信封保存）
       sync_state_local.json # 仅本机保存的三方同步基准哈希与挂起冲突
+  hosts/
+    hosts.json          # 可同步远程 SSH 主机拓扑、远端智能体配置与远程数字分身绑定
+    hosts_secrets.sfenc # 经 Vault 加密的 SSH 凭据（密码 / 私钥 PEM / 口令）
+    hosts_local.json    # 仅本机保存的私钥文件路径覆盖与 TOFU 信任指纹
   cache/
+    remote_hosts/       # 远端 managed_state.json 的本地只读缓存快照
     viewstate/
     backup_snapshot.json
   runtime/

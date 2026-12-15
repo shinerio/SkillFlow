@@ -1,5 +1,15 @@
 import { backendClient } from './backendClient'
 import type { SkillInstallTarget, SkillInstallStatusEntry } from './skillInstall'
+import type {
+  BatchTargetOpResult,
+  DiscoveredRemoteAgent,
+  HostConnectionTestResult,
+  RemoteAgentProfile,
+  RemoteHostDetail,
+  RemoteHostSummary,
+  SaveRemoteHostCommand,
+  TestHostConnectionCommand,
+} from './remoteHosts'
 
 export type InstallSkillResultEntry = {
   agentName: string
@@ -197,6 +207,22 @@ export type DiscoveredPersona = {
   matchedPersonaName?: string
 }
 
+export type PersonaHostBindingView = {
+  hostId: string
+  hostName: string
+  isLocal: boolean
+  hostState: string
+  targetPath: string
+  autoSync: boolean
+  syncStatus: 'synced' | 'local_ahead' | 'mirror_ahead' | 'diverged' | 'conflict' | 'locked_secret' | 'unbound'
+  localAhead: number
+  mirrorAhead: number
+  conflictCount: number
+  lockedCount: number
+  lastSyncedAt?: string
+  lastSyncError?: string
+}
+
 export type PersonaSummary = {
   id: string
   platform: PersonaPlatform
@@ -220,6 +246,7 @@ export type PersonaSummary = {
   lastSyncedAt?: string
   lastSyncError?: string
   updatedAt?: string
+  hostBindings?: PersonaHostBindingView[]
 }
 
 export type PersonaFileEntry = {
@@ -307,3 +334,57 @@ export const AddLibrarySkillsToPersona = (personaID: string, skillIDs: string[])
   backendClient.invoke<PersonaDetail>('AddLibrarySkillsToPersona', personaID, skillIDs)
 export const RemovePersonaSkill = (personaID: string, skillName: string) =>
   backendClient.invoke<PersonaDetail>('RemovePersonaSkill', personaID, skillName)
+
+// Remote host management & multi-host operations
+export const ListRemoteHosts = () => backendClient.invoke<RemoteHostSummary[]>('ListRemoteHosts')
+export const GetRemoteHostDetail = (hostID: string) => backendClient.invoke<RemoteHostDetail>('GetRemoteHostDetail', hostID)
+export const SaveRemoteHost = (cmd: SaveRemoteHostCommand) => backendClient.invoke<RemoteHostSummary>('SaveRemoteHost', cmd)
+export const DeleteRemoteHost = (hostID: string, cleanupRemoteState: boolean) =>
+  backendClient.invoke<void>('DeleteRemoteHost', hostID, cleanupRemoteState)
+export const TestRemoteHostConnection = (cmd: TestHostConnectionCommand) =>
+  backendClient.invoke<HostConnectionTestResult>('TestRemoteHostConnection', cmd)
+export const TrustRemoteHostKey = (hostID: string, fingerprint: string) =>
+  backendClient.invoke<void>('TrustRemoteHostKey', hostID, fingerprint)
+export const ConnectRemoteHost = (hostID: string) => backendClient.invoke<RemoteHostSummary>('ConnectRemoteHost', hostID)
+export const DisconnectRemoteHost = (hostID: string) => backendClient.invoke<void>('DisconnectRemoteHost', hostID)
+export const RefreshRemoteHostState = (hostID: string) => backendClient.invoke<RemoteHostSummary>('RefreshRemoteHostState', hostID)
+export const ProbeRemoteHostAgents = (hostID: string) =>
+  backendClient.invoke<DiscoveredRemoteAgent[]>('ProbeRemoteHostAgents', hostID)
+export const SaveRemoteHostAgents = (hostID: string, agents: RemoteAgentProfile[]) =>
+  backendClient.invoke<RemoteHostSummary>('SaveRemoteHostAgents', hostID, agents)
+export const SyncOutdatedSkillsToHost = (hostID: string) =>
+  backendClient.invoke<BatchTargetOpResult[]>('SyncOutdatedSkillsToHost', hostID)
+export const ReadAgentSkillFile = (agentName: string, skillPath: string) =>
+  backendClient.invoke<string>('ReadAgentSkillFile', agentName, skillPath)
+
+// Remote persona operations
+export const GetPersonaPlatformRootsOnHost = (hostID: string) =>
+  backendClient.invoke<PersonaPlatformRoots>('GetPersonaPlatformRootsOnHost', hostID)
+export const SavePersonaPlatformRootsOnHost = (hostID: string, roots: PersonaPlatformRoots) =>
+  backendClient.invoke<PersonaPlatformRoots>('SavePersonaPlatformRootsOnHost', hostID, roots)
+export const DiscoverPersonasOnHost = (hostID: string) =>
+  backendClient.invoke<DiscoveredPersona[]>('DiscoverPersonasOnHost', hostID)
+export const AdoptPersonaOnHost = (cmd: {
+  hostId: string
+  platform: PersonaPlatform
+  targetPath: string
+  name?: string
+  slug?: string
+}) => backendClient.invoke<{ persona: PersonaSummary; report: PersonaSyncReport }>('AdoptPersonaOnHost', cmd)
+export const BindPersonaToHost = (cmd: { personaId: string; hostId: string; targetPath?: string }) =>
+  backendClient.invoke<{ persona: PersonaSummary; report: PersonaSyncReport }>('BindPersonaToHost', cmd)
+export const UnbindPersonaFromHost = (personaID: string, hostID: string, deleteRemoteFiles: boolean) =>
+  backendClient.invoke<PersonaDetail>('UnbindPersonaFromHost', personaID, hostID, deleteRemoteFiles)
+export const GetPersonaDetailOnHost = (personaID: string, hostID: string) =>
+  backendClient.invoke<PersonaDetail>('GetPersonaDetailOnHost', personaID, hostID)
+export const SyncPersonaOnHost = (personaID: string, hostID: string) =>
+  backendClient.invoke<PersonaSyncReport>('SyncPersonaOnHost', personaID, hostID)
+export const SetPersonaAutoSyncOnHost = (personaID: string, hostID: string, enabled: boolean) =>
+  backendClient.invoke<PersonaDetail>('SetPersonaAutoSyncOnHost', personaID, hostID, enabled)
+export const ResolvePersonaConflictOnHost = (cmd: {
+  personaId: string
+  hostId: string
+  relPath: string
+  resolution: 'keep_local' | 'keep_target' | 'use_mirror' | 'manual_merge'
+  mergedContent?: string
+}) => backendClient.invoke<PersonaDetail>('ResolvePersonaConflictOnHost', cmd)
