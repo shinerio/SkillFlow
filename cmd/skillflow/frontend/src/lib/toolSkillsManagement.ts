@@ -22,6 +22,16 @@ export function resolveSelectedAgentTarget(currentTarget: string, agents: Array<
   return agents[0]?.name ?? ''
 }
 
+export function resolveCurrentAgentProfile<T extends { name: string }>(
+  selectedTarget: string,
+  localAgents: readonly T[],
+  remoteAgent: T | null,
+  isRemote: boolean,
+): T | null {
+  if (isRemote) return remoteAgent
+  return localAgents.find(agent => agent.name === selectedTarget) ?? null
+}
+
 export function splitAgentSkillEntries<TSkill extends AgentSkillEntryLike>(skills: TSkill[]) {
   return {
     pushSkills: skills.filter(skill => skill.pushed),

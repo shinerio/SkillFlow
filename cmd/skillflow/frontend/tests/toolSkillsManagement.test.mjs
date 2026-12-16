@@ -4,6 +4,7 @@ import {
   buildToolSkillsNavItems,
   getSettledValue,
   getToolSkillsSearchPlaceholder,
+  resolveCurrentAgentProfile,
   resolveSelectedAgentTarget,
   splitAgentSkillEntries,
 } from '../.tmp-tests/src/lib/toolSkillsManagement.js'
@@ -51,4 +52,21 @@ test('getToolSkillsSearchPlaceholder maps every agent panel', () => {
   assert.equal(getToolSkillsSearchPlaceholder('memory', t), 'toolSkills.searchMemoryPlaceholder')
   assert.equal(getToolSkillsSearchPlaceholder('mcp', t), 'toolSkills.searchMcpPlaceholder')
   assert.equal(getToolSkillsSearchPlaceholder('subagents', t), 'toolSkills.searchSubagentsPlaceholder')
+})
+
+test('resolveCurrentAgentProfile returns remote agent for remote targets and local agent for local targets', () => {
+  const localAgents = [{ name: 'claude-code', pushDir: '/local/claude' }]
+  const remoteAgent = { name: 'my-custom', pushDir: '~/.my/skills' }
+  assert.deepEqual(
+    resolveCurrentAgentProfile('remote:h_1:my-custom', localAgents, remoteAgent, true),
+    remoteAgent,
+  )
+  assert.deepEqual(
+    resolveCurrentAgentProfile('claude-code', localAgents, remoteAgent, false),
+    localAgents[0],
+  )
+  assert.equal(
+    resolveCurrentAgentProfile('missing', localAgents, null, false),
+    null,
+  )
 })
