@@ -19,7 +19,27 @@
 
 **SkillFlow** 是一款跨平台桌面应用（同时提供单二进制的无界面 Linux Web 服务端），用来在多个 AI 编程智能体之间统一管理可复用的 **Skill（技能）**、**Prompt（提示词）**、**Memory（记忆）**、**Subagent（子代理角色）**、**Personas（数字分身）** 与 **MCP 服务**。告别把配置零散堆在 `~/.claude`、`~/.codex`、`~/.gemini/config`、`~/.orca/bots` 和云笔记里的混乱状态——沉淀一次，同步到所有智能体与多台设备。
 
+<p align="center">
+  <a href="docs/videos/SkillFlow-1080p.mp4?raw=true">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/social-preview-zh.png">
+      <img src="docs/videos/SkillFlow.webp" alt="30 秒了解 SkillFlow 的技能、MCP 服务、记忆、提示词、子代理与数字分身" width="800">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
+  <strong>30 秒了解 SkillFlow</strong> · 下载有声版 ·
+  <a href="docs/videos/SkillFlow-1080p.mp4?raw=true">1080p</a> ·
+  <a href="docs/videos/SkillFlow-4K.mp4?raw=true">4K</a>
+</p>
+
+<details>
+<summary>查看应用总览图</summary>
+
 ![SkillFlow 总览](docs/screenshots/social-preview-zh.png)
+
+</details>
 
 ## 目录
 
