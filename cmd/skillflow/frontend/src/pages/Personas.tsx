@@ -30,6 +30,7 @@ import {
 } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { VaultDialog, type VaultDialogMode } from '../components/VaultDialog'
+import { resolveVaultPromptMode } from '../lib/vaultErrors'
 import { useLanguage } from '../contexts/LanguageContext'
 import {
   AddLibrarySkillsToPersona,
@@ -189,7 +190,11 @@ export default function Personas() {
       return
     }
     if (report.lockedSecrets?.length > 0) {
-      toast.info(t('personas.syncHasLocked', { count: report.lockedSecrets.length }))
+      if (!vaultStatus.initialized) {
+        openVaultDialog('init')
+      } else {
+        toast.info(t('personas.syncHasLocked', { count: report.lockedSecrets.length }))
+      }
       return
     }
     toast.success(
@@ -218,7 +223,7 @@ export default function Personas() {
 
   const handleOpenDiscover = async () => {
     setDiscoverOpen(true)
-    ListRemoteHosts().then(list => setRemoteHosts((list ?? []).filter(h => h.enabled))).catch(() => {})
+    ListRemoteHosts().then(list => setRemoteHosts((list ?? []).filter(h => h.enabled && !h.hidden))).catch(() => {})
     await loadDiscoverForHost(LOCAL_HOST_ID)
   }
 
@@ -262,7 +267,7 @@ export default function Personas() {
   }
 
   useEffect(() => {
-    ListRemoteHosts().then(list => setRemoteHosts((list ?? []).filter(h => h.enabled))).catch(() => {})
+    ListRemoteHosts().then(list => setRemoteHosts((list ?? []).filter(h => h.enabled && !h.hidden))).catch(() => {})
   }, [])
 
   const handleSelectDetailHost = async (personaID: string, hostId: string) => {
@@ -356,7 +361,11 @@ export default function Personas() {
       if (conflicts > 0) {
         toast.error(t('personas.syncHasConflicts', { count: conflicts }))
       } else if (locked > 0) {
-        toast.info(t('personas.syncHasLocked', { count: locked }))
+        if (!vaultStatus.initialized) {
+          openVaultDialog('init')
+        } else {
+          toast.info(t('personas.syncHasLocked', { count: locked }))
+        }
       } else {
         toast.success(t('personas.syncCompleted', { toMirror, toLocal }))
       }
@@ -489,6 +498,11 @@ export default function Personas() {
       setRestoreTarget(null)
       await loadList(true)
     } catch (err: any) {
+      const promptMode = resolveVaultPromptMode(err, vaultStatus)
+      if (promptMode) {
+        openVaultDialog(promptMode)
+        return
+      }
       const msg = String(err?.message ?? err)
       setRestoreError(msg)
       toast.error(msg)
@@ -528,6 +542,10 @@ export default function Personas() {
       setFileContent(content ?? '')
     } catch (err: any) {
       setFileContent('')
+      const promptMode = resolveVaultPromptMode(err, vaultStatus)
+      if (promptMode) {
+        openVaultDialog(promptMode)
+      }
       setFileError(String(err?.message ?? err))
     } finally {
       setFileLoading(false)
@@ -582,6 +600,11 @@ export default function Personas() {
       toast.success(t('personas.fileSaved'))
       await loadList(true)
     } catch (err: any) {
+      const promptMode = resolveVaultPromptMode(err, vaultStatus)
+      if (promptMode) {
+        openVaultDialog(promptMode)
+        return
+      }
       const msg = String(err?.message ?? err)
       if (msg.includes('modified locally')) {
         toast.error(t('personas.fileConflictError'))
@@ -858,8 +881,8 @@ export default function Personas() {
             <Lock size={14} />
             {t('personas.vaultNotInitHint')}
           </span>
-          <GlassButton size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" onClick={() => navigate('/settings?tab=cloud')}>
-            {t('personas.goToVaultSettings')}
+          <GlassButton size="sm" material="tinted" className="bg-[var(--btn-primary-bg)] text-white" onClick={() => openVaultDialog('init')}>
+            {t('vault.actionInit')}
           </GlassButton>
         </div>
       )}
@@ -1655,16 +1678,9 @@ export default function Personas() {
                               <GlassButton
                                 size="sm"
                                 material="tinted" className="bg-[var(--btn-primary-bg)] text-white"
-                                onClick={() => {
-                                  if (vaultStatus.initialized) {
-                                    openVaultDialog('unlock')
-                                  } else {
-                                    setDetail(null)
-                                    navigate('/settings?tab=cloud')
-                                  }
-                                }}
+                                onClick={() => openVaultDialog(vaultStatus.initialized ? 'unlock' : 'init')}
                               >
-                                {vaultStatus.initialized ? t('vault.actionUnlock') : t('personas.goToVaultSettings')}
+                                {vaultStatus.initialized ? t('vault.actionUnlock') : t('vault.actionInit')}
                               </GlassButton>
                             )}
                           </div>
@@ -1773,16 +1789,9 @@ export default function Personas() {
                               size="sm"
                               material="tinted"
                               className="bg-[var(--btn-primary-bg)] text-white"
-                              onClick={() => {
-                                if (vaultStatus.initialized) {
-                                  openVaultDialog('unlock')
-                                } else {
-                                  setDetail(null)
-                                  navigate('/settings?tab=cloud')
-                                }
-                              }}
+                              onClick={() => openVaultDialog(vaultStatus.initialized ? 'unlock' : 'init')}
                             >
-                              {vaultStatus.initialized ? t('vault.actionUnlock') : t('personas.goToVaultSettings')}
+                              {vaultStatus.initialized ? t('vault.actionUnlock') : t('vault.actionInit')}
                             </GlassButton>
                           </div>
                         ) : (

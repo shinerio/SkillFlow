@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { AlertTriangle, Check, Loader2, RefreshCw, Server, ShieldCheck, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { AlertTriangle, Check, Loader2, Plus, RefreshCw, Server, ShieldCheck, Trash2, X } from 'lucide-react'
 import { GlassButton } from '@/components/liquid-glass'
 import {
   GlassDialog,
@@ -16,18 +16,26 @@ import {
   ConnectRemoteHost,
   DeleteRemoteHost,
   GetRemoteHostDetail,
+  GetVaultStatus,
   ProbeRemoteHostAgents,
   SaveRemoteHost,
   SaveRemoteHostAgents,
   TestRemoteHostConnection,
+  type VaultStatus,
 } from '../lib/backend'
-import type {
-  DiscoveredRemoteAgent,
-  HostConnectionTestResult,
-  RemoteAgentProfile,
-  RemoteAuthMethod,
-  RemoteHostSummary,
+import { createEmptyCustomAgentDraft, type CustomAgentDraft } from '../lib/agentSettings'
+import {
+  buildRemoteCustomAgentProfile,
+  updateRemoteAgentPushDir,
+  validateRemoteCustomAgentDraft,
+  type DiscoveredRemoteAgent,
+  type HostConnectionTestResult,
+  type RemoteAgentProfile,
+  type RemoteAuthMethod,
+  type RemoteHostSummary,
 } from '../lib/remoteHosts'
+import { isVaultLockedError, isVaultNotInitializedError } from '../lib/vaultErrors'
+import { VaultDialog, type VaultDialogMode } from './VaultDialog'
 
 interface Props {
   open: boolean
@@ -74,6 +82,16 @@ export default function RemoteHostDialog({ open, hostId, onClose, onSaved }: Pro
 
   const [agents, setAgents] = useState<RemoteAgentProfile[]>([])
   const [discovered, setDiscovered] = useState<DiscoveredRemoteAgent[]>([])
+  const [showAddCustom, setShowAddCustom] = useState(false)
+  const [customDraft, setCustomDraft] = useState<CustomAgentDraft>(createEmptyCustomAgentDraft())
+  const [customScanDirInput, setCustomScanDirInput] = useState('')
+  const [customAgentError, setCustomAgentError] = useState('')
+  const [scanDirInputs, setScanDirInputs] = useState<Record<string, string>>({})
+
+  const [vaultStatus, setVaultStatus] = useState<VaultStatus>({ initialized: false, unlocked: false })
+  const [vaultDialogOpen, setVaultDialogOpen] = useState(false)
+  const [vaultDialogMode, setVaultDialogMode] = useState<VaultDialogMode>('init')
+  const pendingVaultActionRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     if (!open) return
@@ -86,6 +104,13 @@ export default function RemoteHostDialog({ open, hostId, onClose, onSaved }: Pro
     setPassphrase('')
     setPassword('')
     setDiscovered([])
+    setShowAddCustom(false)
+    setCustomDraft(createEmptyCustomAgentDraft())
+    setCustomScanDirInput('')
+    setCustomAgentError('')
+    setScanDirInputs({})
+    pendingVaultActionRef.current = null
+    GetVaultStatus().then(setVaultStatus).catch(() => {})
 
     if (!hostId) {
       setActiveHostId('')
@@ -149,7 +174,44 @@ export default function RemoteHostDialog({ open, hostId, onClose, onSaved }: Pro
     connectTimeoutSec: 10,
   })
 
+  const usesVaultAuth = authMethod === 'vault_key' || authMethod === 'vault_password'
+
+  const ensureVaultReady = async (action: () => void): Promise<boolean> => {
+    try {
+      const latest = await GetVaultStatus()
+      setVaultStatus(latest)
+      if (!latest.initialized) {
+        pendingVaultActionRef.current = action
+        setVaultDialogMode('init')
+        setVaultDialogOpen(true)
+        return false
+      }
+      if (!latest.unlocked) {
+        pendingVaultActionRef.current = action
+        setVaultDialogMode('unlock')
+        setVaultDialogOpen(true)
+        return false
+      }
+      return true
+    } catch {
+      return true
+    }
+  }
+
+  const handleVaultStatusChange = (next: VaultStatus) => {
+    setVaultStatus(next)
+    if (next.unlocked) {
+      const pending = pendingVaultActionRef.current
+      pendingVaultActionRef.current = null
+      pending?.()
+    }
+  }
+
   const runTest = async (overrideFingerprint?: string) => {
+    if (usesVaultAuth) {
+      const ready = await ensureVaultReady(() => { void runTest(overrideFingerprint) })
+      if (!ready) return
+    }
     setTesting(true)
     setError('')
     try {
@@ -160,12 +222,25 @@ export default function RemoteHostDialog({ open, hostId, onClose, onSaved }: Pro
         trustedFingerprint: overrideFingerprint ?? (trustedFingerprint.trim() || undefined),
         secretUpdate: buildSecretUpdate(),
       })
+      if (!res.ok && res.vaultLocked) {
+        const latest = await GetVaultStatus().catch(() => vaultStatus)
+        setVaultStatus(latest)
+        pendingVaultActionRef.current = () => { void runTest(overrideFingerprint) }
+        setVaultDialogMode(latest.initialized ? 'unlock' : 'init')
+        setVaultDialogOpen(true)
+      }
       setTestResult(res)
       if (res.ok && res.fingerprint) {
         setTrustedFingerprint(res.fingerprint)
       }
     } catch (e: any) {
-      setError(String(e?.message ?? e ?? ''))
+      if (isVaultNotInitializedError(e) || isVaultLockedError(e)) {
+        pendingVaultActionRef.current = () => { void runTest(overrideFingerprint) }
+        setVaultDialogMode(isVaultNotInitializedError(e) ? 'init' : 'unlock')
+        setVaultDialogOpen(true)
+      } else {
+        setError(String(e?.message ?? e ?? ''))
+      }
     } finally {
       setTesting(false)
     }
@@ -202,7 +277,13 @@ export default function RemoteHostDialog({ open, hostId, onClose, onSaved }: Pro
       }
       setAgents(merged)
     } catch (e: any) {
-      setError(String(e?.message ?? e ?? ''))
+      if (isVaultNotInitializedError(e) || isVaultLockedError(e)) {
+        pendingVaultActionRef.current = () => { void runProbe(targetHostId, existingAgents) }
+        setVaultDialogMode(isVaultNotInitializedError(e) ? 'init' : 'unlock')
+        setVaultDialogOpen(true)
+      } else {
+        setError(String(e?.message ?? e ?? ''))
+      }
     } finally {
       setProbing(false)
     }
@@ -212,6 +293,11 @@ export default function RemoteHostDialog({ open, hostId, onClose, onSaved }: Pro
     if (!name.trim()) {
       setError(t('remoteHosts.namePlaceholder'))
       return
+    }
+    const secretUpdate = buildSecretUpdate()
+    if (usesVaultAuth && (secretUpdate || goToProbe)) {
+      const ready = await ensureVaultReady(() => { void handleSaveStep1(goToProbe) })
+      if (!ready) return
     }
     setSaving(true)
     setError('')
@@ -224,7 +310,7 @@ export default function RemoteHostDialog({ open, hostId, onClose, onSaved }: Pro
         ssh: buildSSHConfig(),
         localKeyPath: localKeyPath.trim() || undefined,
         trustedFingerprint: trustedFingerprint.trim() || undefined,
-        secretUpdate: buildSecretUpdate(),
+        secretUpdate,
       })
       setActiveHostId(saved.id)
       if (goToProbe) {
@@ -236,7 +322,13 @@ export default function RemoteHostDialog({ open, hostId, onClose, onSaved }: Pro
         onClose()
       }
     } catch (e: any) {
-      setError(String(e?.message ?? e ?? ''))
+      if (isVaultNotInitializedError(e) || isVaultLockedError(e)) {
+        pendingVaultActionRef.current = () => { void handleSaveStep1(goToProbe) }
+        setVaultDialogMode(isVaultNotInitializedError(e) ? 'init' : 'unlock')
+        setVaultDialogOpen(true)
+      } else {
+        setError(String(e?.message ?? e ?? ''))
+      }
     } finally {
       setSaving(false)
     }
@@ -566,17 +658,220 @@ export default function RemoteHostDialog({ open, hostId, onClose, onSaved }: Pro
           </div>
         ) : (
           <div className="flex-1 min-h-0 overflow-y-auto space-y-2 mt-3 pr-1">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
                 {probing ? t('remoteHosts.probing') : `${agents.filter(a => a.enabled).length} / ${agents.length}`}
               </p>
-              <GlassButton size="sm" disabled={probing} onClick={() => void runProbe(activeHostId, agents)}>
-                <RefreshCw size={13} className={probing ? 'animate-spin mr-1' : 'mr-1'} />
-                {t('remoteHosts.probeAgents')}
-              </GlassButton>
+              <div className="flex items-center gap-2">
+                <GlassButton
+                  size="sm"
+                  onClick={() => {
+                    setCustomAgentError('')
+                    setCustomScanDirInput('')
+                    setCustomDraft(createEmptyCustomAgentDraft())
+                    setShowAddCustom(prev => !prev)
+                  }}
+                >
+                  <Plus size={13} className="mr-1" />
+                  {t('remoteHosts.addCustomAgent')}
+                </GlassButton>
+                <GlassButton size="sm" disabled={probing} onClick={() => void runProbe(activeHostId, agents)}>
+                  <RefreshCw size={13} className={probing ? 'animate-spin mr-1' : 'mr-1'} />
+                  {t('remoteHosts.probeAgents')}
+                </GlassButton>
+              </div>
             </div>
+
+            {showAddCustom && (
+              <div
+                className="rounded-xl p-3 space-y-2.5"
+                style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-base)' }}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    {t('remoteHosts.addCustomAgent')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddCustom(false)}
+                    className="p-0.5 rounded hover:bg-[var(--bg-hover)] cursor-pointer"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                  <label className="block space-y-1 sm:col-span-2">
+                    <span style={{ color: 'var(--text-secondary)' }}>{t('remoteHosts.customAgentName')}</span>
+                    <input
+                      value={customDraft.name}
+                      onChange={e => {
+                        setCustomAgentError('')
+                        setCustomDraft(prev => ({ ...prev, name: e.target.value }))
+                      }}
+                      placeholder={t('remoteHosts.customAgentNamePlaceholder')}
+                      className="input-base w-full rounded-lg px-2 py-1"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span style={{ color: 'var(--text-secondary)' }}>{t('remoteHosts.pathPushDir')}</span>
+                    <input
+                      value={customDraft.pushDir}
+                      onChange={e => {
+                        setCustomAgentError('')
+                        setCustomDraft(prev => ({ ...prev, pushDir: e.target.value }))
+                      }}
+                      placeholder="~/.agent/skills"
+                      className="input-base w-full rounded-lg px-2 py-1 font-mono"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span style={{ color: 'var(--text-secondary)' }}>{t('remoteHosts.pathMemory')}</span>
+                    <input
+                      value={customDraft.memoryPath}
+                      onChange={e => {
+                        setCustomAgentError('')
+                        setCustomDraft(prev => ({ ...prev, memoryPath: e.target.value }))
+                      }}
+                      placeholder="~/.agent/AGENTS.md"
+                      className="input-base w-full rounded-lg px-2 py-1 font-mono"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span style={{ color: 'var(--text-secondary)' }}>{t('remoteHosts.pathRulesDir')}</span>
+                    <input
+                      value={customDraft.rulesDir}
+                      onChange={e => {
+                        setCustomAgentError('')
+                        setCustomDraft(prev => ({ ...prev, rulesDir: e.target.value }))
+                      }}
+                      placeholder="~/.agent/rules"
+                      className="input-base w-full rounded-lg px-2 py-1 font-mono"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span style={{ color: 'var(--text-secondary)' }}>{t('remoteHosts.pathAgentsDir')}</span>
+                    <input
+                      value={customDraft.agentsDir}
+                      onChange={e => {
+                        setCustomAgentError('')
+                        setCustomDraft(prev => ({ ...prev, agentsDir: e.target.value }))
+                      }}
+                      placeholder="~/.agent/agents"
+                      className="input-base w-full rounded-lg px-2 py-1 font-mono"
+                    />
+                  </label>
+                  <label className="block space-y-1 sm:col-span-2">
+                    <span style={{ color: 'var(--text-secondary)' }}>{t('remoteHosts.pathMcpConfig')}</span>
+                    <input
+                      value={customDraft.mcpConfigPath}
+                      onChange={e => {
+                        setCustomAgentError('')
+                        setCustomDraft(prev => ({ ...prev, mcpConfigPath: e.target.value }))
+                      }}
+                      placeholder="~/.agent/mcp.json"
+                      className="input-base w-full rounded-lg px-2 py-1 font-mono"
+                    />
+                  </label>
+                  <div className="space-y-1 sm:col-span-2">
+                    <span style={{ color: 'var(--text-secondary)' }}>{t('remoteHosts.pathScanDirs')}</span>
+                    {customDraft.scanDirs.map((dir, i) => (
+                      <div key={i} className="flex items-center gap-1.5">
+                        <input
+                          value={dir}
+                          onChange={e => {
+                            const next = [...customDraft.scanDirs]
+                            next[i] = e.target.value
+                            setCustomDraft(prev => ({ ...prev, scanDirs: next }))
+                          }}
+                          className="input-base flex-1 rounded-lg px-2 py-1 font-mono"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setCustomDraft(prev => ({ ...prev, scanDirs: prev.scanDirs.filter((_, idx) => idx !== i) }))}
+                          className="p-1 rounded hover:bg-[var(--bg-hover)] cursor-pointer"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    ))}
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        value={customScanDirInput}
+                        onChange={e => setCustomScanDirInput(e.target.value)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            const p = customScanDirInput.trim()
+                            if (p && !customDraft.scanDirs.includes(p)) {
+                              setCustomDraft(prev => ({ ...prev, scanDirs: [...prev.scanDirs, p] }))
+                              setCustomScanDirInput('')
+                            }
+                          }
+                        }}
+                        placeholder={t('remoteHosts.scanDirPlaceholder')}
+                        className="input-base flex-1 rounded-lg px-2 py-1 font-mono"
+                      />
+                      <GlassButton
+                        size="sm"
+                        onClick={() => {
+                          const p = customScanDirInput.trim()
+                          if (p && !customDraft.scanDirs.includes(p)) {
+                            setCustomDraft(prev => ({ ...prev, scanDirs: [...prev.scanDirs, p] }))
+                            setCustomScanDirInput('')
+                          }
+                        }}
+                      >
+                        <Plus size={12} />
+                      </GlassButton>
+                    </div>
+                  </div>
+                </div>
+                {customAgentError && (
+                  <p className="text-xs" style={{ color: 'var(--color-error)' }}>{customAgentError}</p>
+                )}
+                <div className="flex justify-end gap-2">
+                  <GlassButton size="sm" onClick={() => setShowAddCustom(false)}>
+                    {t('common.cancel')}
+                  </GlassButton>
+                  <GlassButton
+                    size="sm"
+                    material="tinted"
+                    className="bg-[var(--btn-primary-bg)] text-white"
+                    onClick={() => {
+                      const pendingScan = customScanDirInput.trim()
+                      const draftToSave: CustomAgentDraft = pendingScan && !customDraft.scanDirs.includes(pendingScan)
+                        ? { ...customDraft, scanDirs: [...customDraft.scanDirs, pendingScan] }
+                        : customDraft
+                      const validation = validateRemoteCustomAgentDraft(draftToSave, agents)
+                      if (!validation.ok) {
+                        if (validation.reason === 'duplicate_name') {
+                          setCustomAgentError(t('remoteHosts.customAgentDuplicate'))
+                        } else if (validation.reason === 'name_required') {
+                          setCustomAgentError(t('remoteHosts.customAgentNameRequired'))
+                        } else {
+                          setCustomAgentError(t('remoteHosts.customAgentPathRequired'))
+                        }
+                        return
+                      }
+                      const profile = buildRemoteCustomAgentProfile(draftToSave)
+                      setAgents(prev => [...prev, profile])
+                      setCustomDraft(createEmptyCustomAgentDraft())
+                      setCustomScanDirInput('')
+                      setCustomAgentError('')
+                      setShowAddCustom(false)
+                    }}
+                  >
+                    {t('settings.addCustomToolSave')}
+                  </GlassButton>
+                </div>
+              </div>
+            )}
+
             {agents.map((ag, idx) => {
               const detected = discoveredExistsMap.get(ag.name.toLowerCase())
+              const scanInputVal = scanDirInputs[ag.name] ?? ''
               return (
                 <div
                   key={ag.name}
@@ -596,61 +891,171 @@ export default function RemoteHostDialog({ open, hostId, onClose, onSaved }: Pro
                       />
                       <ToolIcon name={ag.kind || ag.name} size={18} />
                       <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{ag.name}</span>
+                      {ag.custom && (
+                        <span
+                          className="text-[10px] px-1.5 py-0.5 rounded-full"
+                          style={{ background: 'var(--bg-hover)', color: 'var(--text-secondary)' }}
+                        >
+                          {t('remoteHosts.customBadge')}
+                        </span>
+                      )}
                     </label>
-                    {detected !== undefined && (
-                      <span
-                        className="text-[11px] px-2 py-0.5 rounded-full"
-                        style={{
-                          background: detected ? 'rgba(66, 184, 131, 0.14)' : 'var(--bg-hover)',
-                          color: detected ? 'var(--color-success)' : 'var(--text-muted)',
-                        }}
-                      >
-                        {detected ? t('remoteHosts.detectedOnHost') : t('remoteHosts.notDetected')}
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1.5">
+                      {detected !== undefined && (
+                        <span
+                          className="text-[11px] px-2 py-0.5 rounded-full"
+                          style={{
+                            background: detected ? 'rgba(66, 184, 131, 0.14)' : 'var(--bg-hover)',
+                            color: detected ? 'var(--color-success)' : 'var(--text-muted)',
+                          }}
+                        >
+                          {detected ? t('remoteHosts.detectedOnHost') : t('remoteHosts.notDetected')}
+                        </span>
+                      )}
+                      {ag.custom && (
+                        <button
+                          type="button"
+                          onClick={() => setAgents(prev => prev.filter((_, i) => i !== idx))}
+                          className="p-1 rounded hover:bg-[var(--bg-hover)] cursor-pointer"
+                          style={{ color: 'var(--text-muted)' }}
+                          title={t('common.delete')}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {ag.enabled && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-                      <input
-                        value={ag.pushDir}
-                        onChange={e => {
-                          const next = [...agents]
-                          next[idx] = { ...ag, pushDir: e.target.value, scanDirs: e.target.value ? [e.target.value] : [] }
-                          setAgents(next)
-                        }}
-                        placeholder="Skills PushDir"
-                        className="input-base rounded-lg px-2 py-1 font-mono"
-                      />
-                      <input
-                        value={ag.memoryPath}
-                        onChange={e => {
-                          const next = [...agents]
-                          next[idx] = { ...ag, memoryPath: e.target.value }
-                          setAgents(next)
-                        }}
-                        placeholder="Memory Path"
-                        className="input-base rounded-lg px-2 py-1 font-mono"
-                      />
-                      <input
-                        value={ag.agentsDir}
-                        onChange={e => {
-                          const next = [...agents]
-                          next[idx] = { ...ag, agentsDir: e.target.value }
-                          setAgents(next)
-                        }}
-                        placeholder="Subagents Dir"
-                        className="input-base rounded-lg px-2 py-1 font-mono"
-                      />
-                      <input
-                        value={ag.mcpConfigPath}
-                        onChange={e => {
-                          const next = [...agents]
-                          next[idx] = { ...ag, mcpConfigPath: e.target.value }
-                          setAgents(next)
-                        }}
-                        placeholder="MCP Config Path"
-                        className="input-base rounded-lg px-2 py-1 font-mono"
-                      />
+                      <label className="block space-y-0.5">
+                        <span style={{ color: 'var(--text-muted)' }}>{t('remoteHosts.pathPushDir')}</span>
+                        <input
+                          value={ag.pushDir}
+                          onChange={e => {
+                            const next = [...agents]
+                            next[idx] = updateRemoteAgentPushDir(ag, e.target.value)
+                            setAgents(next)
+                          }}
+                          placeholder="~/.agent/skills"
+                          className="input-base w-full rounded-lg px-2 py-1 font-mono"
+                        />
+                      </label>
+                      <label className="block space-y-0.5">
+                        <span style={{ color: 'var(--text-muted)' }}>{t('remoteHosts.pathMemory')}</span>
+                        <input
+                          value={ag.memoryPath}
+                          onChange={e => {
+                            const next = [...agents]
+                            next[idx] = { ...ag, memoryPath: e.target.value }
+                            setAgents(next)
+                          }}
+                          placeholder="~/.agent/AGENTS.md"
+                          className="input-base w-full rounded-lg px-2 py-1 font-mono"
+                        />
+                      </label>
+                      <label className="block space-y-0.5">
+                        <span style={{ color: 'var(--text-muted)' }}>{t('remoteHosts.pathRulesDir')}</span>
+                        <input
+                          value={ag.rulesDir}
+                          onChange={e => {
+                            const next = [...agents]
+                            next[idx] = { ...ag, rulesDir: e.target.value }
+                            setAgents(next)
+                          }}
+                          placeholder="~/.agent/rules"
+                          className="input-base w-full rounded-lg px-2 py-1 font-mono"
+                        />
+                      </label>
+                      <label className="block space-y-0.5">
+                        <span style={{ color: 'var(--text-muted)' }}>{t('remoteHosts.pathAgentsDir')}</span>
+                        <input
+                          value={ag.agentsDir}
+                          onChange={e => {
+                            const next = [...agents]
+                            next[idx] = { ...ag, agentsDir: e.target.value }
+                            setAgents(next)
+                          }}
+                          placeholder="~/.agent/agents"
+                          className="input-base w-full rounded-lg px-2 py-1 font-mono"
+                        />
+                      </label>
+                      <label className="block space-y-0.5 sm:col-span-2">
+                        <span style={{ color: 'var(--text-muted)' }}>{t('remoteHosts.pathMcpConfig')}</span>
+                        <input
+                          value={ag.mcpConfigPath}
+                          onChange={e => {
+                            const next = [...agents]
+                            next[idx] = { ...ag, mcpConfigPath: e.target.value }
+                            setAgents(next)
+                          }}
+                          placeholder="~/.agent/mcp.json"
+                          className="input-base w-full rounded-lg px-2 py-1 font-mono"
+                        />
+                      </label>
+                      <div className="space-y-1 sm:col-span-2">
+                        <span style={{ color: 'var(--text-muted)' }}>{t('remoteHosts.pathScanDirs')}</span>
+                        {(ag.scanDirs ?? []).map((dir, sIdx) => (
+                          <div key={sIdx} className="flex items-center gap-1.5">
+                            <input
+                              value={dir}
+                              onChange={e => {
+                                const next = [...agents]
+                                const dirs = [...(ag.scanDirs ?? [])]
+                                dirs[sIdx] = e.target.value
+                                next[idx] = { ...ag, scanDirs: dirs }
+                                setAgents(next)
+                              }}
+                              className="input-base flex-1 rounded-lg px-2 py-1 font-mono"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = [...agents]
+                                next[idx] = { ...ag, scanDirs: (ag.scanDirs ?? []).filter((_, i) => i !== sIdx) }
+                                setAgents(next)
+                              }}
+                              className="p-1 rounded hover:bg-[var(--bg-hover)] cursor-pointer"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              <X size={12} />
+                            </button>
+                          </div>
+                        ))}
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            value={scanInputVal}
+                            onChange={e => setScanDirInputs(prev => ({ ...prev, [ag.name]: e.target.value }))}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                const p = scanInputVal.trim()
+                                if (p && !(ag.scanDirs ?? []).includes(p)) {
+                                  const next = [...agents]
+                                  next[idx] = { ...ag, scanDirs: [...(ag.scanDirs ?? []), p] }
+                                  setAgents(next)
+                                  setScanDirInputs(prev => ({ ...prev, [ag.name]: '' }))
+                                }
+                              }
+                            }}
+                            placeholder={t('remoteHosts.scanDirPlaceholder')}
+                            className="input-base flex-1 rounded-lg px-2 py-1 font-mono"
+                          />
+                          <GlassButton
+                            size="sm"
+                            onClick={() => {
+                              const p = scanInputVal.trim()
+                              if (p && !(ag.scanDirs ?? []).includes(p)) {
+                                const next = [...agents]
+                                next[idx] = { ...ag, scanDirs: [...(ag.scanDirs ?? []), p] }
+                                setAgents(next)
+                                setScanDirInputs(prev => ({ ...prev, [ag.name]: '' }))
+                              }
+                            }}
+                          >
+                            <Plus size={12} />
+                          </GlassButton>
+                        </div>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -691,6 +1096,17 @@ export default function RemoteHostDialog({ open, hostId, onClose, onSaved }: Pro
           </div>
         </GlassDialogFooter>
       </GlassDialogContent>
+      <VaultDialog
+        open={vaultDialogOpen}
+        mode={vaultDialogMode}
+        onOpenChange={(nextOpen) => {
+          setVaultDialogOpen(nextOpen)
+          if (!nextOpen) {
+            pendingVaultActionRef.current = null
+          }
+        }}
+        onStatusChange={handleVaultStatusChange}
+      />
     </GlassDialog>
   )
 }

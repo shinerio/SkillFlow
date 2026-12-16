@@ -31,7 +31,7 @@ func (r *RemoteMCPOps) ListTargetStatuses(svc *mcpapp.Service) []*mcpapp.TargetS
 	if r == nil || r.hosts == nil {
 		return nil
 	}
-	hosts, err := r.hosts.ListRawHosts()
+	hosts, err := r.hosts.ListVisibleRawHosts()
 	if err != nil {
 		return nil
 	}
@@ -81,7 +81,7 @@ func (r *RemoteMCPOps) EnrichServerSummaries(summaries []*mcpapp.ServerSummary) 
 	if r == nil || r.hosts == nil || len(summaries) == 0 {
 		return
 	}
-	hosts, err := r.hosts.ListRawHosts()
+	hosts, err := r.hosts.ListVisibleRawHosts()
 	if err != nil {
 		return
 	}
@@ -139,7 +139,7 @@ func (r *RemoteMCPOps) SyncConnectedAutoPushTargets(ctx context.Context, svc *mc
 	if r == nil || r.hosts == nil {
 		return nil
 	}
-	hosts, err := r.hosts.ListRawHosts()
+	hosts, err := r.hosts.ListVisibleRawHosts()
 	if err != nil {
 		return nil
 	}
@@ -299,7 +299,7 @@ func (r *RemoteMCPOps) UpdateServerAgents(
 	if r == nil || r.hosts == nil {
 		return nil, nil, nil
 	}
-	hosts, err := r.hosts.ListRawHosts()
+	hosts, err := r.hosts.ListVisibleRawHosts()
 	if err != nil {
 		return nil, nil, err
 	}

@@ -132,6 +132,7 @@ type LocalHostOverride struct {
 	HostKeyFingerprint string    `json:"hostKeyFingerprint,omitempty"`
 	LastConnectedAt    time.Time `json:"lastConnectedAt,omitempty"`
 	LastLatencyMs      int64     `json:"lastLatencyMs,omitempty"`
+	Hidden             bool      `json:"hidden,omitempty"`
 }
 
 // RemoteManagedState is the single source of truth persisted on the remote host
@@ -243,6 +244,7 @@ type RemoteHostSummary struct {
 	Name                string          `json:"name"`
 	Tags                []string        `json:"tags"`
 	Enabled             bool            `json:"enabled"`
+	Hidden              bool            `json:"hidden"`
 	EndpointLabel       string          `json:"endpointLabel"`
 	AuthMethod          AuthMethod      `json:"authMethod"`
 	RemoteOS            string          `json:"remoteOs"`

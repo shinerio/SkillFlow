@@ -1,3 +1,5 @@
+import type { CustomAgentDraft } from './agentSettings'
+
 export const LOCAL_HOST_ID = 'local'
 const REMOTE_PREFIX = 'remote:'
 
@@ -58,6 +60,7 @@ export type RemoteHostSummary = {
   name: string
   tags: string[]
   enabled: boolean
+  hidden?: boolean
   endpointLabel: string
   authMethod: RemoteAuthMethod
   remoteOs: string
@@ -243,4 +246,63 @@ export function summarizeLocalAndRemoteTargets(targetKeys: readonly string[]): {
     else if (key.trim()) localCount += 1
   }
   return { localCount, remoteCount }
+}
+
+export type RemoteCustomAgentValidationResult =
+  | { ok: true }
+  | { ok: false; reason: 'name_required' | 'path_required' | 'duplicate_name' }
+
+export function validateRemoteCustomAgentDraft(
+  draft: CustomAgentDraft,
+  agents: readonly { name: string }[],
+): RemoteCustomAgentValidationResult {
+  const normalizedName = draft.name.trim().toLowerCase()
+  if (!normalizedName) {
+    return { ok: false, reason: 'name_required' }
+  }
+  const hasAnyPath = [
+    draft.pushDir,
+    ...draft.scanDirs,
+    draft.memoryPath,
+    draft.rulesDir,
+    draft.agentsDir,
+    draft.mcpConfigPath,
+  ].some(p => p.trim().length > 0)
+  if (!hasAnyPath) {
+    return { ok: false, reason: 'path_required' }
+  }
+  if (agents.some(agent => agent.name.trim().toLowerCase() === normalizedName)) {
+    return { ok: false, reason: 'duplicate_name' }
+  }
+  return { ok: true }
+}
+
+export function buildRemoteCustomAgentProfile(draft: CustomAgentDraft): RemoteAgentProfile {
+  const pushDir = draft.pushDir.trim()
+  const scanDirs = draft.scanDirs.map(p => p.trim()).filter(Boolean)
+  return {
+    name: draft.name.trim(),
+    kind: 'custom',
+    pushDir,
+    scanDirs: scanDirs.length > 0 ? scanDirs : (pushDir ? [pushDir] : []),
+    memoryPath: draft.memoryPath.trim(),
+    rulesDir: draft.rulesDir.trim(),
+    agentsDir: draft.agentsDir.trim(),
+    mcpConfigPath: (draft.mcpConfigPath ?? '').trim(),
+    enabled: true,
+    custom: true,
+  }
+}
+
+export function updateRemoteAgentPushDir(agent: RemoteAgentProfile, nextPushDir: string): RemoteAgentProfile {
+  const prevPush = agent.pushDir.trim()
+  const prevScans = agent.scanDirs ?? []
+  const shouldSyncScans =
+    prevScans.length === 0 || (prevScans.length === 1 && prevScans[0].trim() === prevPush)
+  const trimmedNext = nextPushDir.trim()
+  return {
+    ...agent,
+    pushDir: nextPushDir,
+    scanDirs: shouldSyncScans ? (trimmedNext ? [trimmedNext] : []) : prevScans,
+  }
 }

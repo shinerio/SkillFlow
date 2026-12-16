@@ -161,7 +161,7 @@ export default function Memory() {
           ListRemoteHosts().catch(() => []),
         ])
         const remoteAgentEntries: Array<domain.AgentProfile & { displayLabel?: string }> = []
-        for (const rh of (remoteHosts ?? []).filter(h => h.enabled)) {
+        for (const rh of (remoteHosts ?? []).filter(h => h.enabled && !h.hidden)) {
           try {
             const detail = await GetRemoteHostDetail(rh.id)
             for (const ag of (detail?.agents ?? []).filter(a => a.enabled && a.memoryPath)) {

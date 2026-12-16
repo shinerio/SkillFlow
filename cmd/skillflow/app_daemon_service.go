@@ -159,6 +159,7 @@ var daemonAppMethodAllowlist = map[string]struct{}{
 	"RefreshRemoteHostState":         {},
 	"ProbeRemoteHostAgents":          {},
 	"SaveRemoteHostAgents":           {},
+	"SetRemoteHostHidden":            {},
 	"SyncOutdatedSkillsToHost":       {},
 	"ReadAgentSkillFile":             {},
 	"GetPersonaPlatformRootsOnHost":  {},

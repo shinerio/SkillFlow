@@ -41,6 +41,7 @@
     "src/lib/starredRepoListState.ts",
     "src/lib/toolSkillsPanels.ts",
     "src/lib/toolSkillsPullState.ts",
+    "src/lib/vaultErrors.ts",
     "src/lib/wailsEvents.ts",
     "src/hooks/useTheme.ts"
   ]

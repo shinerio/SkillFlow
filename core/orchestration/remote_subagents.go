@@ -41,7 +41,7 @@ func (r *RemoteSubagentOps) ListInstallTargets() []RemoteSubagentTarget {
 	if r == nil || r.hosts == nil {
 		return nil
 	}
-	hosts, err := r.hosts.ListRawHosts()
+	hosts, err := r.hosts.ListVisibleRawHosts()
 	if err != nil {
 		return nil
 	}
@@ -204,7 +204,7 @@ func (r *RemoteSubagentOps) CollectInstallStatus(into map[string][]string) {
 	if r == nil || r.hosts == nil || into == nil {
 		return
 	}
-	hosts, err := r.hosts.ListRawHosts()
+	hosts, err := r.hosts.ListVisibleRawHosts()
 	if err != nil {
 		return
 	}

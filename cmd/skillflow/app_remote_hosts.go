@@ -194,12 +194,25 @@ func (a *App) SaveRemoteHostAgents(hostID string, agents []remotehostdomain.Remo
 	return summary, nil
 }
 
+func (a *App) SetRemoteHostHidden(hostID string, hidden bool) (*remotehostdomain.RemoteHostSummary, error) {
+	a.logInfof("set remote host hidden started: hostId=%s hidden=%v", hostID, hidden)
+	ctx, cancel := a.remoteOpContext(10 * time.Second)
+	defer cancel()
+	summary, err := a.ensureRemoteHosts().SetHostHidden(ctx, hostID, hidden)
+	if err != nil {
+		a.logErrorf("set remote host hidden failed: hostId=%s err=%v", hostID, err)
+		return nil, err
+	}
+	a.logInfof("set remote host hidden completed: hostId=%s hidden=%v", hostID, summary.Hidden)
+	return summary, nil
+}
+
 func (a *App) enrichInstalledSkillsWithRemote(entries []InstalledSkillEntry) {
 	if len(entries) == 0 {
 		return
 	}
 	rh := a.ensureRemoteHosts()
-	hosts, err := rh.ListRawHosts()
+	hosts, err := rh.ListVisibleRawHosts()
 	if err != nil || len(hosts) == 0 {
 		return
 	}

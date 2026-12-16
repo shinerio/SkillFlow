@@ -114,6 +114,42 @@ func (s *Service) ListRawHosts() ([]domain.RemoteHost, error) {
 	return s.store.ListHosts()
 }
 
+// ListVisibleRawHosts returns configured hosts that are not hidden locally on this device.
+func (s *Service) ListVisibleRawHosts() ([]domain.RemoteHost, error) {
+	hosts, err := s.store.ListHosts()
+	if err != nil {
+		return nil, err
+	}
+	overrides, err := s.store.LoadLocalOverrides()
+	if err != nil {
+		return hosts, nil
+	}
+	out := make([]domain.RemoteHost, 0, len(hosts))
+	for _, h := range hosts {
+		if overrides.Hosts[h.ID].Hidden {
+			continue
+		}
+		out = append(out, h)
+	}
+	return out, nil
+}
+
+// SetHostHidden updates the device-local hidden flag for hostID in hosts_local.json.
+func (s *Service) SetHostHidden(_ context.Context, hostID string, hidden bool) (*domain.RemoteHostSummary, error) {
+	host, err := s.store.GetHost(hostID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.store.UpdateLocalOverride(hostID, func(o *domain.LocalHostOverride) {
+		o.Hidden = hidden
+	}); err != nil {
+		return nil, err
+	}
+	overrides, _ := s.store.LoadLocalOverrides()
+	summary := s.buildSummary(*host, overrides.Hosts[hostID], s.currentSkillHashes())
+	return &summary, nil
+}
+
 func (s *Service) GetHost(hostID string) (*domain.RemoteHost, error) {
 	return s.store.GetHost(hostID)
 }
@@ -801,6 +837,7 @@ func (s *Service) buildSummary(h domain.RemoteHost, ov domain.LocalHostOverride,
 		Name:                h.Name,
 		Tags:                tags,
 		Enabled:             h.Enabled,
+		Hidden:              ov.Hidden,
 		EndpointLabel:       formatEndpointLabel(h.SSH),
 		AuthMethod:          h.SSH.AuthMethod,
 		RemoteOS:            nonEmptyOr(h.RemoteOS, "unknown"),
