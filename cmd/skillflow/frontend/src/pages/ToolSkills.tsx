@@ -62,6 +62,7 @@ import {
   buildToolSkillsNavItems,
   getSettledValue,
   getToolSkillsSearchPlaceholder,
+  resolveCurrentAgentProfile,
   resolveSelectedAgentTarget,
   splitAgentSkillEntries,
 } from '../lib/toolSkillsManagement'
@@ -572,8 +573,8 @@ export default function ToolSkills() {
     : getToolSkillsSearchPlaceholder(activePanel, t)
 
   const currentAgent = useMemo(
-    () => agents.find((agent) => agent.name === selectedTarget) ?? null,
-    [agents, selectedTarget],
+    () => resolveCurrentAgentProfile(selectedTarget, agents, selectedRemoteAgent, selectedIsRemote),
+    [agents, selectedIsRemote, selectedRemoteAgent, selectedTarget],
   )
 
   const allSelected = filteredPushSkills.length > 0 && filteredPushSkills.every(skill => selectedPaths.has(skill.path))
@@ -1601,7 +1602,7 @@ export default function ToolSkills() {
                     : <span className="text-xs" style={{ color: 'var(--text-disabled)' }}>{t('toolSkills.noPushDir')}</span>
                   }
                 </div>
-                {!currentAgent?.pushDir ? (
+                {!currentAgent?.pushDir && pushSkills.length === 0 ? (
                   <p className="text-sm pl-5" style={{ color: 'var(--text-disabled)' }}>{t('toolSkills.noPushDirDesc')}</p>
                 ) : pushSkills.length === 0 ? (
                   <p className="text-sm pl-5" style={{ color: 'var(--text-disabled)' }}>{t('toolSkills.noPushSkills')}</p>
@@ -1635,9 +1636,9 @@ export default function ToolSkills() {
                 <div className="flex items-center gap-2 mb-4">
                   <ScanLine size={14} style={{ color: 'var(--accent-primary)' }} className="shrink-0" />
                   <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{t('toolSkills.scanPath')}</span>
-                  {currentAgent?.scanDirs?.length > 0 && (
-                    <span className="text-xs truncate" style={{ color: 'var(--text-muted)' }} title={currentAgent.scanDirs.join(', ')}>
-                      {t('toolSkills.nDirs', { count: currentAgent.scanDirs.length })}
+                  {(currentAgent?.scanDirs?.length ?? 0) > 0 && (
+                    <span className="text-xs truncate" style={{ color: 'var(--text-muted)' }} title={currentAgent?.scanDirs?.join(', ')}>
+                      {t('toolSkills.nDirs', { count: currentAgent?.scanDirs?.length ?? 0 })}
                     </span>
                   )}
                 </div>
