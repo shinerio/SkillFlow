@@ -174,7 +174,7 @@ func (r *RemoteMemoryOps) GetAllPushConfigs() []memorydomain.MemoryPushConfig {
 	if r == nil || r.hosts == nil {
 		return nil
 	}
-	hosts, err := r.hosts.ListRawHosts()
+	hosts, err := r.hosts.ListVisibleRawHosts()
 	if err != nil {
 		return nil
 	}
@@ -213,7 +213,7 @@ func (r *RemoteMemoryOps) GetAllPushStatuses(currentHash string) map[string]stri
 	if r == nil || r.hosts == nil {
 		return out
 	}
-	hosts, err := r.hosts.ListRawHosts()
+	hosts, err := r.hosts.ListVisibleRawHosts()
 	if err != nil {
 		return out
 	}
@@ -312,7 +312,7 @@ func (r *RemoteMemoryOps) SyncConnectedAutoPushTargets(ctx context.Context, push
 	if r == nil || r.hosts == nil {
 		return nil
 	}
-	hosts, err := r.hosts.ListRawHosts()
+	hosts, err := r.hosts.ListVisibleRawHosts()
 	if err != nil {
 		return err
 	}

@@ -35,7 +35,7 @@ func (r *RemoteSkillOps) ListInstallTargets() []RemoteSkillTarget {
 	if r == nil || r.hosts == nil {
 		return nil
 	}
-	hosts, err := r.hosts.ListRawHosts()
+	hosts, err := r.hosts.ListVisibleRawHosts()
 	if err != nil {
 		return nil
 	}
@@ -84,7 +84,7 @@ func (r *RemoteSkillOps) GetInstallStatus(skill *skilldomain.InstalledSkill, all
 	if r == nil || r.hosts == nil || skill == nil {
 		return nil
 	}
-	hosts, err := r.hosts.ListRawHosts()
+	hosts, err := r.hosts.ListVisibleRawHosts()
 	if err != nil {
 		return nil
 	}
@@ -627,7 +627,7 @@ func (r *RemoteSkillOps) ForgetSkillOnConnectedHosts(ctx context.Context, skillI
 	if r == nil || r.hosts == nil || strings.TrimSpace(skillID) == "" {
 		return
 	}
-	hosts, err := r.hosts.ListRawHosts()
+	hosts, err := r.hosts.ListVisibleRawHosts()
 	if err != nil {
 		return
 	}

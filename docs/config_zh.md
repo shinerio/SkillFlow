@@ -725,7 +725,7 @@
 远程 SSH 主机配置按同步与安全边界拆分为三层：
 - `hosts/hosts.json` 保存跨控制端通用的远程主机拓扑（`id`、`name`、`tags`、`enabled`、`ssh.{host,port,user,authMethod,sshConfigAlias,proxyJump,connectTimeoutSec}`、探测回填的 `remoteOs`/`remoteHome`、`autoSyncOnline`、远端托管的 `agents[]`、`personaRoots` 与 `personaBindings[]`），绝不保存明文密码、私钥或控制端本机路径。
 - `hosts/hosts_secrets.sfenc` 保存经主密码加密库加密的 SSH 凭据（`password`、`privateKeyPem`、`passphrase`，按 `hostId` 索引）；主密码未解锁时，依赖加密库凭据的主机显示为 `vault_locked`。
-- `hosts/hosts_local.json` 保存控制端本机私钥路径（`localKeyPath`）、TOFU 信任的远程主机公钥指纹（`hostKeyFingerprint`）及最近连接延迟元数据。
+- `hosts/hosts_local.json` 保存控制端本机私钥路径（`localKeyPath`）、TOFU 信任的远程主机公钥指纹（`hostKeyFingerprint`）、本机隐藏标记（`hidden`）及最近连接延迟元数据。
 - 远端托管状态的只读缓存快照保存在 `<AppDataDir>/cache/remote_hosts/<hostId>.json`（位于 `cache/` 下，不参与备份）。
 
 ## 远程主机 `<remoteHome>/.skillflow/managed_state.json`

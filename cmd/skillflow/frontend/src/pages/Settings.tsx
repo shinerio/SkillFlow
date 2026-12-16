@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { isWeb, shell } from '../lib/shell'
 import { backendClient } from '../lib/backendClient'
-import { Plus, Trash2, Settings, Globe, FolderOpen, RefreshCw, Cpu, Flame, Radar, Compass, Check, Server } from 'lucide-react'
+import { Plus, Trash2, Settings, Globe, FolderOpen, RefreshCw, Cpu, Flame, Radar, Compass, Check, Server, Eye, EyeOff } from 'lucide-react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogIcon, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
@@ -30,6 +30,7 @@ import {
   AdoptPersona,
   ListRemoteHosts,
   ConnectRemoteHost,
+  SetRemoteHostHidden,
   type VaultStatus,
   type PersonaPlatform,
   type PersonaPlatformRoots,
@@ -37,6 +38,7 @@ import {
 import type { RemoteHostSummary } from '../lib/remoteHosts'
 import RemoteHostDialog from '../components/RemoteHostDialog'
 import { VaultDialog, VaultStatusBar, type VaultDialogMode } from '../components/VaultDialog'
+import { resolveVaultPromptMode } from '../lib/vaultErrors'
 
 type WebAccessInfo = { source: string; configured: boolean; loopbackOnly: boolean; tls: boolean }
 
@@ -146,6 +148,10 @@ function RemoteHostsSettingsCard() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [connectingId, setConnectingId] = useState<string | null>(null)
+  const [togglingHiddenId, setTogglingHiddenId] = useState<string | null>(null)
+  const [vaultDialogOpen, setVaultDialogOpen] = useState(false)
+  const [vaultDialogMode, setVaultDialogMode] = useState<VaultDialogMode>('init')
+  const [pendingConnectHostId, setPendingConnectHostId] = useState<string | null>(null)
 
   const load = useCallback(() => {
     ListRemoteHosts().then(list => setHosts(list ?? [])).catch(() => {})
@@ -162,10 +168,29 @@ function RemoteHostsSettingsCard() {
       toast.success(t('remoteHosts.connected', { name: updated.name }))
       load()
     } catch (e: any) {
-      toast.error(String(e?.message ?? e ?? ''))
+      const promptMode = resolveVaultPromptMode(e)
+      if (promptMode) {
+        setPendingConnectHostId(id)
+        setVaultDialogMode(promptMode)
+        setVaultDialogOpen(true)
+      } else {
+        toast.error(String(e?.message ?? e ?? ''))
+      }
       load()
     } finally {
       setConnectingId(null)
+    }
+  }
+
+  const handleToggleHidden = async (host: RemoteHostSummary) => {
+    setTogglingHiddenId(host.id)
+    try {
+      await SetRemoteHostHidden(host.id, !host.hidden)
+      load()
+    } catch (e: any) {
+      toast.error(String(e?.message ?? e ?? ''))
+    } finally {
+      setTogglingHiddenId(null)
     }
   }
 
@@ -192,7 +217,7 @@ function RemoteHostsSettingsCard() {
             <div
               key={h.id}
               className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2"
-              style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
+              style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)', opacity: h.hidden ? 0.65 : 1 }}
             >
               <div className="min-w-0 flex items-center gap-2">
                 <span
@@ -204,13 +229,27 @@ function RemoteHostsSettingsCard() {
                 <span className="text-[11px] px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-hover)', color: 'var(--text-secondary)' }}>
                   {h.enabledAgentCount} agents
                 </span>
+                {h.hidden && (
+                  <span className="text-[11px] px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-hover)', color: 'var(--text-muted)' }}>
+                    {t('remoteHosts.hiddenBadge')}
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-1.5">
-                {h.state !== 'connected' && (
+                {!h.hidden && h.state !== 'connected' && (
                   <GlassButton size="sm" disabled={connectingId === h.id} onClick={() => void handleConnect(h.id)}>
                     {connectingId === h.id ? t('common.loading') : t('remoteHosts.connect')}
                   </GlassButton>
                 )}
+                <GlassButton
+                  size="sm"
+                  disabled={togglingHiddenId === h.id}
+                  onClick={() => void handleToggleHidden(h)}
+                  title={h.hidden ? t('remoteHosts.showHost') : t('remoteHosts.hideHost')}
+                >
+                  {h.hidden ? <Eye size={13} className="mr-1" /> : <EyeOff size={13} className="mr-1" />}
+                  {h.hidden ? t('remoteHosts.showHost') : t('remoteHosts.hideHost')}
+                </GlassButton>
                 <GlassButton size="sm" onClick={() => { setEditingId(h.id); setDialogOpen(true) }}>
                   {t('remoteHosts.editHost')}
                 </GlassButton>
@@ -220,6 +259,21 @@ function RemoteHostsSettingsCard() {
         </div>
       )}
       <RemoteHostDialog open={dialogOpen} hostId={editingId} onClose={() => setDialogOpen(false)} onSaved={load} />
+      <VaultDialog
+        open={vaultDialogOpen}
+        mode={vaultDialogMode}
+        onOpenChange={(nextOpen) => {
+          setVaultDialogOpen(nextOpen)
+          if (!nextOpen) setPendingConnectHostId(null)
+        }}
+        onStatusChange={(next) => {
+          if (next.unlocked && pendingConnectHostId) {
+            const targetId = pendingConnectHostId
+            setPendingConnectHostId(null)
+            void handleConnect(targetId)
+          }
+        }}
+      />
     </div>
   )
 }
@@ -498,6 +552,7 @@ export default function SettingsPage() {
   const [vaultStatus, setVaultStatus] = useState<VaultStatus>({ initialized: false, unlocked: false })
   const [vaultDialogOpen, setVaultDialogOpen] = useState(false)
   const [vaultDialogMode, setVaultDialogMode] = useState<VaultDialogMode>('init')
+  const [pendingEnableCloud, setPendingEnableCloud] = useState(false)
   const [personaRoots, setPersonaRoots] = useState<PersonaPlatformRoots>({ orca: '', openclaw: '', hermes: '' })
   const [savingPersonaRoots, setSavingPersonaRoots] = useState(false)
   const [addPersonaPlatform, setAddPersonaPlatform] = useState<PersonaPlatform>('orca')
@@ -1620,10 +1675,11 @@ export default function SettingsPage() {
                 <Checkbox
                   label={t('settings.enableAutoBackup')}
                   checked={!!cfg.cloud?.enabled}
-                  disabled={!vaultStatus.initialized && !cfg.cloud?.enabled}
                   onChange={checked => {
                     if (checked && !vaultStatus.initialized) {
-                      toast.error(t('settings.cloudSyncRequiresMasterPassword'))
+                      setPendingEnableCloud(true)
+                      setVaultDialogMode('init')
+                      setVaultDialogOpen(true)
                       return
                     }
                     updateActiveCloud({ enabled: checked })
@@ -1641,8 +1697,17 @@ export default function SettingsPage() {
           <VaultDialog
             open={vaultDialogOpen}
             mode={vaultDialogMode}
-            onOpenChange={setVaultDialogOpen}
-            onStatusChange={setVaultStatus}
+            onOpenChange={(nextOpen) => {
+              setVaultDialogOpen(nextOpen)
+              if (!nextOpen) setPendingEnableCloud(false)
+            }}
+            onStatusChange={(next) => {
+              setVaultStatus(next)
+              if (next.initialized && pendingEnableCloud) {
+                setPendingEnableCloud(false)
+                updateActiveCloud({ enabled: true })
+              }
+            }}
           />
         </div>
       )}

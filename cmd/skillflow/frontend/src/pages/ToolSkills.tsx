@@ -37,6 +37,8 @@ import {
   SyncOutdatedSkillsToHost,
 } from '../lib/backend'
 import RemoteHostDialog from '../components/RemoteHostDialog'
+import { VaultDialog, type VaultDialogMode } from '../components/VaultDialog'
+import { resolveVaultPromptMode } from '../lib/vaultErrors'
 import {
   buildRemoteTargetKey,
   isRemoteTargetKey,
@@ -221,11 +223,14 @@ export default function ToolSkills() {
   const [hostDialogOpen, setHostDialogOpen] = useState(false)
   const [editingHostId, setEditingHostId] = useState<string | null>(null)
   const [connectingHostId, setConnectingHostId] = useState<string | null>(null)
+  const [vaultDialogOpen, setVaultDialogOpen] = useState(false)
+  const [vaultDialogMode, setVaultDialogMode] = useState<VaultDialogMode>('init')
+  const [pendingConnectHostId, setPendingConnectHostId] = useState<string | null>(null)
   const [syncingHostId, setSyncingHostId] = useState<string | null>(null)
 
   const loadRemoteHosts = useCallback(async () => {
     try {
-      const list = (await ListRemoteHosts()) ?? []
+      const list = ((await ListRemoteHosts()) ?? []).filter(h => !h.hidden)
       setRemoteHosts(list)
       const detailsEntries = await Promise.all(
         list.filter(h => h.enabled).map(async h => {
@@ -371,7 +376,14 @@ export default function ToolSkills() {
         if (activePanel === 'subagents') void loadSubagentsPreview(selectedTarget)
       }
     } catch (e: any) {
-      toast.error(String(e?.message ?? e ?? ''))
+      const promptMode = resolveVaultPromptMode(e)
+      if (promptMode) {
+        setPendingConnectHostId(hostId)
+        setVaultDialogMode(promptMode)
+        setVaultDialogOpen(true)
+      } else {
+        toast.error(String(e?.message ?? e ?? ''))
+      }
       await loadRemoteHosts()
     } finally {
       setConnectingHostId(null)
@@ -1789,6 +1801,21 @@ export default function ToolSkills() {
         hostId={editingHostId}
         onClose={() => setHostDialogOpen(false)}
         onSaved={() => { void loadRemoteHosts() }}
+      />
+      <VaultDialog
+        open={vaultDialogOpen}
+        mode={vaultDialogMode}
+        onOpenChange={(nextOpen) => {
+          setVaultDialogOpen(nextOpen)
+          if (!nextOpen) setPendingConnectHostId(null)
+        }}
+        onStatusChange={(next) => {
+          if (next.unlocked && pendingConnectHostId) {
+            const targetId = pendingConnectHostId
+            setPendingConnectHostId(null)
+            void handleConnectHost(targetId)
+          }
+        }}
       />
     </div>
   )

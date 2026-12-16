@@ -416,7 +416,7 @@ func (r *RemotePersonaOps) SyncConnectedAutoSyncBindings(ctx context.Context) []
 	if r == nil || r.hosts == nil {
 		return nil
 	}
-	hosts, err := r.hosts.ListRawHosts()
+	hosts, err := r.hosts.ListVisibleRawHosts()
 	if err != nil {
 		return nil
 	}
@@ -447,7 +447,7 @@ func (r *RemotePersonaOps) CleanupDeletedPersona(ctx context.Context, personaID 
 	if r == nil || r.hosts == nil || strings.TrimSpace(personaID) == "" {
 		return
 	}
-	hosts, err := r.hosts.ListRawHosts()
+	hosts, err := r.hosts.ListVisibleRawHosts()
 	if err != nil {
 		return
 	}

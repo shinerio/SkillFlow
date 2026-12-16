@@ -8,6 +8,9 @@ import {
   LOCAL_HOST_ID,
   parseTargetKey,
   summarizeLocalAndRemoteTargets,
+  buildRemoteCustomAgentProfile,
+  updateRemoteAgentPushDir,
+  validateRemoteCustomAgentDraft,
 } from '../.tmp-tests/src/lib/remoteHosts.js'
 
 test('parseTargetKey and buildRemoteTargetKey preserve local compatibility', () => {
@@ -57,4 +60,71 @@ test('summarizeLocalAndRemoteTargets counts local and remote separately', () => 
     summarizeLocalAndRemoteTargets(['claude-code', 'codex', 'remote:h_1:claude-code']),
     { localCount: 2, remoteCount: 1 },
   )
+})
+
+test('validateRemoteCustomAgentDraft and buildRemoteCustomAgentProfile validate and build custom remote agents', () => {
+  const existing = [{ name: 'claude-code' }]
+  assert.deepEqual(
+    validateRemoteCustomAgentDraft(
+      { name: ' ', pushDir: '~/.my/skills', scanDirs: [], memoryPath: '', rulesDir: '', agentsDir: '', mcpConfigPath: '' },
+      existing,
+    ),
+    { ok: false, reason: 'name_required' },
+  )
+  assert.deepEqual(
+    validateRemoteCustomAgentDraft(
+      { name: 'my-agent', pushDir: '', scanDirs: [], memoryPath: '', rulesDir: '', agentsDir: '', mcpConfigPath: '' },
+      existing,
+    ),
+    { ok: false, reason: 'path_required' },
+  )
+  assert.deepEqual(
+    validateRemoteCustomAgentDraft(
+      { name: 'Claude-Code', pushDir: '~/.cc/skills', scanDirs: [], memoryPath: '', rulesDir: '', agentsDir: '', mcpConfigPath: '' },
+      existing,
+    ),
+    { ok: false, reason: 'duplicate_name' },
+  )
+
+  const draft = {
+    name: '  my-agent  ',
+    pushDir: ' ~/.my/skills ',
+    scanDirs: [],
+    memoryPath: ' ~/.my/AGENTS.md ',
+    rulesDir: ' ~/.my/rules ',
+    agentsDir: ' ~/.my/agents ',
+    mcpConfigPath: ' ~/.my/mcp.json ',
+  }
+  assert.deepEqual(validateRemoteCustomAgentDraft(draft, existing), { ok: true })
+  assert.deepEqual(buildRemoteCustomAgentProfile(draft), {
+    name: 'my-agent',
+    kind: 'custom',
+    pushDir: '~/.my/skills',
+    scanDirs: ['~/.my/skills'],
+    memoryPath: '~/.my/AGENTS.md',
+    rulesDir: '~/.my/rules',
+    agentsDir: '~/.my/agents',
+    mcpConfigPath: '~/.my/mcp.json',
+    enabled: true,
+    custom: true,
+  })
+})
+
+test('updateRemoteAgentPushDir preserves custom multi-dir scanDirs and syncs default single scanDir', () => {
+  const single = {
+    name: 'custom-1',
+    kind: 'custom',
+    pushDir: '~/.a/skills',
+    scanDirs: ['~/.a/skills'],
+    memoryPath: '',
+    rulesDir: '',
+    agentsDir: '',
+    mcpConfigPath: '',
+    enabled: true,
+    custom: true,
+  }
+  assert.deepEqual(updateRemoteAgentPushDir(single, '~/.b/skills').scanDirs, ['~/.b/skills'])
+
+  const multi = { ...single, scanDirs: ['~/.a/skills', '~/.extra/skills'] }
+  assert.deepEqual(updateRemoteAgentPushDir(multi, '~/.b/skills').scanDirs, ['~/.a/skills', '~/.extra/skills'])
 })

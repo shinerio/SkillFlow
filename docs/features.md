@@ -1026,8 +1026,8 @@ Manage and two-way sync stateful AI agent personas (such as **Orca** bots under 
 ### Master Password Vault (In-Memory Only)
 
 - Configured under **Settings → Cloud Storage** (**Master Password Encryption**), supporting **Set Password**, **Unlock**, **Lock**, and **Change Password**.
-- **Cloud Sync Gate**: Enabling cloud sync (`Enable auto-sync`) is blocked in both UI and backend (`SaveConfig`) until a master password is configured.
-- When locked on the **Personas** page, an inline banner lets you unlock in place (or jump straight to **Settings → Cloud Storage** if uninitialized).
+- **Cloud Sync Gate**: Enabling cloud sync (`Enable auto-sync`) requires a master password (`SaveConfig` enforces this on the backend); if no master password is set yet, toggling it on opens the **Set Master Password** dialog in place and enables cloud sync automatically once initialized.
+- When locked or uninitialized on the **Personas** page (or when connecting/configuring a Remote Host with Vault credentials), the UI prompts in place with the Master Password **Set** or **Unlock** dialog instead of failing with an error or redirecting away.
 - Uses **Argon2id + AES-256-GCM envelope encryption**: `<AppDataDir>/vault.json` stores only the KDF parameters/salt and the KEK-wrapped DEK so it syncs safely via Git or cloud backup; the master password and plaintext DEK are kept strictly in daemon/server memory and are **never written to disk**.
 - Starts locked after daemon/server restart. Sensitive files (such as Orca `.orca/bot-tools.json` and Hermes `config.yaml`) are encrypted as `*.sfenc` in the mirror when unlocked and safely skipped (never written in plaintext) when locked.
 
@@ -1057,10 +1057,10 @@ Manage AI coding agents and personas hosted on remote Linux, macOS, and Windows 
 
 ### Host Configuration, Vault Credentials & TOFU Verification
 
-- **Add / Edit Remote Host**: Accessible from the bottom of the **Agents** sidebar (`+ Add Remote Host`) or **Settings → Agents → Remote Hosts**.
+- **Add / Edit / Hide Remote Host**: Accessible from the bottom of the **Agents** sidebar (`+ Add Remote Host`) or **Settings → Agents → Remote Hosts**. In Settings, each remote host can also be toggled **Hide / Show** (`hosts/hosts_local.json`, local-only and never synced to other devices) to hide it from the sidebar and target lists on the current device.
 - **Two-step Wizard**:
   1. **SSH Connection & Auth**: Configure Host/Port/User, optional `ProxyJump` bastion, and authentication mode: System SSH Agent (`ssh_agent`), `~/.ssh/config` alias (`ssh_config`), controller-local private key file (`local_key_file`), or Master Password Vault-encrypted private key PEM (`vault_key`) / password (`vault_password`). Sensitive credentials are stored encrypted in `<AppDataDir>/hosts/hosts_secrets.sfenc` using `core/platform/vault` and never touch disk in plaintext.
-  2. **Probe & Configure Agents**: Automatically detects the remote OS, `$HOME`, and installed built-in agents (Claude Code, OpenCode, Codex, Antigravity, OpenClaw, Copilot, Pi, DeepSeek Harness), letting you toggle and customize remote paths in one step.
+  2. **Probe & Configure Agents**: Automatically detects the remote OS, `$HOME`, and installed built-in agents (Claude Code, OpenCode, Codex, Antigravity, OpenClaw, Copilot, Pi, DeepSeek Harness), supports adding/removing custom remote agents, and lets you configure all remote paths (`PushDir`, `ScanDirs`, `MemoryPath`, `RulesDir`, `AgentsDir`, `MCPConfigPath`).
 - **TOFU Host Key Verification**: First connections require explicit confirmation of the remote SSH public key fingerprint (`HostKeyUntrustedError`); unexpected fingerprint changes are blocked with a security warning (`HostKeyMismatchError`). Trusted fingerprints are saved locally in `hosts/hosts_local.json`.
 
 ### Unified Multi-Host Management Across All Five Resource Domains
@@ -1075,4 +1075,4 @@ Manage AI coding agents and personas hosted on remote Linux, macOS, and Windows 
 
 ---
 
-*Last updated: 2026-12-14*
+*Last updated: 2026-12-16*

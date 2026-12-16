@@ -727,7 +727,7 @@ Locations:
 Remote SSH host configuration is split into three scopes:
 - `hosts/hosts.json` stores portable remote host topology (`id`, `name`, `tags`, `enabled`, `ssh.{host,port,user,authMethod,sshConfigAlias,proxyJump,connectTimeoutSec}`, detected `remoteOs`, `remoteHome`, `autoSyncOnline`, `agents[]`, `personaRoots`, and `personaBindings[]`). It never stores plaintext passwords, private keys, or controller-local file paths.
 - `hosts/hosts_secrets.sfenc` stores Vault-encrypted SSH credentials (`password`, `privateKeyPem`, `passphrase`) keyed by `hostId`. When the vault is locked, hosts using Vault credentials surface as `vault_locked` until unlocked.
-- `hosts/hosts_local.json` stores controller-local private key paths (`localKeyPath`), TOFU-trusted SSH host key fingerprints (`hostKeyFingerprint`), and last connection metadata (`lastConnectedAt`, `lastLatencyMs`).
+- `hosts/hosts_local.json` stores controller-local private key paths (`localKeyPath`), TOFU-trusted SSH host key fingerprints (`hostKeyFingerprint`), local visibility (`hidden`), and last connection metadata (`lastConnectedAt`, `lastLatencyMs`).
 - Read-only snapshots of remote managed state are cached locally under `<AppDataDir>/cache/remote_hosts/<hostId>.json` (excluded from backup under `cache/`).
 
 ## Remote `<remoteHome>/.skillflow/managed_state.json`

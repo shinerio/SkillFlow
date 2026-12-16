@@ -161,3 +161,61 @@ func TestRemoteHostLifecycleVaultTOFUProbeAndMultiControllerState(t *testing.T) 
 	require.Len(t, listB, 1)
 	assert.Equal(t, domain.StateVaultLocked, listB[0].State)
 }
+
+func TestSetHostHiddenIsLocalOnlyAndFiltersVisibleHosts(t *testing.T) {
+	ctx := context.Background()
+	dataDir := t.TempDir()
+	vaultMgr := vault.NewManager(dataDir)
+	store := repository.NewStore(dataDir, dataDir, vaultMgr)
+	svc := remotehostapp.NewService(store, vaultMgr, sshclient.NewPool(time.Minute), eventbus.NewHub())
+	t.Cleanup(svc.Close)
+
+	saved, err := svc.SaveHost(ctx, domain.SaveRemoteHostCommand{
+		Name:    "Remote Box",
+		Enabled: true,
+		SSH: domain.SSHConfig{
+			Host:       "127.0.0.1",
+			Port:       22,
+			User:       "dev",
+			AuthMethod: domain.AuthSSHAgent,
+		},
+	})
+	require.NoError(t, err)
+	assert.False(t, saved.Hidden)
+
+	visible, err := svc.ListVisibleRawHosts()
+	require.NoError(t, err)
+	require.Len(t, visible, 1)
+
+	hiddenSummary, err := svc.SetHostHidden(ctx, saved.ID, true)
+	require.NoError(t, err)
+	assert.True(t, hiddenSummary.Hidden)
+
+	// ListHosts still returns the host (so Settings can unhide it), with Hidden=true.
+	all, err := svc.ListHosts(ctx)
+	require.NoError(t, err)
+	require.Len(t, all, 1)
+	assert.True(t, all[0].Hidden)
+
+	// ListVisibleRawHosts filters it out.
+	visible, err = svc.ListVisibleRawHosts()
+	require.NoError(t, err)
+	assert.Empty(t, visible)
+
+	// hosts.json must not contain the local-only hidden flag; hosts_local.json must contain it.
+	hostsJSON, err := os.ReadFile(filepath.Join(dataDir, "hosts", "hosts.json"))
+	require.NoError(t, err)
+	assert.NotContains(t, string(hostsJSON), `"hidden"`)
+
+	localJSON, err := os.ReadFile(filepath.Join(dataDir, "hosts", "hosts_local.json"))
+	require.NoError(t, err)
+	assert.Contains(t, string(localJSON), `"hidden": true`)
+
+	// Unhiding restores visibility.
+	shownSummary, err := svc.SetHostHidden(ctx, saved.ID, false)
+	require.NoError(t, err)
+	assert.False(t, shownSummary.Hidden)
+	visible, err = svc.ListVisibleRawHosts()
+	require.NoError(t, err)
+	require.Len(t, visible, 1)
+}

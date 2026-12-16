@@ -352,6 +352,8 @@ export const ProbeRemoteHostAgents = (hostID: string) =>
   backendClient.invoke<DiscoveredRemoteAgent[]>('ProbeRemoteHostAgents', hostID)
 export const SaveRemoteHostAgents = (hostID: string, agents: RemoteAgentProfile[]) =>
   backendClient.invoke<RemoteHostSummary>('SaveRemoteHostAgents', hostID, agents)
+export const SetRemoteHostHidden = (hostID: string, hidden: boolean) =>
+  backendClient.invoke<RemoteHostSummary>('SetRemoteHostHidden', hostID, hidden)
 export const SyncOutdatedSkillsToHost = (hostID: string) =>
   backendClient.invoke<BatchTargetOpResult[]>('SyncOutdatedSkillsToHost', hostID)
 export const ReadAgentSkillFile = (agentName: string, skillPath: string) =>
