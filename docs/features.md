@@ -211,36 +211,57 @@ The standalone **Pull from Agents** page is no longer a primary navigation desti
 
 ## 5. Starred Repos
 
-Browse watched Git repositories across three switchable functional panels — **Skills**, **Subagents**, and **MCP** — and import items on demand into **My Skills**, **My Subagents**, or **My MCP** respectively. Direct push to agents is intentionally disallowed from Starred Repos across all three panels.
+Organize starred Git repositories across three built-in functional groups — **Skills**, **Subagents**, and **MCP** — plus any number of **user-created custom groups** for other repository collections. Every top-level group (both built-in and custom) supports **level-2 subgroups** for fine-grained classification, and every starred repository supports a **Markdown note / introduction** that syncs across devices. Direct push to agents remains intentionally disallowed from Starred Repos.
 
-### Panel Tabs
+### Top-Level Groups (Built-in + Custom)
 
-| Tab | Discovery Rule | Import Destination |
-|-----|----------------|--------------------|
-| **Skills** (`/starred`) | Recursively scans directories containing `SKILL.md` / `skill.md` (case-insensitive, including repo root and nested `plugins/<plugin>/skills/<name>` paths) | **My Skills** (`ImportStarSkills`) |
-| **Subagents** (`/starred/subagent`) | Recursively scans `.md` files with valid YAML frontmatter (`name` + `description`), skipping `SKILL.md` | **My Subagents** (`ImportStarSubagents`) |
-| **MCP** (`/starred/mcp`) | Discovers MCP server definitions from `.mcp.json` / `mcp.json` / dedicated MCP JSON files and fenced JSON code blocks containing `mcpServers` / `servers` / `mcp` inside Markdown files (e.g. `README.md`), stripping placeholder secret values automatically | **My MCP** (`ImportStarMCPServers`) |
+| Group | Discovery Rule | Import / Detail Behavior |
+|-------|----------------|--------------------------|
+| **Skills** (`/starred`) | Recursively scans directories containing `SKILL.md` / `skill.md` (case-insensitive, including repo root and nested `plugins/<plugin>/skills/<name>` paths) | Imports to **My Skills** (`ImportStarSkills`) |
+| **Subagents** (`/starred/subagent`) | Recursively scans `.md` files with valid YAML frontmatter (`name` + `description`), skipping `SKILL.md` | Imports to **My Subagents** (`ImportStarSubagents`) |
+| **MCP** (`/starred/mcp`) | Discovers MCP server definitions from `.mcp.json` / `mcp.json` / dedicated MCP JSON files and fenced JSON code blocks containing `mcpServers` / `servers` / `mcp` inside Markdown files (e.g. `README.md`), stripping placeholder secret values automatically | Imports to **My MCP** (`ImportStarMCPServers`) |
+| **Custom Groups** (`/starred/<groupId>`) | Bookmark-only collection (no local `git clone` or scanner required) | Click any repo card to open its **Markdown Note** preview/editor drawer |
 
-- The same Git repository URL can be starred independently in multiple tabs (for example a monorepo containing skills, subagents, and MCP configs); all tabs share one local clone cache under `repoCacheDir` and deduplicate Git updates.
-- Recursive repo scanning is bounded by the configurable **Remote Repo Recursive Scan Depth** setting in **Settings → General** (default `5`, saved range `1-20`).
+- Click the **+** button next to the group tabs to create a new custom top-level group (`CreateStarRepoGroup`). When a custom group is active, open the **Manage current group** (`...`) menu next to the tabs to **Rename Group** (`RenameStarRepoGroup`) or **Delete Group** (`DeleteStarRepoGroup`, removing the group and its starred entries after confirmation). Built-in groups cannot be renamed or deleted.
+- The same repository URL can be starred independently in multiple groups (each with its own subgroup and Markdown note); built-in groups share one local clone cache under `repoCacheDir` and deduplicate Git updates.
+- Recursive repo scanning for built-in groups is bounded by the configurable **Remote Repo Recursive Scan Depth** setting in **Settings → General** (default `5`, saved range `1-20`).
+
+### Level-2 Subgroups (Available in Every Group)
+
+- Every top-level group — **Skills**, **Subagents**, **MCP**, and every **custom group** — displays a left **Subgroup Sidebar** in the top-level view:
+  - **All** shows all repositories in the active top-level group with total count.
+  - **Uncategorized** appears once subgroups exist and filters repositories without a subgroup.
+  - Click **+ New Subgroup** (`CreateStarRepoSubGroup`) to add a level-2 subgroup inside the active group.
+  - Use the row hover menu (`...`) or right-click context menu on any subgroup to **Rename** (`RenameStarRepoSubGroup`, updating member repos atomically) or **Delete** (`DeleteStarRepoSubGroup`, moving member repos back to **Uncategorized** without deleting the repositories themselves).
+- Assign or move repositories between subgroups (`MoveStarRepoSubGroup`) in three ways:
+  - Choose a subgroup in the **Add Repository** dialog (defaults to the currently selected subgroup).
+  - Drag and drop a repository card onto any subgroup (or **Uncategorized**) in the left sidebar.
+  - Use the **Move to subgroup** (`FolderInput`) button on the repo card or the subgroup selector inside the **Repository Note** drawer.
+- In built-in groups' **Flat** view, selecting a subgroup filters the flattened skill / subagent / MCP grid to items belonging to repositories in that subgroup.
+
+### Per-Repository Markdown Notes
+
+- Every starred repository across both built-in and custom groups supports an optional Markdown note (`UpdateStarRepoNote`), synced in `star_repos.json`.
+- Repo cards display a compact 2-line plain-text summary when a note is present and highlight the **Note** (`FileText`) icon button.
+- Click the **Note** button on any repo card, the **Note** button in a built-in repo detail toolbar, or any repo card inside a custom group to open the right-side **Repository Note Drawer** with **Preview** (rendered Markdown) and **Edit** (monospace Markdown editor with `Cmd/Ctrl + S` save and unsaved-changes guard) tabs, plus inline subgroup switching.
 
 ### View Modes
 
 | Mode | Icon | Description |
 |------|------|-------------|
-| **Folder** | Folder | Grid of repo cards for the active panel; click a card to drill into its discovered items |
-| **Flat** | LayoutGrid | All discovered items across all repos in the active panel shown in a single grid |
+| **Folder** | Folder | Grid of repo cards for the active group; click a built-in card to drill into discovered items, or a custom-group card to open its Markdown note drawer |
+| **Flat** *(built-in groups only)* | LayoutGrid | All discovered items across repos in the active group (and selected subgroup) shown in a single grid |
 
 ### Toolbar (Normal Mode)
 
 | Button | Action |
 |--------|--------|
-| **Panel Tabs** (`Skills` / `Subagents` / `MCP`) | Switches between the three starred repository panels (top-level view) |
-| **Search input** | Visible in flat view and repo detail view; filters the current grid by name/description/command |
-| **Sort toggle** | Visible in flat view and repo detail view; switches the current grid between **A-Z** and **Z-A** |
-| **Batch Import** (CheckSquare) | Enters select mode when an item grid is visible |
-| **Update All** (RefreshCw) | `UpdateStarredReposByKind(kind)` — clones/pulls all repos in the active panel; icon spins while syncing |
-| **Add Repository** (Plus, accent primary) | Opens "Add Repository" dialog for the active panel (`AddStarredRepoByKind`) |
+| **Group Tabs** (`Skills` / `Subagents` / `MCP` / custom groups) + **+** / **...** | Switch top-level groups, create custom groups, and rename/delete the active custom group |
+| **Search input** | In folder / custom-group view, filters repos by name, URL, subgroup, or Markdown note; in flat / repo detail view, filters discovered items by name/description/command |
+| **Sort toggle** | Visible in flat view and repo detail view; switches the current item grid between **A-Z** and **Z-A** |
+| **Batch Import** (CheckSquare) | Enters select mode when a built-in item grid is visible |
+| **Update All** (RefreshCw) | *(Built-in groups only)* `UpdateStarredReposByKind(kind)` — clones/pulls all repos in the active group; icon spins while syncing |
+| **Add Repository** (Plus, accent primary) | Opens "Add Repository" dialog for the active group (`AddStarredRepoByKind(kind, url, subGroup, note)`) |
 
 ### Toolbar (Select Mode)
 
@@ -250,16 +271,19 @@ Browse watched Git repositories across three switchable functional panels — **
 | **Import to My Skills / My Subagents / My MCP (n)** | Opens the library import dialog for the active panel |
 | **Cancel** | Exits select mode |
 
-Select mode across all three panels keeps only library import (**Import to My Skills**, **Import to My Subagents**, **Import to My MCP**). Direct push to agents is not allowed; install or distribute items to agents afterwards from **My Skills**, **My Subagents**, or **My MCP**.
+Select mode across all three built-in panels keeps only library import (**Import to My Skills**, **Import to My Subagents**, **Import to My MCP**). Direct push to agents is not allowed; install or distribute items to agents afterwards from **My Skills**, **My Subagents**, or **My MCP**.
 
-### Repo Card (Folder View)
+### Repo Card (Folder View & Custom Groups)
 
-- Click to open the discovered item list for that repo (`/starred/<kind>/<repoEncoded>`).
-- Card header highlights the repo host (for example `github.com`) and shows a compact count (`N skills` / `N subagents` / `N MCP`).
+- Built-in groups: click to open the discovered item list for that repo (`/starred/<kind>/<repoEncoded>`). Custom groups: click to open the **Repository Note Drawer**.
+- Draggable onto any subgroup in the left sidebar to reorganize.
+- Card header highlights the repo host (for example `github.com`), active subgroup badge (when set), and a compact item count (`N skills` / `N subagents` / `N MCP`) for built-in groups, plus a 2-line preview of the Markdown note if present.
+- **Note** (FileText icon) — opens the Markdown note preview/editor drawer for this repo.
+- **Move to subgroup** (FolderInput icon, shown when subgroups exist) — quick menu to move the repo to any subgroup or **Uncategorized**.
 - **Open in Browser** (ExternalLink icon) — opens repo URL in default browser.
-- **Update** (RefreshCw icon) — `UpdateStarredRepo(url)` — pulls latest commits.
-- **Delete** (Trash2 icon, red on hover) — `RemoveStarredRepoByKind(kind, url)` — removes from the active panel's starred list.
-- Shows last sync time and any sync error below the repo name.
+- **Update** (RefreshCw icon, built-in groups only) — `UpdateStarredRepo(url)` — pulls latest commits.
+- **Delete** (Trash2 icon, red on hover) — `RemoveStarredRepoByKind(kind, url)` — removes from the active group's starred list.
+- Built-in group cards also show last sync time and any sync error below the repo source.
 
 ### Builtin Starter Repos Initialization
 
@@ -310,10 +334,10 @@ Older versions supported **pushing directly to agents** from Starred Repos witho
 ### Add Repo Dialog
 
 - URL input (HTTPS or SSH format); Enter key triggers add.
-- **"Add"** button — `AddStarredRepoByKind(kind, url)`.
-- If the repo requires HTTP authentication, an **HTTP Auth Dialog** appears automatically.
-- If SSH auth fails, an **SSH Auth Error Dialog** explains required setup.
-- Shows clone-in-progress state ("Cloning…").
+- Optional **Subgroup** selector (shown when the active group has level-2 subgroups; defaults to the currently selected subgroup).
+- Optional **Markdown Note** textarea for recording a repo introduction right away.
+- **"Add"** button — `AddStarredRepoByKind(kind, url, subGroup, note)`.
+- Built-in groups clone the repo locally and automatically prompt the **HTTP Auth Dialog** or **SSH Auth Error Dialog** if authentication is required. Custom groups save the bookmark, subgroup, and note immediately without running `git clone`.
 
 ### HTTP Auth Dialog
 
@@ -1075,4 +1099,4 @@ Manage AI coding agents and personas hosted on remote Linux, macOS, and Windows 
 
 ---
 
-*Last updated: 2026-12-16*
+*Last updated: 2026-12-19*

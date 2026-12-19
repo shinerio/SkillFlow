@@ -201,30 +201,69 @@ func migrateStarReposFile(path string) error {
 		return fmt.Errorf("read %s: %w", filepath.Base(path), err)
 	}
 
-	var payload []map[string]any
+	trimmed := strings.TrimSpace(string(data))
+	if trimmed == "" {
+		return nil
+	}
+
+	// Legacy format: top-level JSON array of repo objects. Rewrite in place to
+	// the canonical catalog object { "groups": [...], "repos": [...] }.
+	if strings.HasPrefix(trimmed, "[") {
+		var legacyRepos []map[string]any
+		if err := json.Unmarshal(data, &legacyRepos); err != nil {
+			return fmt.Errorf("parse %s: %w", filepath.Base(path), err)
+		}
+		if legacyRepos == nil {
+			legacyRepos = []map[string]any{}
+		}
+		normalizeStarRepoEntries(legacyRepos)
+		canonical := map[string]any{
+			"groups": defaultStarRepoGroupEntries(),
+			"repos":  legacyRepos,
+		}
+		encoded, err := json.MarshalIndent(canonical, "", "  ")
+		if err != nil {
+			return fmt.Errorf("encode %s: %w", filepath.Base(path), err)
+		}
+		return writeFileAtomically(path, encoded, 0o644)
+	}
+
+	var payload map[string]any
 	if err := json.Unmarshal(data, &payload); err != nil {
 		return fmt.Errorf("parse %s: %w", filepath.Base(path), err)
 	}
 
 	changed := false
-	for _, repo := range payload {
-		if _, ok := repo["localDir"]; ok {
-			delete(repo, "localDir")
+	if rawGroups, ok := payload["groups"].([]any); ok {
+		normalizedGroups, groupsChanged := normalizeStarRepoGroupEntries(rawGroups)
+		if groupsChanged {
+			payload["groups"] = normalizedGroups
 			changed = true
 		}
-		rawKind, _ := repo["kind"].(string)
-		switch strings.ToLower(strings.TrimSpace(rawKind)) {
-		case "skill", "subagent", "mcp":
-			normalized := strings.ToLower(strings.TrimSpace(rawKind))
-			if rawKind != normalized {
-				repo["kind"] = normalized
-				changed = true
-			}
-		default:
-			repo["kind"] = "skill"
-			changed = true
-		}
+	} else {
+		payload["groups"] = defaultStarRepoGroupEntries()
+		changed = true
 	}
+
+	if rawRepos, ok := payload["repos"].([]any); ok {
+		repos := make([]map[string]any, 0, len(rawRepos))
+		for _, item := range rawRepos {
+			if m, ok := item.(map[string]any); ok {
+				repos = append(repos, m)
+			}
+		}
+		if normalizeStarRepoEntries(repos) {
+			changed = true
+		}
+		if len(repos) != len(rawRepos) {
+			payload["repos"] = repos
+			changed = true
+		}
+	} else {
+		payload["repos"] = []map[string]any{}
+		changed = true
+	}
+
 	if !changed {
 		return nil
 	}
@@ -234,6 +273,125 @@ func migrateStarReposFile(path string) error {
 		return fmt.Errorf("encode %s: %w", filepath.Base(path), err)
 	}
 	return writeFileAtomically(path, encoded, 0o644)
+}
+
+func defaultStarRepoGroupEntries() []map[string]any {
+	return []map[string]any{
+		{"id": "skill", "builtin": true},
+		{"id": "subagent", "builtin": true},
+		{"id": "mcp", "builtin": true},
+	}
+}
+
+func normalizeStarRepoGroupEntries(raw []any) ([]map[string]any, bool) {
+	builtinOrder := []string{"skill", "subagent", "mcp"}
+	builtinSubs := map[string][]string{}
+	customGroups := make([]map[string]any, 0)
+	seenCustom := map[string]struct{}{}
+
+	for _, item := range raw {
+		entry, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		rawID, _ := entry["id"].(string)
+		trimmedID := strings.TrimSpace(rawID)
+		if trimmedID == "" {
+			continue
+		}
+		lowerID := strings.ToLower(trimmedID)
+		var subs []string
+		if rawSubs, ok := entry["subGroups"].([]any); ok {
+			seenSub := map[string]struct{}{}
+			for _, s := range rawSubs {
+				if str, ok := s.(string); ok {
+					trimmedSub := strings.TrimSpace(str)
+					if trimmedSub == "" {
+						continue
+					}
+					subKey := strings.ToLower(trimmedSub)
+					if _, exists := seenSub[subKey]; exists {
+						continue
+					}
+					seenSub[subKey] = struct{}{}
+					subs = append(subs, trimmedSub)
+				}
+			}
+		}
+		if lowerID == "skill" || lowerID == "subagent" || lowerID == "mcp" {
+			builtinSubs[lowerID] = subs
+			continue
+		}
+		name, _ := entry["name"].(string)
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		if _, exists := seenCustom[lowerID]; exists {
+			continue
+		}
+		seenCustom[lowerID] = struct{}{}
+		custom := map[string]any{
+			"id":      trimmedID,
+			"name":    name,
+			"builtin": false,
+		}
+		if len(subs) > 0 {
+			custom["subGroups"] = subs
+		}
+		customGroups = append(customGroups, custom)
+	}
+
+	out := make([]map[string]any, 0, len(builtinOrder)+len(customGroups))
+	for _, id := range builtinOrder {
+		entry := map[string]any{
+			"id":      id,
+			"builtin": true,
+		}
+		if subs := builtinSubs[id]; len(subs) > 0 {
+			entry["subGroups"] = subs
+		}
+		out = append(out, entry)
+	}
+	out = append(out, customGroups...)
+
+	origEncoded, err1 := json.Marshal(raw)
+	outEncoded, err2 := json.Marshal(out)
+	if err1 != nil || err2 != nil {
+		return out, true
+	}
+	return out, string(origEncoded) != string(outEncoded)
+}
+
+func normalizeStarRepoEntries(repos []map[string]any) bool {
+	changed := false
+	for _, repo := range repos {
+		if _, ok := repo["localDir"]; ok {
+			delete(repo, "localDir")
+			changed = true
+		}
+		rawKind, _ := repo["kind"].(string)
+		trimmed := strings.TrimSpace(rawKind)
+		lower := strings.ToLower(trimmed)
+		switch lower {
+		case "", "skill":
+			if rawKind != "skill" {
+				repo["kind"] = "skill"
+				changed = true
+			}
+		case "subagent", "mcp":
+			if rawKind != lower {
+				repo["kind"] = lower
+				changed = true
+			}
+		default:
+			if rawKind != trimmed {
+				repo["kind"] = trimmed
+				changed = true
+			}
+		}
+	}
+	return changed
 }
 
 // renameAgentNames renames the legacy Gemini CLI built-in entry in an agents

@@ -1,6 +1,9 @@
 package main
 
-import "github.com/shinerio/skillflow/core/orchestration"
+import (
+	"github.com/shinerio/skillflow/core/orchestration"
+	"github.com/shinerio/skillflow/core/platform/upgrade"
+)
 
 type cloudRestoreState = orchestration.RestoreState
 
@@ -17,6 +20,9 @@ func (a *App) captureCloudRestoreState() cloudRestoreState {
 }
 
 func (a *App) handleRestoredCloudState(before cloudRestoreState, source string) error {
+	if err := upgrade.Run(a.dataDir()); err != nil {
+		a.logErrorf("post-restore upgrade cutover failed: source=%s err=%v", source, err)
+	}
 	a.reloadStateFromDisk()
 
 	_, err := a.newOrchestrationService().CompensateRestore(a.ctx, orchestration.RestoreCompensationCommand{

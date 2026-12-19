@@ -6,12 +6,12 @@ export function AddLibrarySkillsToPersona(arg1, arg2) {
   return window['go']['main']['App']['AddLibrarySkillsToPersona'](arg1, arg2);
 }
 
-export function AddStarredRepoByKind(arg1, arg2) {
-  return window['go']['main']['App']['AddStarredRepoByKind'](arg1, arg2);
+export function AddStarredRepoByKind(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['AddStarredRepoByKind'](arg1, arg2, arg3, arg4);
 }
 
-export function AddStarredRepoWithCredentialsByKind(arg1, arg2, arg3, arg4) {
-  return window['go']['main']['App']['AddStarredRepoWithCredentialsByKind'](arg1, arg2, arg3, arg4);
+export function AddStarredRepoWithCredentialsByKind(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['main']['App']['AddStarredRepoWithCredentialsByKind'](arg1, arg2, arg3, arg4, arg5, arg6);
 }
 
 export function AdoptPersona(arg1) {
@@ -78,6 +78,14 @@ export function CreatePromptCategory(arg1) {
   return window['go']['main']['App']['CreatePromptCategory'](arg1);
 }
 
+export function CreateStarRepoGroup(arg1) {
+  return window['go']['main']['App']['CreateStarRepoGroup'](arg1);
+}
+
+export function CreateStarRepoSubGroup(arg1, arg2) {
+  return window['go']['main']['App']['CreateStarRepoSubGroup'](arg1, arg2);
+}
+
 export function DeleteAgentSkill(arg1, arg2) {
   return window['go']['main']['App']['DeleteAgentSkill'](arg1, arg2);
 }
@@ -116,6 +124,14 @@ export function DeleteRemoteHost(arg1, arg2) {
 
 export function DeleteSkills(arg1) {
   return window['go']['main']['App']['DeleteSkills'](arg1);
+}
+
+export function DeleteStarRepoGroup(arg1) {
+  return window['go']['main']['App']['DeleteStarRepoGroup'](arg1);
+}
+
+export function DeleteStarRepoSubGroup(arg1, arg2) {
+  return window['go']['main']['App']['DeleteStarRepoSubGroup'](arg1, arg2);
 }
 
 export function DeleteSubagent(arg1) {
@@ -366,6 +382,10 @@ export function ListSkills() {
   return window['go']['main']['App']['ListSkills']();
 }
 
+export function ListStarRepoGroups() {
+  return window['go']['main']['App']['ListStarRepoGroups']();
+}
+
 export function ListStarredReposByKind(arg1) {
   return window['go']['main']['App']['ListStarredReposByKind'](arg1);
 }
@@ -392,6 +412,10 @@ export function MovePromptCategory(arg1, arg2) {
 
 export function MoveSkillCategory(arg1, arg2) {
   return window['go']['main']['App']['MoveSkillCategory'](arg1, arg2);
+}
+
+export function MoveStarRepoSubGroup(arg1, arg2, arg3) {
+  return window['go']['main']['App']['MoveStarRepoSubGroup'](arg1, arg2, arg3);
 }
 
 export function OpenAppDataDir() {
@@ -502,6 +526,14 @@ export function RenamePromptCategory(arg1, arg2) {
   return window['go']['main']['App']['RenamePromptCategory'](arg1, arg2);
 }
 
+export function RenameStarRepoGroup(arg1, arg2) {
+  return window['go']['main']['App']['RenameStarRepoGroup'](arg1, arg2);
+}
+
+export function RenameStarRepoSubGroup(arg1, arg2, arg3) {
+  return window['go']['main']['App']['RenameStarRepoSubGroup'](arg1, arg2, arg3);
+}
+
 export function ResolveGitConflict(arg1) {
   return window['go']['main']['App']['ResolveGitConflict'](arg1);
 }
@@ -586,6 +618,10 @@ export function SetPersonaAutoSyncOnHost(arg1, arg2, arg3) {
   return window['go']['main']['App']['SetPersonaAutoSyncOnHost'](arg1, arg2, arg3);
 }
 
+export function SetRemoteHostHidden(arg1, arg2) {
+  return window['go']['main']['App']['SetRemoteHostHidden'](arg1, arg2);
+}
+
 export function SetSkippedUpdateVersion(arg1) {
   return window['go']['main']['App']['SetSkippedUpdateVersion'](arg1);
 }
@@ -656,6 +692,10 @@ export function UpdateMCPServerAgents(arg1, arg2, arg3) {
 
 export function UpdatePrompt(arg1, arg2, arg3, arg4, arg5, arg6, arg7) {
   return window['go']['main']['App']['UpdatePrompt'](arg1, arg2, arg3, arg4, arg5, arg6, arg7);
+}
+
+export function UpdateStarRepoNote(arg1, arg2, arg3) {
+  return window['go']['main']['App']['UpdateStarRepoNote'](arg1, arg2, arg3);
 }
 
 export function UpdateStarredRepo(arg1) {

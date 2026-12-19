@@ -34,72 +34,131 @@ func NewStarRepoStorageWithBuiltinsAndCacheDir(path string, builtinRepoURLs []st
 }
 
 func (s *StarRepoStorage) Load() ([]sourcedomain.StarRepo, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	data, err := os.ReadFile(s.path)
-	if errors.Is(err, os.ErrNotExist) {
-		if len(s.builtinRepoURLs) == 0 {
-			return nil, nil
-		}
-		repos, buildErr := s.buildBuiltinReposLocked()
-		if buildErr != nil {
-			return nil, buildErr
-		}
-		if err := s.saveLocked(repos); err != nil {
-			return nil, err
-		}
-		return repos, nil
-	}
+	catalog, err := s.LoadCatalog()
 	if err != nil {
 		return nil, err
 	}
-	var repos []sourcedomain.StarRepo
-	if err := json.Unmarshal(data, &repos); err != nil {
-		return repos, err
-	}
-	localState, localErr := s.loadLocalStateLocked()
-	if localErr != nil {
-		return nil, localErr
-	}
-	changed := false
-	for i := range repos {
-		normalizedKind := sourcedomain.NormalizeStarRepoKind(repos[i].Kind)
-		if repos[i].Kind != normalizedKind {
-			repos[i].Kind = normalizedKind
-			changed = true
-		}
-		if s.resolveLocalDir(&repos[i]) {
-			changed = true
-		}
-		if !repos[i].LastSync.IsZero() || strings.TrimSpace(repos[i].SyncError) != "" {
-			changed = true
-		}
-		if local, ok := localState[s.localStateKey(repos[i])]; ok {
-			repos[i].LastSync = local.LastSync
-			repos[i].SyncError = local.SyncError
-		}
-	}
-	if changed {
-		if err := s.saveLocked(repos); err != nil {
-			return nil, err
-		}
-	}
-	return repos, nil
+	return catalog.Repos, nil
 }
 
 func (s *StarRepoStorage) Save(repos []sourcedomain.StarRepo) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.saveLocked(repos)
+
+	groups := sourcedomain.DefaultStarRepoGroups()
+	if data, err := os.ReadFile(s.path); err == nil {
+		var existing sourcedomain.StarRepoCatalog
+		if unmarshalErr := json.Unmarshal(data, &existing); unmarshalErr == nil {
+			groups = normalizeStarRepoGroups(existing.Groups)
+		}
+	}
+	return s.saveCatalogLocked(sourcedomain.StarRepoCatalog{
+		Groups: groups,
+		Repos:  repos,
+	})
 }
 
-func (s *StarRepoStorage) saveLocked(repos []sourcedomain.StarRepo) error {
+func (s *StarRepoStorage) LoadCatalog() (sourcedomain.StarRepoCatalog, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.loadCatalogLocked()
+}
+
+func (s *StarRepoStorage) SaveCatalog(catalog sourcedomain.StarRepoCatalog) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.saveCatalogLocked(catalog)
+}
+
+func (s *StarRepoStorage) loadCatalogLocked() (sourcedomain.StarRepoCatalog, error) {
+	data, err := os.ReadFile(s.path)
+	if errors.Is(err, os.ErrNotExist) {
+		groups := sourcedomain.DefaultStarRepoGroups()
+		if len(s.builtinRepoURLs) == 0 {
+			return sourcedomain.StarRepoCatalog{Groups: groups}, nil
+		}
+		repos, buildErr := s.buildBuiltinReposLocked()
+		if buildErr != nil {
+			return sourcedomain.StarRepoCatalog{}, buildErr
+		}
+		catalog := sourcedomain.StarRepoCatalog{
+			Groups: groups,
+			Repos:  repos,
+		}
+		if err := s.saveCatalogLocked(catalog); err != nil {
+			return sourcedomain.StarRepoCatalog{}, err
+		}
+		return catalog, nil
+	}
+	if err != nil {
+		return sourcedomain.StarRepoCatalog{}, err
+	}
+
+	var catalog sourcedomain.StarRepoCatalog
+	if err := json.Unmarshal(data, &catalog); err != nil {
+		return sourcedomain.StarRepoCatalog{}, err
+	}
+
+	localState, localErr := s.loadLocalStateLocked()
+	if localErr != nil {
+		return sourcedomain.StarRepoCatalog{}, localErr
+	}
+
+	changed := false
+	normalizedGroups := normalizeStarRepoGroups(catalog.Groups)
+	if !groupsEqual(catalog.Groups, normalizedGroups) {
+		catalog.Groups = normalizedGroups
+		changed = true
+	}
+
+	for i := range catalog.Repos {
+		normalizedKind := sourcedomain.NormalizeStarRepoKind(catalog.Repos[i].Kind)
+		if catalog.Repos[i].Kind != normalizedKind {
+			catalog.Repos[i].Kind = normalizedKind
+			changed = true
+		}
+		trimmedSubGroup := strings.TrimSpace(catalog.Repos[i].SubGroup)
+		if catalog.Repos[i].SubGroup != trimmedSubGroup {
+			catalog.Repos[i].SubGroup = trimmedSubGroup
+			changed = true
+		}
+		if s.resolveLocalDir(&catalog.Repos[i]) {
+			changed = true
+		}
+		if !catalog.Repos[i].LastSync.IsZero() || strings.TrimSpace(catalog.Repos[i].SyncError) != "" {
+			changed = true
+		}
+		if catalog.Repos[i].Kind.IsBuiltin() {
+			if local, ok := localState[s.localStateKey(catalog.Repos[i])]; ok {
+				catalog.Repos[i].LastSync = local.LastSync
+				catalog.Repos[i].SyncError = local.SyncError
+			}
+		} else {
+			catalog.Repos[i].LastSync = time.Time{}
+			catalog.Repos[i].SyncError = ""
+		}
+	}
+
+	if changed {
+		if err := s.saveCatalogLocked(catalog); err != nil {
+			return sourcedomain.StarRepoCatalog{}, err
+		}
+	}
+	return catalog, nil
+}
+
+func (s *StarRepoStorage) saveCatalogLocked(catalog sourcedomain.StarRepoCatalog) error {
+	groups := normalizeStarRepoGroups(catalog.Groups)
+	repos := catalog.Repos
 	if repos == nil {
 		repos = []sourcedomain.StarRepo{}
 	}
-	snapshot := make([]syncedStarRepo, len(repos))
+	snapshot := syncedStarRepoCatalog{
+		Groups: groups,
+		Repos:  make([]syncedStarRepo, len(repos)),
+	}
 	for i := range repos {
-		snapshot[i] = s.serializedRepo(repos[i])
+		snapshot.Repos[i] = s.serializedRepo(repos[i])
 	}
 	data, err := json.MarshalIndent(snapshot, "", "  ")
 	if err != nil {
@@ -130,20 +189,117 @@ func (s *StarRepoStorage) saveLocked(repos []sourcedomain.StarRepo) error {
 	return s.saveLocalStateLocked(repos)
 }
 
+type syncedStarRepoCatalog struct {
+	Groups []sourcedomain.StarRepoGroup `json:"groups"`
+	Repos  []syncedStarRepo             `json:"repos"`
+}
+
 type syncedStarRepo struct {
-	Kind   sourcedomain.StarRepoKind `json:"kind"`
-	URL    string                    `json:"url"`
-	Name   string                    `json:"name"`
-	Source string                    `json:"source"`
+	Kind     sourcedomain.StarRepoKind `json:"kind"`
+	SubGroup string                    `json:"subGroup,omitempty"`
+	Note     string                    `json:"note,omitempty"`
+	URL      string                    `json:"url"`
+	Name     string                    `json:"name"`
+	Source   string                    `json:"source"`
 }
 
 func (s *StarRepoStorage) serializedRepo(repo sourcedomain.StarRepo) syncedStarRepo {
 	return syncedStarRepo{
-		Kind:   sourcedomain.NormalizeStarRepoKind(repo.Kind),
-		URL:    repo.URL,
-		Name:   repo.Name,
-		Source: repo.Source,
+		Kind:     sourcedomain.NormalizeStarRepoKind(repo.Kind),
+		SubGroup: strings.TrimSpace(repo.SubGroup),
+		Note:     repo.Note,
+		URL:      repo.URL,
+		Name:     repo.Name,
+		Source:   repo.Source,
 	}
+}
+
+func normalizeStarRepoGroups(groups []sourcedomain.StarRepoGroup) []sourcedomain.StarRepoGroup {
+	builtinSubGroups := map[sourcedomain.StarRepoKind][]string{}
+	customGroups := make([]sourcedomain.StarRepoGroup, 0)
+	seenCustom := map[string]struct{}{}
+
+	for _, group := range groups {
+		id, err := sourcedomain.ParseStarRepoKind(string(group.ID))
+		if err != nil {
+			continue
+		}
+		cleanSubs := normalizeSubGroups(group.SubGroups)
+		if id.IsBuiltin() {
+			builtinSubGroups[id] = cleanSubs
+			continue
+		}
+		name := strings.TrimSpace(group.Name)
+		if name == "" {
+			continue
+		}
+		key := strings.ToLower(string(id))
+		if _, exists := seenCustom[key]; exists {
+			continue
+		}
+		seenCustom[key] = struct{}{}
+		customGroups = append(customGroups, sourcedomain.StarRepoGroup{
+			ID:        id,
+			Name:      name,
+			Builtin:   false,
+			SubGroups: cleanSubs,
+		})
+	}
+
+	out := make([]sourcedomain.StarRepoGroup, 0, len(sourcedomain.BuiltinStarRepoKinds())+len(customGroups))
+	for _, builtinID := range sourcedomain.BuiltinStarRepoKinds() {
+		out = append(out, sourcedomain.StarRepoGroup{
+			ID:        builtinID,
+			Builtin:   true,
+			SubGroups: builtinSubGroups[builtinID],
+		})
+	}
+	out = append(out, customGroups...)
+	return out
+}
+
+func normalizeSubGroups(subGroups []string) []string {
+	if len(subGroups) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(subGroups))
+	seen := map[string]struct{}{}
+	for _, raw := range subGroups {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			continue
+		}
+		key := strings.ToLower(trimmed)
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, trimmed)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func groupsEqual(a, b []sourcedomain.StarRepoGroup) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].ID != b[i].ID || a[i].Name != b[i].Name || a[i].Builtin != b[i].Builtin {
+			return false
+		}
+		if len(a[i].SubGroups) != len(b[i].SubGroups) {
+			return false
+		}
+		for j := range a[i].SubGroups {
+			if a[i].SubGroups[j] != b[i].SubGroups[j] {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 type localRepoState struct {
@@ -168,6 +324,9 @@ func (s *StarRepoStorage) localStateKey(repo sourcedomain.StarRepo) string {
 func (s *StarRepoStorage) saveLocalStateLocked(repos []sourcedomain.StarRepo) error {
 	snapshot := starReposLocalSnapshot{Repos: map[string]localRepoState{}}
 	for _, repo := range repos {
+		if !sourcedomain.NormalizeStarRepoKind(repo.Kind).IsBuiltin() {
+			continue
+		}
 		if repo.LastSync.IsZero() && strings.TrimSpace(repo.SyncError) == "" {
 			continue
 		}
@@ -231,13 +390,14 @@ func (s *StarRepoStorage) loadLocalStateLocked() (map[string]localRepoState, err
 }
 
 func (s *StarRepoStorage) resolveLocalDir(repo *sourcedomain.StarRepo) bool {
-	derived := s.derivedLocalDir(repo.URL)
-	if strings.TrimSpace(repo.LocalDir) == "" {
-		repo.LocalDir = derived
-		return false
+	hadLocalDir := strings.TrimSpace(repo.LocalDir) != ""
+	if !repo.Kind.IsBuiltin() {
+		repo.LocalDir = ""
+		return hadLocalDir
 	}
+	derived := s.derivedLocalDir(repo.URL)
 	repo.LocalDir = derived
-	return true
+	return hadLocalDir
 }
 
 func (s *StarRepoStorage) derivedLocalDir(repoURL string) string {

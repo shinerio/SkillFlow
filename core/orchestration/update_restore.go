@@ -14,6 +14,7 @@ import (
 	"github.com/shinerio/skillflow/core/platform/git"
 	"github.com/shinerio/skillflow/core/shared/logicalkey"
 	skilldomain "github.com/shinerio/skillflow/core/skillcatalog/domain"
+	sourcedomain "github.com/shinerio/skillflow/core/skillsource/domain"
 )
 
 type UpdateInstalledSkillCommand struct {
@@ -369,6 +370,9 @@ func (s *Service) cloneNewlyRestoredStarredRepos(ctx context.Context, before Res
 	failed := 0
 	changed := false
 	for i := range repos {
+		if !sourcedomain.NormalizeStarRepoKind(repos[i].Kind).IsBuiltin() || strings.TrimSpace(repos[i].LocalDir) == "" {
+			continue
+		}
 		repoKey := restoreRepoKey(repos[i].URL)
 		if repoKey == "" {
 			continue

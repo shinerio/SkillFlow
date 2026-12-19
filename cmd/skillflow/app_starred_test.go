@@ -166,3 +166,67 @@ func TestStarredMCPDiscoveryAndLibraryOnlyImport(t *testing.T) {
 	require.Len(t, entriesAfter, 1)
 	assert.True(t, entriesAfter[0].Imported)
 }
+
+func TestStarredCustomGroupsSubGroupsAndMarkdownNotes(t *testing.T) {
+	app, _, _ := newStarredTestApp(t)
+
+	// Built-in groups exist initially.
+	groups, err := app.ListStarRepoGroups()
+	require.NoError(t, err)
+	require.Len(t, groups, 3)
+
+	// Create a subgroup inside built-in skill group.
+	require.NoError(t, app.CreateStarRepoSubGroup("skill", "Official"))
+	require.NoError(t, app.starStorage.Save([]sourcedomain.StarRepo{
+		{
+			Kind:   sourcedomain.StarRepoKindSkill,
+			URL:    "https://github.com/octo/skills",
+			Name:   "octo/skills",
+			Source: "github.com/octo/skills",
+		},
+	}))
+	moved, err := app.MoveStarRepoSubGroup("skill", "https://github.com/octo/skills", "Official")
+	require.NoError(t, err)
+	assert.Equal(t, "Official", moved.SubGroup)
+
+	noted, err := app.UpdateStarRepoNote("skill", "https://github.com/octo/skills", "# Skills Note\n- Item 1")
+	require.NoError(t, err)
+	assert.Equal(t, "# Skills Note\n- Item 1", noted.Note)
+
+	// Create custom group, add subgroup, add repo without git clone.
+	customGroup, err := app.CreateStarRepoGroup("AI Tools")
+	require.NoError(t, err)
+	assert.False(t, customGroup.Builtin)
+	assert.Equal(t, "AI Tools", customGroup.Name)
+
+	require.NoError(t, app.CreateStarRepoSubGroup(string(customGroup.ID), "Frameworks"))
+	added, err := app.AddStarredRepoByKind(string(customGroup.ID), "https://github.com/example/framework", "Frameworks", "## Framework\nDocs")
+	require.NoError(t, err)
+	assert.Equal(t, "Frameworks", added.SubGroup)
+	assert.Equal(t, "## Framework\nDocs", added.Note)
+	assert.Empty(t, added.LocalDir)
+
+	// Rename subgroup and verify repo updated.
+	require.NoError(t, app.RenameStarRepoSubGroup(string(customGroup.ID), "Frameworks", "Libraries"))
+	customRepos, err := app.ListStarredReposByKind(string(customGroup.ID))
+	require.NoError(t, err)
+	require.Len(t, customRepos, 1)
+	assert.Equal(t, "Libraries", customRepos[0].SubGroup)
+
+	// Delete subgroup moves repo to uncategorized.
+	require.NoError(t, app.DeleteStarRepoSubGroup(string(customGroup.ID), "Libraries"))
+	customRepos, err = app.ListStarredReposByKind(string(customGroup.ID))
+	require.NoError(t, err)
+	require.Len(t, customRepos, 1)
+	assert.Empty(t, customRepos[0].SubGroup)
+
+	// Rename and delete custom group.
+	renamed, err := app.RenameStarRepoGroup(string(customGroup.ID), "Dev Tools")
+	require.NoError(t, err)
+	assert.Equal(t, "Dev Tools", renamed.Name)
+
+	require.NoError(t, app.DeleteStarRepoGroup(string(customGroup.ID)))
+	groupsAfter, err := app.ListStarRepoGroups()
+	require.NoError(t, err)
+	require.Len(t, groupsAfter, 3)
+}

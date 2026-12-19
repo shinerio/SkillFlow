@@ -11,7 +11,8 @@ import (
 )
 
 type fakeStorage struct {
-	repos []sourcedomain.StarRepo
+	groups []sourcedomain.StarRepoGroup
+	repos  []sourcedomain.StarRepo
 }
 
 func (f *fakeStorage) Load() ([]sourcedomain.StarRepo, error) {
@@ -20,6 +21,33 @@ func (f *fakeStorage) Load() ([]sourcedomain.StarRepo, error) {
 
 func (f *fakeStorage) Save(repos []sourcedomain.StarRepo) error {
 	f.repos = append([]sourcedomain.StarRepo(nil), repos...)
+	return nil
+}
+
+func (f *fakeStorage) LoadCatalog() (sourcedomain.StarRepoCatalog, error) {
+	groups := f.groups
+	if len(groups) == 0 {
+		groups = sourcedomain.DefaultStarRepoGroups()
+	}
+	copiedGroups := make([]sourcedomain.StarRepoGroup, len(groups))
+	for i, g := range groups {
+		copiedGroups[i] = g
+		copiedGroups[i].SubGroups = append([]string(nil), g.SubGroups...)
+	}
+	return sourcedomain.StarRepoCatalog{
+		Groups: copiedGroups,
+		Repos:  append([]sourcedomain.StarRepo(nil), f.repos...),
+	}, nil
+}
+
+func (f *fakeStorage) SaveCatalog(catalog sourcedomain.StarRepoCatalog) error {
+	copiedGroups := make([]sourcedomain.StarRepoGroup, len(catalog.Groups))
+	for i, g := range catalog.Groups {
+		copiedGroups[i] = g
+		copiedGroups[i].SubGroups = append([]string(nil), g.SubGroups...)
+	}
+	f.groups = copiedGroups
+	f.repos = append([]sourcedomain.StarRepo(nil), catalog.Repos...)
 	return nil
 }
 
@@ -365,5 +393,142 @@ func TestListAllSourceCandidatesOnlyScansSkillRepos(t *testing.T) {
 	}
 	if len(candidates) != 1 || candidates[0].Name != "s1" {
 		t.Fatalf("expected only skill repo candidates, got %+v", candidates)
+	}
+}
+
+func TestCustomGroupCRUDAndBookmarkRepos(t *testing.T) {
+	storage := &fakeStorage{}
+	git := &fakeGitClient{
+		nameByURL:   map[string]string{"https://github.com/octo/awesome-go": "octo/awesome-go"},
+		sourceByURL: map[string]string{"https://github.com/octo/awesome-go": "github.com/octo/awesome-go"},
+		cacheByURL:  map[string]string{"https://github.com/octo/awesome-go": "/cache/github.com/octo/awesome-go"},
+	}
+	service := NewService(storage, &fakeScanner{}, git)
+
+	// Built-in groups cannot be renamed or deleted.
+	if _, err := service.RenameStarRepoGroup(sourcedomain.StarRepoKindSkill, "Renamed"); err == nil {
+		t.Fatal("expected error renaming built-in group")
+	}
+	if err := service.DeleteStarRepoGroup(sourcedomain.StarRepoKindMCP); err == nil {
+		t.Fatal("expected error deleting built-in group")
+	}
+
+	group, err := service.CreateStarRepoGroup("OSS Projects")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if group.Builtin || group.Name != "OSS Projects" || group.ID == "" {
+		t.Fatalf("unexpected custom group: %+v", group)
+	}
+	if _, err := service.CreateStarRepoGroup("oss projects"); err == nil {
+		t.Fatal("expected duplicate group name error")
+	}
+
+	// Add subgroup inside custom group and track repo without cloning.
+	if err := service.CreateStarRepoSubGroup(group.ID, "Go"); err != nil {
+		t.Fatal(err)
+	}
+	repo, err := service.TrackStarRepoWithOptions(context.Background(), "/data", group.ID, "https://github.com/octo/awesome-go", "", "Go", "# Awesome Go\nCurated list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(git.cloneCalls) != 0 {
+		t.Fatalf("expected custom group repo not to git clone, got %v", git.cloneCalls)
+	}
+	if repo.LocalDir != "" || repo.SubGroup != "Go" || repo.Note != "# Awesome Go\nCurated list" {
+		t.Fatalf("unexpected custom repo: %+v", repo)
+	}
+
+	// RefreshAllStarRepos and RefreshStarReposByKind skip custom groups.
+	results, err := service.RefreshAllStarRepos(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 0 || len(git.cloneCalls) != 0 {
+		t.Fatalf("expected RefreshAllStarRepos to skip custom repos, got results=%+v clones=%v", results, git.cloneCalls)
+	}
+
+	// Rename custom group preserves repos.
+	renamed, err := service.RenameStarRepoGroup(group.ID, "Open Source")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if renamed.Name != "Open Source" {
+		t.Fatalf("unexpected renamed group: %+v", renamed)
+	}
+
+	// Delete custom group removes its repos too.
+	if err := service.DeleteStarRepoGroup(group.ID); err != nil {
+		t.Fatal(err)
+	}
+	remainingRepos, err := service.ListStarRepos()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(remainingRepos) != 0 {
+		t.Fatalf("expected repos in deleted custom group to be removed, got %+v", remainingRepos)
+	}
+}
+
+func TestSubGroupCRUDMoveAndNotesOnBuiltinGroups(t *testing.T) {
+	storage := &fakeStorage{
+		repos: []sourcedomain.StarRepo{
+			{
+				Kind:     sourcedomain.StarRepoKindSkill,
+				URL:      "https://github.com/octo/skills",
+				Name:     "octo/skills",
+				Source:   "github.com/octo/skills",
+				LocalDir: "/skills",
+			},
+		},
+	}
+	git := &fakeGitClient{
+		sourceByURL: map[string]string{
+			"https://github.com/octo/skills": "github.com/octo/skills",
+		},
+	}
+	service := NewService(storage, &fakeScanner{}, git)
+
+	if err := service.CreateStarRepoSubGroup(sourcedomain.StarRepoKindSkill, "Official"); err != nil {
+		t.Fatal(err)
+	}
+	moved, err := service.MoveStarRepoSubGroup(sourcedomain.StarRepoKindSkill, "https://github.com/octo/skills", "Official")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.SubGroup != "Official" {
+		t.Fatalf("expected repo in Official subgroup, got %+v", moved)
+	}
+
+	noted, err := service.UpdateStarRepoNote(sourcedomain.StarRepoKindSkill, "https://github.com/octo/skills", "## Notes\nUseful skills")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if noted.Note != "## Notes\nUseful skills" {
+		t.Fatalf("unexpected note: %+v", noted)
+	}
+
+	// Renaming subgroup updates repos in that subgroup.
+	if err := service.RenameStarRepoSubGroup(sourcedomain.StarRepoKindSkill, "Official", "Verified"); err != nil {
+		t.Fatal(err)
+	}
+	repos, err := service.ListStarReposByKind(sourcedomain.StarRepoKindSkill)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(repos) != 1 || repos[0].SubGroup != "Verified" {
+		t.Fatalf("expected repo subgroup renamed to Verified, got %+v", repos)
+	}
+
+	// Deleting subgroup clears repo.SubGroup without deleting the repo.
+	if err := service.DeleteStarRepoSubGroup(sourcedomain.StarRepoKindSkill, "Verified"); err != nil {
+		t.Fatal(err)
+	}
+	reposAfter, err := service.ListStarReposByKind(sourcedomain.StarRepoKindSkill)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reposAfter) != 1 || reposAfter[0].SubGroup != "" || reposAfter[0].Note != "## Notes\nUseful skills" {
+		t.Fatalf("expected repo preserved as uncategorized with note intact, got %+v", reposAfter)
 	}
 }

@@ -283,43 +283,86 @@ These keys are intentionally kept out of `config.json`:
 
 Path: `<AppDataDir>/star_repos.json`
 
-`star_repos.json` stores the synced identity state of tracked starred repositories.
+`star_repos.json` stores the synced catalog of starred repository groups (built-in and user-created custom groups), level-2 subgroups for every group, and tracked starred repositories with optional Markdown notes.
+
+Legacy top-level JSON array payloads (`[...]`) are automatically upgraded in place to the canonical `{ "groups": [...], "repos": [...] }` object schema during startup upgrade cutover (`core/platform/upgrade`).
 
 ### Example
 
 ```json
-[
-  {
-    "kind": "skill",
-    "url": "https://github.com/example/awesome-skills.git",
-    "name": "example/awesome-skills",
-    "source": "github.com/example/awesome-skills"
-  },
-  {
-    "kind": "subagent",
-    "url": "https://github.com/msitarzewski/agency-agents.git",
-    "name": "msitarzewski/agency-agents",
-    "source": "github.com/msitarzewski/agency-agents"
-  },
-  {
-    "kind": "mcp",
-    "url": "https://github.com/modelcontextprotocol/servers.git",
-    "name": "modelcontextprotocol/servers",
-    "source": "github.com/modelcontextprotocol/servers"
-  }
-]
+{
+  "groups": [
+    {
+      "id": "skill",
+      "builtin": true,
+      "subGroups": ["Official", "Tooling"]
+    },
+    {
+      "id": "subagent",
+      "builtin": true
+    },
+    {
+      "id": "mcp",
+      "builtin": true
+    },
+    {
+      "id": "custom-a1b2c3d4",
+      "name": "OSS Projects",
+      "builtin": false,
+      "subGroups": ["Frontend", "AI"]
+    }
+  ],
+  "repos": [
+    {
+      "kind": "skill",
+      "subGroup": "Official",
+      "note": "## Official Skills\nCurated skills maintained by Anthropic.",
+      "url": "https://github.com/example/awesome-skills.git",
+      "name": "example/awesome-skills",
+      "source": "github.com/example/awesome-skills"
+    },
+    {
+      "kind": "subagent",
+      "url": "https://github.com/msitarzewski/agency-agents.git",
+      "name": "msitarzewski/agency-agents",
+      "source": "github.com/msitarzewski/agency-agents"
+    },
+    {
+      "kind": "mcp",
+      "url": "https://github.com/modelcontextprotocol/servers.git",
+      "name": "modelcontextprotocol/servers",
+      "source": "github.com/modelcontextprotocol/servers"
+    },
+    {
+      "kind": "custom-a1b2c3d4",
+      "subGroup": "AI",
+      "note": "# Useful Reference\nBookmarked for architecture patterns.",
+      "url": "https://github.com/example/ai-toolkit",
+      "name": "example/ai-toolkit",
+      "source": "github.com/example/ai-toolkit"
+    }
+  ]
+}
 ```
 
 ### Keys
 
 | Key | Type | Meaning |
 |-----|------|---------|
-| `kind` | string | Starred repository panel kind: `"skill"`, `"subagent"`, or `"mcp"`. Legacy entries without `kind` are backfilled to `"skill"` during startup upgrade cutover. |
-| `url` | string | Original Git clone URL entered or seeded for the repository. |
-| `name` | string | Human-friendly repo name, usually `<owner>/<repo>` or `<group>/<subgroup>/<repo>`. |
-| `source` | string | Canonical repo source key used for matching across modules, usually `<host>/<repo-path>`. |
+| `groups` | array | Ordered list of top-level starred repository groups. Built-in groups (`"skill"`, `"subagent"`, `"mcp"`) always appear first, followed by user custom groups. |
+| `groups[].id` | string | Stable group identifier: `"skill"`, `"subagent"`, `"mcp"`, or a generated custom group ID (e.g. `"custom-a1b2c3d4"`). |
+| `groups[].name` | string | User-defined display name for custom groups. Omitted for built-in groups (localized by the UI). |
+| `groups[].builtin` | boolean | Whether the group is built-in (`true`) or user-created (`false`). Built-in groups cannot be renamed or deleted. |
+| `groups[].subGroups` | string[] | Optional ordered list of level-2 subgroup names belonging to this top-level group. |
+| `repos` | array | Synced starred repository entries across all groups. |
+| `repos[].kind` | string | Top-level group ID (`"skill"`, `"subagent"`, `"mcp"`, or a custom group ID). |
+| `repos[].subGroup` | string | Optional level-2 subgroup name within `kind`. Empty/omitted means uncategorized. |
+| `repos[].note` | string | Optional Markdown introduction / note attached to the repository. Omitted when empty. |
+| `repos[].url` | string | Original repository URL entered or seeded for the repository. |
+| `repos[].name` | string | Human-friendly repo name, usually `<owner>/<repo>` or `<group>/<subgroup>/<repo>`. |
+| `repos[].source` | string | Canonical repo source key used for matching across modules, usually `<host>/<repo-path>`. |
 
-Runtime `StarRepo.LocalDir` is re-derived from the current `config_local.json.repoCacheDir` plus the repo URL. It is no longer persisted in the synced `star_repos.json` payload.
+Runtime `StarRepo.LocalDir` is re-derived from `config_local.json.repoCacheDir` plus the repo URL for built-in groups (`skill`, `subagent`, `mcp`). Custom-group repositories are lightweight bookmarks with Markdown notes and do not clone locally (`localDir` stays empty). `localDir` is never persisted in synced `star_repos.json`.
 
 ## `star_repos_local.json`
 

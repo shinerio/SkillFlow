@@ -61,6 +61,130 @@ type ImportStarMCPItem struct {
 	CandidateID string `json:"candidateId"`
 }
 
+func (a *App) ListStarRepoGroups() ([]sourcedomain.StarRepoGroup, error) {
+	return a.newSkillsourceService().ListStarRepoGroups()
+}
+
+func (a *App) CreateStarRepoGroup(name string) (*sourcedomain.StarRepoGroup, error) {
+	a.logInfof("create starred repo group started: name=%s", name)
+	group, err := a.newSkillsourceService().CreateStarRepoGroup(name)
+	if err != nil {
+		a.logErrorf("create starred repo group failed: name=%s err=%v", name, err)
+		return nil, err
+	}
+	a.scheduleAutoBackup()
+	a.logInfof("create starred repo group completed: id=%s name=%s", group.ID, group.Name)
+	return group, nil
+}
+
+func (a *App) RenameStarRepoGroup(groupID, newName string) (*sourcedomain.StarRepoGroup, error) {
+	parsedID, err := sourcedomain.ParseStarRepoKind(groupID)
+	if err != nil {
+		return nil, err
+	}
+	a.logInfof("rename starred repo group started: id=%s newName=%s", parsedID, newName)
+	group, err := a.newSkillsourceService().RenameStarRepoGroup(parsedID, newName)
+	if err != nil {
+		a.logErrorf("rename starred repo group failed: id=%s newName=%s err=%v", parsedID, newName, err)
+		return nil, err
+	}
+	a.scheduleAutoBackup()
+	a.logInfof("rename starred repo group completed: id=%s name=%s", group.ID, group.Name)
+	return group, nil
+}
+
+func (a *App) DeleteStarRepoGroup(groupID string) error {
+	parsedID, err := sourcedomain.ParseStarRepoKind(groupID)
+	if err != nil {
+		return err
+	}
+	a.logInfof("delete starred repo group started: id=%s", parsedID)
+	if err := a.newSkillsourceService().DeleteStarRepoGroup(parsedID); err != nil {
+		a.logErrorf("delete starred repo group failed: id=%s err=%v", parsedID, err)
+		return err
+	}
+	a.scheduleAutoBackup()
+	a.logInfof("delete starred repo group completed: id=%s", parsedID)
+	return nil
+}
+
+func (a *App) CreateStarRepoSubGroup(groupID, name string) error {
+	parsedID, err := sourcedomain.ParseStarRepoKind(groupID)
+	if err != nil {
+		return err
+	}
+	a.logInfof("create starred repo subgroup started: group=%s name=%s", parsedID, name)
+	if err := a.newSkillsourceService().CreateStarRepoSubGroup(parsedID, name); err != nil {
+		a.logErrorf("create starred repo subgroup failed: group=%s name=%s err=%v", parsedID, name, err)
+		return err
+	}
+	a.scheduleAutoBackup()
+	a.logInfof("create starred repo subgroup completed: group=%s name=%s", parsedID, name)
+	return nil
+}
+
+func (a *App) RenameStarRepoSubGroup(groupID, oldName, newName string) error {
+	parsedID, err := sourcedomain.ParseStarRepoKind(groupID)
+	if err != nil {
+		return err
+	}
+	a.logInfof("rename starred repo subgroup started: group=%s oldName=%s newName=%s", parsedID, oldName, newName)
+	if err := a.newSkillsourceService().RenameStarRepoSubGroup(parsedID, oldName, newName); err != nil {
+		a.logErrorf("rename starred repo subgroup failed: group=%s oldName=%s newName=%s err=%v", parsedID, oldName, newName, err)
+		return err
+	}
+	a.scheduleAutoBackup()
+	a.logInfof("rename starred repo subgroup completed: group=%s oldName=%s newName=%s", parsedID, oldName, newName)
+	return nil
+}
+
+func (a *App) DeleteStarRepoSubGroup(groupID, name string) error {
+	parsedID, err := sourcedomain.ParseStarRepoKind(groupID)
+	if err != nil {
+		return err
+	}
+	a.logInfof("delete starred repo subgroup started: group=%s name=%s", parsedID, name)
+	if err := a.newSkillsourceService().DeleteStarRepoSubGroup(parsedID, name); err != nil {
+		a.logErrorf("delete starred repo subgroup failed: group=%s name=%s err=%v", parsedID, name, err)
+		return err
+	}
+	a.scheduleAutoBackup()
+	a.logInfof("delete starred repo subgroup completed: group=%s name=%s", parsedID, name)
+	return nil
+}
+
+func (a *App) UpdateStarRepoNote(kind, repoURL, note string) (*sourcedomain.StarRepo, error) {
+	parsedKind, err := sourcedomain.ParseStarRepoKind(kind)
+	if err != nil {
+		return nil, err
+	}
+	a.logInfof("update starred repo note started: kind=%s repo=%s", parsedKind, repoURL)
+	repo, err := a.newSkillsourceService().UpdateStarRepoNote(parsedKind, repoURL, note)
+	if err != nil {
+		a.logErrorf("update starred repo note failed: kind=%s repo=%s err=%v", parsedKind, repoURL, err)
+		return nil, err
+	}
+	a.scheduleAutoBackup()
+	a.logInfof("update starred repo note completed: kind=%s repo=%s", parsedKind, repoURL)
+	return repo, nil
+}
+
+func (a *App) MoveStarRepoSubGroup(kind, repoURL, subGroup string) (*sourcedomain.StarRepo, error) {
+	parsedKind, err := sourcedomain.ParseStarRepoKind(kind)
+	if err != nil {
+		return nil, err
+	}
+	a.logInfof("move starred repo subgroup started: kind=%s repo=%s subGroup=%s", parsedKind, repoURL, subGroup)
+	repo, err := a.newSkillsourceService().MoveStarRepoSubGroup(parsedKind, repoURL, subGroup)
+	if err != nil {
+		a.logErrorf("move starred repo subgroup failed: kind=%s repo=%s subGroup=%s err=%v", parsedKind, repoURL, subGroup, err)
+		return nil, err
+	}
+	a.scheduleAutoBackup()
+	a.logInfof("move starred repo subgroup completed: kind=%s repo=%s subGroup=%s", parsedKind, repoURL, subGroup)
+	return repo, nil
+}
+
 func (a *App) ListStarredReposByKind(kind string) ([]sourcedomain.StarRepo, error) {
 	parsedKind, err := sourcedomain.ParseStarRepoKind(kind)
 	if err != nil {
@@ -69,13 +193,13 @@ func (a *App) ListStarredReposByKind(kind string) ([]sourcedomain.StarRepo, erro
 	return a.newSkillsourceService().ListStarReposByKind(parsedKind)
 }
 
-func (a *App) AddStarredRepoByKind(kind, repoURL string) (*sourcedomain.StarRepo, error) {
+func (a *App) AddStarredRepoByKind(kind, repoURL, subGroup, note string) (*sourcedomain.StarRepo, error) {
 	parsedKind, err := sourcedomain.ParseStarRepoKind(kind)
 	if err != nil {
 		return nil, err
 	}
-	a.logInfof("add starred repo started: kind=%s repo=%s", parsedKind, repoURL)
-	repo, err := a.newSkillsourceService().TrackStarRepoByKind(a.cloneContext(), a.repoCacheDir(), parsedKind, repoURL, a.gitProxyURL())
+	a.logInfof("add starred repo started: kind=%s repo=%s subGroup=%s", parsedKind, repoURL, subGroup)
+	repo, err := a.newSkillsourceService().TrackStarRepoWithOptions(a.cloneContext(), a.repoCacheDir(), parsedKind, repoURL, a.gitProxyURL(), subGroup, note)
 	if err != nil {
 		if platformgit.IsSSHAuthError(err) {
 			a.logErrorf("add starred repo failed: kind=%s repo=%s err=%v", parsedKind, repoURL, err)
@@ -88,21 +212,23 @@ func (a *App) AddStarredRepoByKind(kind, repoURL string) (*sourcedomain.StarRepo
 		a.logErrorf("add starred repo failed: kind=%s repo=%s err=%v", parsedKind, repoURL, err)
 		return nil, err
 	}
+	a.scheduleAutoBackup()
 	a.logInfof("add starred repo completed: kind=%s repo=%s", parsedKind, repoURL)
 	return repo, nil
 }
 
-func (a *App) AddStarredRepoWithCredentialsByKind(kind, repoURL, username, password string) (*sourcedomain.StarRepo, error) {
+func (a *App) AddStarredRepoWithCredentialsByKind(kind, repoURL, username, password, subGroup, note string) (*sourcedomain.StarRepo, error) {
 	parsedKind, err := sourcedomain.ParseStarRepoKind(kind)
 	if err != nil {
 		return nil, err
 	}
-	a.logInfof("add starred repo with credentials started: kind=%s repo=%s", parsedKind, repoURL)
-	repo, err := a.newSkillsourceService().TrackStarRepoWithCredentialsByKind(a.cloneContext(), a.repoCacheDir(), parsedKind, repoURL, a.gitProxyURL(), username, password)
+	a.logInfof("add starred repo with credentials started: kind=%s repo=%s subGroup=%s", parsedKind, repoURL, subGroup)
+	repo, err := a.newSkillsourceService().TrackStarRepoWithCredentialsAndOptions(a.cloneContext(), a.repoCacheDir(), parsedKind, repoURL, a.gitProxyURL(), username, password, subGroup, note)
 	if err != nil {
 		a.logErrorf("add starred repo with credentials failed: kind=%s repo=%s err=%v", parsedKind, repoURL, err)
 		return nil, err
 	}
+	a.scheduleAutoBackup()
 	a.logInfof("add starred repo with credentials completed: kind=%s repo=%s", parsedKind, repoURL)
 	return repo, nil
 }
@@ -117,6 +243,7 @@ func (a *App) RemoveStarredRepoByKind(kind, repoURL string) error {
 		a.logErrorf("remove starred repo failed: kind=%s repo=%s err=%v", parsedKind, repoURL, err)
 		return err
 	}
+	a.scheduleAutoBackup()
 	a.logInfof("remove starred repo completed: kind=%s repo=%s", parsedKind, repoURL)
 	return nil
 }

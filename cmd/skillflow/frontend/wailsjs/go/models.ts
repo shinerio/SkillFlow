@@ -1625,6 +1625,7 @@ export namespace domain {
 	    name: string;
 	    tags: string[];
 	    enabled: boolean;
+	    hidden: boolean;
 	    endpointLabel: string;
 	    authMethod: string;
 	    remoteOs: string;
@@ -1658,6 +1659,7 @@ export namespace domain {
 	        this.name = source["name"];
 	        this.tags = source["tags"];
 	        this.enabled = source["enabled"];
+	        this.hidden = source["hidden"];
 	        this.endpointLabel = source["endpointLabel"];
 	        this.authMethod = source["authMethod"];
 	        this.remoteOs = source["remoteOs"];
@@ -1705,6 +1707,7 @@ export namespace domain {
 	    name: string;
 	    tags: string[];
 	    enabled: boolean;
+	    hidden: boolean;
 	    endpointLabel: string;
 	    authMethod: string;
 	    remoteOs: string;
@@ -1732,6 +1735,7 @@ export namespace domain {
 	        this.name = source["name"];
 	        this.tags = source["tags"];
 	        this.enabled = source["enabled"];
+	        this.hidden = source["hidden"];
 	        this.endpointLabel = source["endpointLabel"];
 	        this.authMethod = source["authMethod"];
 	        this.remoteOs = source["remoteOs"];
@@ -1845,6 +1849,8 @@ export namespace domain {
 	}
 	export class StarRepo {
 	    kind: string;
+	    subGroup?: string;
+	    note?: string;
 	    url: string;
 	    name: string;
 	    source: string;
@@ -1860,6 +1866,8 @@ export namespace domain {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.kind = source["kind"];
+	        this.subGroup = source["subGroup"];
+	        this.note = source["note"];
 	        this.url = source["url"];
 	        this.name = source["name"];
 	        this.source = source["source"];
@@ -1885,6 +1893,24 @@ export namespace domain {
 		    }
 		    return a;
 		}
+	}
+	export class StarRepoGroup {
+	    id: string;
+	    name?: string;
+	    builtin: boolean;
+	    subGroups?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new StarRepoGroup(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.builtin = source["builtin"];
+	        this.subGroups = source["subGroups"];
+	    }
 	}
 	export class Subagent {
 	    name: string;

@@ -92,9 +92,37 @@ export const ListCloudProviders = () => backendClient.invoke<any[]>('ListCloudPr
 export const TestProxyConnection = (targetURL: string, proxy: any) => backendClient.invoke<any>('TestProxyConnection', targetURL, proxy)
 export const CheckAppUpdateAndNotify = () => backendClient.invoke<any>('CheckAppUpdateAndNotify')
 
-export const ListStarredReposByKind = (kind: string) => backendClient.invoke<any[]>('ListStarredReposByKind', kind)
-export const AddStarredRepoByKind = (kind: string, repoURL: string) => backendClient.invoke<any>('AddStarredRepoByKind', kind, repoURL)
-export const AddStarredRepoWithCredentialsByKind = (kind: string, repoURL: string, username: string, password: string) => backendClient.invoke<any>('AddStarredRepoWithCredentialsByKind', kind, repoURL, username, password)
+export type StarRepoGroup = {
+  id: string
+  name?: string
+  builtin: boolean
+  subGroups?: string[]
+}
+
+export type StarRepoItem = {
+  kind: string
+  subGroup?: string
+  note?: string
+  url: string
+  name: string
+  source: string
+  localDir?: string
+  lastSync?: string
+  syncError?: string
+}
+
+export const ListStarRepoGroups = () => backendClient.invoke<StarRepoGroup[]>('ListStarRepoGroups')
+export const CreateStarRepoGroup = (name: string) => backendClient.invoke<StarRepoGroup>('CreateStarRepoGroup', name)
+export const RenameStarRepoGroup = (groupID: string, newName: string) => backendClient.invoke<StarRepoGroup>('RenameStarRepoGroup', groupID, newName)
+export const DeleteStarRepoGroup = (groupID: string) => backendClient.invoke<void>('DeleteStarRepoGroup', groupID)
+export const CreateStarRepoSubGroup = (groupID: string, name: string) => backendClient.invoke<void>('CreateStarRepoSubGroup', groupID, name)
+export const RenameStarRepoSubGroup = (groupID: string, oldName: string, newName: string) => backendClient.invoke<void>('RenameStarRepoSubGroup', groupID, oldName, newName)
+export const DeleteStarRepoSubGroup = (groupID: string, name: string) => backendClient.invoke<void>('DeleteStarRepoSubGroup', groupID, name)
+export const UpdateStarRepoNote = (kind: string, repoURL: string, note: string) => backendClient.invoke<StarRepoItem>('UpdateStarRepoNote', kind, repoURL, note)
+export const MoveStarRepoSubGroup = (kind: string, repoURL: string, subGroup: string) => backendClient.invoke<StarRepoItem>('MoveStarRepoSubGroup', kind, repoURL, subGroup)
+export const ListStarredReposByKind = (kind: string) => backendClient.invoke<StarRepoItem[]>('ListStarredReposByKind', kind)
+export const AddStarredRepoByKind = (kind: string, repoURL: string, subGroup = '', note = '') => backendClient.invoke<StarRepoItem>('AddStarredRepoByKind', kind, repoURL, subGroup, note)
+export const AddStarredRepoWithCredentialsByKind = (kind: string, repoURL: string, username: string, password: string, subGroup = '', note = '') => backendClient.invoke<StarRepoItem>('AddStarredRepoWithCredentialsByKind', kind, repoURL, username, password, subGroup, note)
 export const RemoveStarredRepoByKind = (kind: string, repoURL: string) => backendClient.invoke<void>('RemoveStarredRepoByKind', kind, repoURL)
 export const UpdateStarredRepo = (repoURL: string) => backendClient.invoke<void>('UpdateStarredRepo', repoURL)
 export const UpdateStarredReposByKind = (kind: string) => backendClient.invoke<void>('UpdateStarredReposByKind', kind)

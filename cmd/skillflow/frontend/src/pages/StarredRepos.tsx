@@ -2,6 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'reac
 import { useParams, useNavigate } from 'react-router-dom'
 import { register, shell } from '../lib/shell'
 import {
+  ListStarRepoGroups,
+  CreateStarRepoGroup,
+  RenameStarRepoGroup,
+  DeleteStarRepoGroup,
+  MoveStarRepoSubGroup,
   ListStarredReposByKind,
   AddStarredRepoByKind,
   AddStarredRepoWithCredentialsByKind,
@@ -20,11 +25,14 @@ import {
   ListAllStarMCPServers,
   ListRepoStarMCPServers,
   ImportStarMCPServers,
+  type StarRepoGroup,
+  type StarRepoItem,
 } from '../lib/backend'
 import {
   Star, RefreshCw, Plus, Trash2, LayoutGrid, Folder,
   ChevronLeft, CheckSquare, Download, AlertCircle, ExternalLink, Lock, KeyRound,
-  Package, Bot, Plug, Terminal, Globe,
+  Package, Bot, Plug, Terminal, Globe, Bookmark, FileText, FolderInput,
+  MoreHorizontal, Pencil, Search,
 } from 'lucide-react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
@@ -38,26 +46,50 @@ import {
   GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
+import {
+  GlassMenu,
+  GlassMenuContent,
+  GlassMenuItem,
+  GlassMenuTrigger,
+} from '@/components/liquid-glass/glass-menu'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import SyncSkillCard from '../components/SyncSkillCard'
 import SkillListControls from '../components/SkillListControls'
+import StarRepoSubGroupPanel from '../components/StarRepoSubGroupPanel'
+import StarRepoNoteDrawer from '../components/StarRepoNoteDrawer'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useSkillStatusVisibility } from '../contexts/SkillStatusVisibilityContext'
 import { SkillSortOrder, filterAndSortSkills } from '../lib/skillList'
+import { stripMarkdownToPlainText } from '../lib/memoryMarkdown'
 import {
+  UNCATEGORIZED_SUBGROUP,
   buildImportMCPPayload,
   buildStarredRepoPath,
+  countStarReposBySubGroup,
+  filterStarItemsByVisibleRepos,
+  filterStarReposBySearch,
+  filterStarReposBySubGroup,
   getStarredRepoListState,
+  isBuiltinStarRepoKind,
   mcpCandidateSelectionKey,
   resolveStarredRouteParams,
   type StarRepoKind,
 } from '../lib/starredRepoListState'
 import { readListCache, loadListData } from '../lib/listDataCache'
 
+const starredGroupsCacheKey = 'starred.groups'
 const starredReposCacheKey = (kind: StarRepoKind) => `starred.repos.${kind}`
 const starredItemsCacheKey = (kind: StarRepoKind) => `starred.items.${kind}`
 const starredRepoItemsCacheKey = (kind: StarRepoKind, repoURL: string) => `starred.repoItems.${kind}.${repoURL}`
+
+const defaultBuiltinGroups: StarRepoGroup[] = [
+  { id: 'skill', builtin: true },
+  { id: 'subagent', builtin: true },
+  { id: 'mcp', builtin: true },
+]
+
+const uncategorizedSelectValue = '__none__'
 
 type StarSubagentItem = {
   name: string
@@ -103,26 +135,52 @@ export default function StarredRepos() {
   const { t } = useLanguage()
   const params = useParams<{ kind?: string; repoEncoded?: string }>()
   const navigate = useNavigate()
-  const { kind, currentRepo } = useMemo(
+  const { kind, currentRepo: rawCurrentRepo } = useMemo(
     () => resolveStarredRouteParams(params),
     [params.kind, params.repoEncoded],
   )
+  const isBuiltin = isBuiltinStarRepoKind(kind)
+  const currentRepo = isBuiltin ? rawCurrentRepo : null
 
-  const initialReposCache = readListCache<any[]>(starredReposCacheKey(kind))
-  const initialItemsCache = readListCache<any[]>(starredItemsCacheKey(kind))
+  const initialGroupsCache = readListCache<StarRepoGroup[]>(starredGroupsCacheKey)
+  const initialReposCache = readListCache<StarRepoItem[]>(starredReposCacheKey(kind))
+  const initialItemsCache = isBuiltin ? readListCache<any[]>(starredItemsCacheKey(kind)) : []
   const initialRepoItemsCache = currentRepo ? readListCache<any[]>(starredRepoItemsCacheKey(kind, currentRepo)) : undefined
-  const [repos, setRepos] = useState<any[]>(initialReposCache ?? [])
+
+  const [groups, setGroups] = useState<StarRepoGroup[]>(initialGroupsCache ?? defaultBuiltinGroups)
+  const [groupsLoaded, setGroupsLoaded] = useState(Boolean(initialGroupsCache))
+  const [repos, setRepos] = useState<StarRepoItem[]>(initialReposCache ?? [])
   const [repoItems, setRepoItems] = useState<any[]>(initialRepoItemsCache ?? [])
   const [allItems, setAllItems] = useState<any[]>(initialItemsCache ?? [])
   const [reposLoading, setReposLoading] = useState(!initialReposCache)
-  const [allItemsLoading, setAllItemsLoading] = useState(!initialItemsCache)
+  const [allItemsLoading, setAllItemsLoading] = useState(isBuiltin && !initialItemsCache)
   const [repoItemsLoading, setRepoItemsLoading] = useState(() => !!currentRepo && !initialRepoItemsCache)
   const [view, setView] = useState<'folder' | 'flat'>('folder')
   const [syncing, setSyncing] = useState(false)
   const [updatingRepoURLs, setUpdatingRepoURLs] = useState<Set<string>>(new Set())
 
+  // Subgroup filter & drag state
+  const [selectedSubGroup, setSelectedSubGroup] = useState<string | null>(null)
+  const [draggingRepoURL, setDraggingRepoURL] = useState<string | null>(null)
+  const [repoSearch, setRepoSearch] = useState('')
+
+  // Note drawer state
+  const [noteRepoURL, setNoteRepoURL] = useState<string | null>(null)
+
+  // Custom group dialogs
+  const [showCreateGroup, setShowCreateGroup] = useState(false)
+  const [groupNameInput, setGroupNameInput] = useState('')
+  const [groupSaving, setGroupSaving] = useState(false)
+  const [groupError, setGroupError] = useState('')
+  const [showRenameGroup, setShowRenameGroup] = useState(false)
+  const [renameGroupInput, setRenameGroupInput] = useState('')
+  const [showDeleteGroup, setShowDeleteGroup] = useState(false)
+  const [deletingGroup, setDeletingGroup] = useState(false)
+
   // Add repo dialogs
   const [addUrl, setAddUrl] = useState('')
+  const [addSubGroup, setAddSubGroup] = useState('')
+  const [addNote, setAddNote] = useState('')
   const [showAdd, setShowAdd] = useState(false)
   const [adding, setAdding] = useState(false)
   const [addError, setAddError] = useState('')
@@ -152,9 +210,48 @@ export default function StarredRepos() {
   const [detailMCP, setDetailMCP] = useState<StarMCPItem | null>(null)
   const [singleImporting, setSingleImporting] = useState(false)
 
-  // Search & sort
+  // Search & sort for scanned items
   const [search, setSearch] = useState('')
   const [sortOrder, setSortOrder] = useState<SkillSortOrder>('asc')
+
+  const currentGroup = useMemo(
+    () => groups.find(g => g.id === kind) ?? null,
+    [groups, kind],
+  )
+  const currentSubGroups = currentGroup?.subGroups ?? []
+
+  // If route points to a deleted custom group, fall back to built-in skill group
+  useEffect(() => {
+    if (!groupsLoaded) return
+    if (!groups.some(g => g.id === kind)) {
+      navigate(buildStarredRepoPath('skill'), { replace: true })
+    }
+  }, [groups, groupsLoaded, kind, navigate])
+
+  // Clear subgroup selection if it was deleted
+  useEffect(() => {
+    if (selectedSubGroup === null || selectedSubGroup === UNCATEGORIZED_SUBGROUP) return
+    const exists = currentSubGroups.some(s => s.toLowerCase() === selectedSubGroup.toLowerCase())
+    if (!exists) {
+      setSelectedSubGroup(null)
+    }
+  }, [currentSubGroups, selectedSubGroup])
+
+  const loadGroups = useCallback(async () => {
+    try {
+      const { data, stale } = await loadListData(starredGroupsCacheKey, () => ListStarRepoGroups())
+      if (!stale && data && data.length > 0) {
+        setGroups(data)
+      }
+      setGroupsLoaded(true)
+    } catch {
+      setGroupsLoaded(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadGroups()
+  }, [loadGroups])
 
   const getItemKey = useCallback((item: any): string => {
     if (kind === 'mcp') {
@@ -164,12 +261,14 @@ export default function StarredRepos() {
   }, [kind])
 
   const fetchAllItemsByKind = useCallback(async (targetKind: StarRepoKind) => {
+    if (!isBuiltinStarRepoKind(targetKind)) return []
     if (targetKind === 'subagent') return (await ListAllStarSubagents()) ?? []
     if (targetKind === 'mcp') return (await ListAllStarMCPServers()) ?? []
     return (await ListAllStarSkills()) ?? []
   }, [])
 
   const fetchRepoItemsByKind = useCallback(async (targetKind: StarRepoKind, repoURL: string) => {
+    if (!isBuiltinStarRepoKind(targetKind)) return []
     if (targetKind === 'subagent') return (await ListRepoStarSubagents(repoURL)) ?? []
     if (targetKind === 'mcp') return (await ListRepoStarMCPServers(repoURL)) ?? []
     return (await ListRepoStarSkills(repoURL)) ?? []
@@ -183,6 +282,10 @@ export default function StarredRepos() {
   }, [kind])
 
   const loadAllItems = useCallback(async (targetKind: StarRepoKind = kind) => {
+    if (!isBuiltinStarRepoKind(targetKind)) {
+      setAllItems([])
+      return
+    }
     try {
       const { data, stale } = await loadListData(starredItemsCacheKey(targetKind), () => fetchAllItemsByKind(targetKind))
       if (!stale) setAllItems(data ?? [])
@@ -190,6 +293,10 @@ export default function StarredRepos() {
   }, [fetchAllItemsByKind, kind])
 
   const loadRepoItems = useCallback(async (repoURL: string, targetKind: StarRepoKind = kind) => {
+    if (!isBuiltinStarRepoKind(targetKind)) {
+      setRepoItems([])
+      return
+    }
     try {
       const { data, stale } = await loadListData(starredRepoItemsCacheKey(targetKind, repoURL), () => fetchRepoItemsByKind(targetKind, repoURL))
       if (!stale) setRepoItems(data ?? [])
@@ -213,24 +320,35 @@ export default function StarredRepos() {
 
   useLayoutEffect(() => {
     let active = true
-    const cachedRepos = readListCache<any[]>(starredReposCacheKey(kind))
-    const cachedItems = readListCache<any[]>(starredItemsCacheKey(kind))
+    const builtin = isBuiltinStarRepoKind(kind)
+    const cachedRepos = readListCache<StarRepoItem[]>(starredReposCacheKey(kind))
+    const cachedItems = builtin ? readListCache<any[]>(starredItemsCacheKey(kind)) : []
     setRepos(cachedRepos ?? [])
     setAllItems(cachedItems ?? [])
     setReposLoading(!cachedRepos)
-    setAllItemsLoading(!cachedItems)
+    setAllItemsLoading(builtin && !cachedItems)
     setSelectMode(false)
     setSelectedKeys(new Set())
+    setSelectedSubGroup(null)
+    setRepoSearch('')
+    setNoteRepoURL(null)
+    if (!builtin) {
+      setView('folder')
+    }
 
     void loadListData(starredReposCacheKey(kind), () => ListStarredReposByKind(kind))
       .then(({ data, stale }) => { if (active && !stale) setRepos(data ?? []) })
       .catch(() => { /* keep cached repos */ })
       .finally(() => { if (active) setReposLoading(false) })
 
-    void loadListData(starredItemsCacheKey(kind), () => fetchAllItemsByKind(kind))
-      .then(({ data, stale }) => { if (active && !stale) setAllItems(data ?? []) })
-      .catch(() => { /* keep cached items */ })
-      .finally(() => { if (active) setAllItemsLoading(false) })
+    if (builtin) {
+      void loadListData(starredItemsCacheKey(kind), () => fetchAllItemsByKind(kind))
+        .then(({ data, stale }) => { if (active && !stale) setAllItems(data ?? []) })
+        .catch(() => { /* keep cached items */ })
+        .finally(() => { if (active) setAllItemsLoading(false) })
+    } else {
+      setAllItemsLoading(false)
+    }
 
     return () => {
       active = false
@@ -243,17 +361,19 @@ export default function StarredRepos() {
     })
     const off2 = register('star.sync.done', () => {
       void loadRepos(kind)
-      void loadAllItems(kind)
-      if (currentRepo) {
-        void loadRepoItems(currentRepo, kind)
+      if (isBuiltin) {
+        void loadAllItems(kind)
+        if (currentRepo) {
+          void loadRepoItems(currentRepo, kind)
+        }
       }
       setSyncing(false)
     })
     return () => { off1?.(); off2?.() }
-  }, [kind, currentRepo, loadRepos, loadAllItems, loadRepoItems])
+  }, [kind, isBuiltin, currentRepo, loadRepos, loadAllItems, loadRepoItems])
 
   useLayoutEffect(() => {
-    if (!currentRepo) {
+    if (!currentRepo || !isBuiltin) {
       setRepoItemsLoading(false)
       setRepoItems([])
       return
@@ -275,24 +395,96 @@ export default function StarredRepos() {
     return () => {
       active = false
     }
-  }, [kind, currentRepo, fetchRepoItemsByKind])
+  }, [kind, isBuiltin, currentRepo, fetchRepoItemsByKind])
 
   const handleKindChange = (nextKind: StarRepoKind) => {
     if (nextKind === kind && !currentRepo) return
     setSearch('')
     setSelectMode(false)
     setSelectedKeys(new Set())
+    setNoteRepoURL(null)
     navigate(buildStarredRepoPath(nextKind))
+  }
+
+  const openAddDialog = () => {
+    setAddUrl('')
+    setAddNote('')
+    setAddError('')
+    const defaultSub =
+      selectedSubGroup && selectedSubGroup !== UNCATEGORIZED_SUBGROUP
+        ? selectedSubGroup
+        : ''
+    setAddSubGroup(defaultSub)
+    setShowAdd(true)
+  }
+
+  const handleCreateGroup = async () => {
+    const trimmed = groupNameInput.trim()
+    if (!trimmed) return
+    setGroupSaving(true)
+    setGroupError('')
+    try {
+      const created = await CreateStarRepoGroup(trimmed)
+      await loadGroups()
+      setShowCreateGroup(false)
+      setGroupNameInput('')
+      toast.success(t('starred.groupCreated', { name: created?.name ?? trimmed }))
+      if (created?.id) {
+        navigate(buildStarredRepoPath(created.id))
+      }
+    } catch (e: any) {
+      setGroupError(String(e?.message ?? e))
+    } finally {
+      setGroupSaving(false)
+    }
+  }
+
+  const handleRenameGroup = async () => {
+    if (!currentGroup || currentGroup.builtin) return
+    const trimmed = renameGroupInput.trim()
+    if (!trimmed) return
+    setGroupSaving(true)
+    setGroupError('')
+    try {
+      const updated = await RenameStarRepoGroup(currentGroup.id, trimmed)
+      await loadGroups()
+      setShowRenameGroup(false)
+      setRenameGroupInput('')
+      toast.success(t('starred.groupRenamed', { name: updated?.name ?? trimmed }))
+    } catch (e: any) {
+      setGroupError(String(e?.message ?? e))
+    } finally {
+      setGroupSaving(false)
+    }
+  }
+
+  const handleDeleteGroup = async () => {
+    if (!currentGroup || currentGroup.builtin) return
+    const deletedName = currentGroup.name || currentGroup.id
+    setDeletingGroup(true)
+    try {
+      await DeleteStarRepoGroup(currentGroup.id)
+      await loadGroups()
+      setShowDeleteGroup(false)
+      setNoteRepoURL(null)
+      toast.success(t('starred.groupDeleted', { name: deletedName }))
+      navigate(buildStarredRepoPath('skill'))
+    } catch (e: any) {
+      toast.error(t('starred.groupOpFailed', { error: String(e?.message ?? e) }))
+    } finally {
+      setDeletingGroup(false)
+    }
   }
 
   const handleAddRepo = async () => {
     setAdding(true)
     setAddError('')
     try {
-      await AddStarredRepoByKind(kind, addUrl)
+      await AddStarredRepoByKind(kind, addUrl, addSubGroup, addNote)
       setShowAdd(false)
       setAddUrl('')
-      await Promise.all([loadRepos(kind), loadAllItems(kind)])
+      setAddNote('')
+      await Promise.all([loadRepos(kind), ...(isBuiltin ? [loadAllItems(kind)] : [])])
     } catch (e: any) {
       const msg = String(e?.message ?? e ?? t('starred.addFailed'))
       if (msg.startsWith('AUTH_SSH:')) {
@@ -316,11 +508,12 @@ export default function StarredRepos() {
     setAuthAdding(true)
     setAuthError('')
     try {
-      await AddStarredRepoWithCredentialsByKind(kind, authUrl, authUsername, authPassword)
+      await AddStarredRepoWithCredentialsByKind(kind, authUrl, authUsername, authPassword, addSubGroup, addNote)
       setShowHttpAuthDialog(false)
       setShowAdd(false)
       setAddUrl('')
-      await Promise.all([loadRepos(kind), loadAllItems(kind)])
+      setAddNote('')
+      await Promise.all([loadRepos(kind), ...(isBuiltin ? [loadAllItems(kind)] : [])])
     } catch (e: any) {
       setAuthError(String(e?.message ?? e ?? t('starred.authFailed')))
     } finally {
@@ -329,6 +522,7 @@ export default function StarredRepos() {
   }
 
   const handleUpdateAll = async () => {
+    if (!isBuiltin) return
     setSyncing(true)
     try {
       await UpdateStarredReposByKind(kind)
@@ -343,6 +537,7 @@ export default function StarredRepos() {
   }
 
   const handleUpdateOne = async (url: string) => {
+    if (!isBuiltin) return
     setUpdatingRepoURLs(prev => {
       const next = new Set(prev)
       next.add(url)
@@ -366,7 +561,22 @@ export default function StarredRepos() {
 
   const handleRemove = async (url: string) => {
     await RemoveStarredRepoByKind(kind, url)
-    await Promise.all([loadRepos(kind), loadAllItems(kind)])
+    if (noteRepoURL === url) {
+      setNoteRepoURL(null)
+    }
+    await Promise.all([loadRepos(kind), ...(isBuiltin ? [loadAllItems(kind)] : [])])
+  }
+
+  const handleMoveSubGroup = async (repoURL: string, targetSubGroup: string) => {
+    try {
+      await MoveStarRepoSubGroup(kind, repoURL, targetSubGroup)
+      toast.success(t('starred.repoMoved', {
+        subGroup: targetSubGroup || t('starred.subGroupUncategorized'),
+      }))
+      await loadRepos(kind)
+    } catch (e: any) {
+      toast.error(t('starred.repoMoveFailed', { error: String(e?.message ?? e) }))
+    }
   }
 
   const toggleSelectKey = (key: string) => {
@@ -393,19 +603,46 @@ export default function StarredRepos() {
     return String(item?.name ?? '')
   }, [kind])
 
+  const subGroupCounts = useMemo(() => countStarReposBySubGroup(repos), [repos])
+
+  const subGroupFilteredRepos = useMemo(
+    () => filterStarReposBySubGroup(repos, selectedSubGroup),
+    [repos, selectedSubGroup],
+  )
+
+  const visibleRepos = useMemo(
+    () => filterStarReposBySearch(subGroupFilteredRepos, repoSearch),
+    [subGroupFilteredRepos, repoSearch],
+  )
+
+  const subGroupFilteredAllItems = useMemo(
+    () => filterStarItemsByVisibleRepos(allItems, subGroupFilteredRepos, selectedSubGroup !== null),
+    [allItems, subGroupFilteredRepos, selectedSubGroup],
+  )
+
   const filteredRepoItems = useMemo(
     () => filterAndSortSkills(repoItems, search, sortOrder, getSearchableName),
     [repoItems, search, sortOrder, getSearchableName],
   )
 
   const filteredAllItems = useMemo(
-    () => filterAndSortSkills(allItems, search, sortOrder, getSearchableName),
-    [allItems, search, sortOrder, getSearchableName],
+    () => filterAndSortSkills(subGroupFilteredAllItems, search, sortOrder, getSearchableName),
+    [subGroupFilteredAllItems, search, sortOrder, getSearchableName],
   )
 
-  const itemGridVisible = !!currentRepo || view === 'flat'
+  const itemGridVisible = isBuiltin && (!!currentRepo || view === 'flat')
   const visibleItems = currentRepo ? filteredRepoItems : filteredAllItems
   const itemsLoading = currentRepo ? repoItemsLoading : view === 'flat' ? allItemsLoading : false
+
+  const activeNoteRepo = useMemo(
+    () => (noteRepoURL ? repos.find(r => r.url === noteRepoURL) ?? null : null),
+    [repos, noteRepoURL],
+  )
+
+  const currentRepoObj = useMemo(
+    () => (currentRepo ? repos.find(r => r.url === currentRepo) ?? null : null),
+    [repos, currentRepo],
+  )
 
   const repoItemCounts = useMemo(() => {
     const counts = new Map<string, number>()
@@ -560,6 +797,37 @@ export default function StarredRepos() {
     }
   }
 
+  const getGroupDisplayLabel = useCallback((group: StarRepoGroup) => {
+    if (group.id === 'skill') return t('starred.tabSkills')
+    if (group.id === 'subagent') return t('starred.tabSubagents')
+    if (group.id === 'mcp') return t('starred.tabMCP')
+    return group.name || group.id
+  }, [t])
+
+  const getGroupIcon = (group: StarRepoGroup) => {
+    if (group.id === 'skill') return <Package />
+    if (group.id === 'subagent') return <Bot />
+    if (group.id === 'mcp') return <Plug />
+    return <Bookmark />
+  }
+
+  const groupTabOptions = useMemo(
+    () => groups.map(group => ({
+      value: group.id,
+      label: getGroupDisplayLabel(group),
+      icon: getGroupIcon(group),
+    })),
+    [groups, getGroupDisplayLabel],
+  )
+
+  const kindLabel = currentGroup
+    ? getGroupDisplayLabel(currentGroup)
+    : kind === 'subagent'
+      ? t('starred.tabSubagents')
+      : kind === 'mcp'
+        ? t('starred.tabMCP')
+        : t('starred.tabSkills')
+
   const resultLabel = itemsLoading
     ? t('common.loading')
     : kind === 'subagent'
@@ -580,30 +848,28 @@ export default function StarredRepos() {
       ? t('starred.importToMyMCP')
       : t('starred.importToMySkills')
 
-  const addRepoDialogTitle = kind === 'subagent'
-    ? t('starred.addRepoTitleSubagent')
-    : kind === 'mcp'
-      ? t('starred.addRepoTitleMCP')
-      : t('starred.addRepoTitleSkill')
+  const addRepoDialogTitle = !isBuiltin
+    ? t('starred.addRepoTitleCustom', { group: kindLabel })
+    : kind === 'subagent'
+      ? t('starred.addRepoTitleSubagent')
+      : kind === 'mcp'
+        ? t('starred.addRepoTitleMCP')
+        : t('starred.addRepoTitleSkill')
 
-  const addRepoDialogHint = kind === 'subagent'
-    ? t('starred.addHintSubagent')
-    : kind === 'mcp'
-      ? t('starred.addHintMCP')
-      : t('starred.addHint')
-
-  const kindLabel = kind === 'subagent'
-    ? t('starred.tabSubagents')
-    : kind === 'mcp'
-      ? t('starred.tabMCP')
-      : t('starred.tabSkills')
+  const addRepoDialogHint = !isBuiltin
+    ? t('starred.addHintCustom')
+    : kind === 'subagent'
+      ? t('starred.addHintSubagent')
+      : kind === 'mcp'
+        ? t('starred.addHintMCP')
+        : t('starred.addHint')
 
   return (
     <div className="flex flex-col h-full">
       {/* Toolbar */}
       <div className="flex items-center gap-3 px-6 py-4 flex-wrap" style={{ borderBottom: '1px solid var(--border-base)' }}>
         {currentRepo ? (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <GlassButton
               size="md"
               icon={<ChevronLeft />}
@@ -612,6 +878,7 @@ export default function StarredRepos() {
                 navigate(buildStarredRepoPath(kind))
                 setSelectMode(false)
                 setSelectedKeys(new Set())
+                setNoteRepoURL(null)
               }}
             >
               {currentRepo.split('/').slice(-2).join('/')}
@@ -622,25 +889,89 @@ export default function StarredRepos() {
             >
               {kindLabel}
             </span>
+            {currentRepoObj?.subGroup && (
+              <span
+                className="text-[11px] px-2 py-0.5 rounded-full"
+                style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)', border: '1px solid var(--border-base)' }}
+              >
+                {currentRepoObj.subGroup}
+              </span>
+            )}
+            {currentRepoObj && (
+              <GlassButton
+                size="sm"
+                material="clear"
+                icon={<FileText />}
+                iconPosition="start"
+                className={currentRepoObj.note?.trim() ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)]'}
+                onClick={() => setNoteRepoURL(prev => prev === currentRepoObj.url ? null : currentRepoObj.url)}
+              >
+                {t('starred.noteBtn')}
+              </GlassButton>
+            )}
           </div>
         ) : (
-          <>
-            <h2 className="text-sm font-medium flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
+          <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+            <h2 className="text-sm font-medium flex items-center gap-2 shrink-0" style={{ color: 'var(--text-primary)' }}>
               <Star size={14} /> {t('starred.title')}
             </h2>
-            <GlassTabs
-              aria-label={t('starred.panelTabs')}
-              size="md"
-              value={kind}
-              onValueChange={value => handleKindChange(value as StarRepoKind)}
-              highlightClassName="bg-[var(--bg-elevated)]"
-              options={[
-                { value: 'skill', label: t('starred.tabSkills'), icon: <Package /> },
-                { value: 'subagent', label: t('starred.tabSubagents'), icon: <Bot /> },
-                { value: 'mcp', label: t('starred.tabMCP'), icon: <Plug /> },
-              ]}
-            />
-          </>
+            <div className="flex items-center gap-1.5 overflow-x-auto max-w-full">
+              <GlassTabs
+                aria-label={t('starred.panelTabs')}
+                size="md"
+                value={kind}
+                onValueChange={value => handleKindChange(value as StarRepoKind)}
+                highlightClassName="bg-[var(--bg-elevated)]"
+                options={groupTabOptions}
+              />
+              <GlassButton
+                size="sm"
+                material="clear"
+                className="w-8 !px-0 shrink-0 text-[var(--text-muted)]"
+                aria-label={t('starred.newGroup')}
+                title={t('starred.newGroup')}
+                icon={<Plus />}
+                onClick={() => {
+                  setGroupNameInput('')
+                  setGroupError('')
+                  setShowCreateGroup(true)
+                }}
+              />
+              {currentGroup && !currentGroup.builtin && (
+                <GlassMenu>
+                  <GlassMenuTrigger
+                    asChild
+                    aria-label={t('starred.manageGroup')}
+                    title={t('starred.manageGroup')}
+                  >
+                    <GlassButton
+                      size="sm"
+                      material="clear"
+                      className="w-8 !px-0 shrink-0 text-[var(--text-muted)]"
+                      icon={<MoreHorizontal />}
+                    />
+                  </GlassMenuTrigger>
+                  <GlassMenuContent side="bottom" align="start" className="min-w-36 z-50">
+                    <GlassMenuItem
+                      onSelect={() => {
+                        setRenameGroupInput(currentGroup.name || '')
+                        setGroupError('')
+                        setShowRenameGroup(true)
+                      }}
+                    >
+                      <Pencil size={13} /> {t('starred.renameGroup')}
+                    </GlassMenuItem>
+                    <GlassMenuItem
+                      onSelect={() => setShowDeleteGroup(true)}
+                      className="text-[var(--color-error)]"
+                    >
+                      <Trash2 size={13} /> {t('starred.deleteGroup')}
+                    </GlassMenuItem>
+                  </GlassMenuContent>
+                </GlassMenu>
+              )}
+            </div>
+          </div>
         )}
 
         {itemGridVisible ? (
@@ -654,7 +985,18 @@ export default function StarredRepos() {
             searchClassName="max-w-[420px]"
           />
         ) : (
-          <div className="flex-1" />
+          <div className="flex-1 flex items-center gap-2 min-w-[180px] max-w-[360px]">
+            <GlassInput
+              size="sm"
+              value={repoSearch}
+              onValueChange={setRepoSearch}
+              placeholder={t('starred.searchRepos')}
+              aria-label={t('starred.searchRepos')}
+              clearLabel={t('common.clear')}
+              start={<Search size={13} />}
+              className="w-full"
+            />
+          </div>
         )}
 
         {selectMode ? (
@@ -681,8 +1023,8 @@ export default function StarredRepos() {
             </GlassButton>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            {!currentRepo && (
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            {!currentRepo && isBuiltin && (
               <GlassTabs
                 aria-label={t('starred.viewMode')}
                 size="md"
@@ -700,15 +1042,17 @@ export default function StarredRepos() {
                 {t('starred.batchImport')}
               </GlassButton>
             )}
-            <GlassButton
-              size="md"
-              icon={<RefreshCw className={syncing ? 'animate-spin' : ''} />}
-              iconPosition="start"
-              onClick={handleUpdateAll}
-              disabled={syncing || repos.length === 0}
-            >
-              {t('starred.updateAll')}
-            </GlassButton>
+            {isBuiltin && (
+              <GlassButton
+                size="md"
+                icon={<RefreshCw className={syncing ? 'animate-spin' : ''} />}
+                iconPosition="start"
+                onClick={handleUpdateAll}
+                disabled={syncing || repos.length === 0}
+              >
+                {t('starred.updateAll')}
+              </GlassButton>
+            )}
             {!currentRepo && (
               <GlassButton
                 size="md"
@@ -716,7 +1060,7 @@ export default function StarredRepos() {
                 className="bg-[var(--btn-primary-bg)] text-white"
                 icon={<Plus />}
                 iconPosition="start"
-                onClick={() => setShowAdd(true)}
+                onClick={openAddDialog}
               >
                 {t('starred.addRepo')}
               </GlassButton>
@@ -725,50 +1069,218 @@ export default function StarredRepos() {
         )}
       </div>
 
-      {/* Content */}
-      <div className="flex-1 overflow-y-auto p-6">
-        {!currentRepo && view === 'folder' ? (
-          <RepoGrid
-            kind={kind}
-            repos={repos}
-            loading={reposLoading || allItemsLoading}
-            repoItemCounts={repoItemCounts}
-            updatingRepoURLs={updatingRepoURLs}
-            onEnter={url => navigate(buildStarredRepoPath(kind, url))}
-            onUpdate={handleUpdateOne}
-            onRemove={handleRemove}
-          />
-        ) : kind === 'skill' ? (
-          <SkillGrid
-            skills={visibleItems}
-            loading={itemsLoading}
-            selectMode={selectMode}
-            selectedPaths={selectedKeys}
-            onToggle={toggleSelectKey}
-            showRepo
-          />
-        ) : kind === 'subagent' ? (
-          <SubagentCandidateGrid
-            items={visibleItems as StarSubagentItem[]}
-            loading={itemsLoading}
-            selectMode={selectMode}
-            selectedKeys={selectedKeys}
-            onToggle={toggleSelectKey}
-            onOpenDetail={item => { void openSubagentDetail(item) }}
-            showRepo={!currentRepo}
-          />
-        ) : (
-          <MCPCandidateGrid
-            items={visibleItems as StarMCPItem[]}
-            loading={itemsLoading}
-            selectMode={selectMode}
-            selectedKeys={selectedKeys}
-            onToggle={toggleSelectKey}
-            onOpenDetail={item => setDetailMCP(item)}
-            showRepo={!currentRepo}
+      {/* Main Split Content */}
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        {!currentRepo && (
+          <StarRepoSubGroupPanel
+            groupID={kind}
+            subGroups={currentSubGroups}
+            counts={subGroupCounts}
+            selected={selectedSubGroup}
+            draggingRepoURL={draggingRepoURL}
+            onSelect={setSelectedSubGroup}
+            onDropRepo={(repoURL, targetSubGroup) => {
+              setDraggingRepoURL(null)
+              void handleMoveSubGroup(repoURL, targetSubGroup)
+            }}
+            onRefresh={async () => {
+              await Promise.all([loadGroups(), loadRepos(kind)])
+            }}
           />
         )}
+
+        <div className="flex-1 overflow-y-auto p-6 min-w-0">
+          {!currentRepo && (!isBuiltin || view === 'folder') ? (
+            <RepoGrid
+              kind={kind}
+              isBuiltin={isBuiltin}
+              groupLabel={kindLabel}
+              repos={visibleRepos}
+              totalReposInGroup={repos.length}
+              subGroups={currentSubGroups}
+              selectedSubGroup={selectedSubGroup}
+              loading={reposLoading || (isBuiltin && allItemsLoading)}
+              repoItemCounts={repoItemCounts}
+              updatingRepoURLs={updatingRepoURLs}
+              activeNoteRepoURL={noteRepoURL}
+              onEnter={repo => {
+                if (isBuiltin) {
+                  navigate(buildStarredRepoPath(kind, repo.url))
+                } else {
+                  setNoteRepoURL(repo.url)
+                }
+              }}
+              onOpenNote={repo => setNoteRepoURL(prev => prev === repo.url ? null : repo.url)}
+              onMoveSubGroup={(url, targetSubGroup) => { void handleMoveSubGroup(url, targetSubGroup) }}
+              onDragStartRepo={url => setDraggingRepoURL(url)}
+              onDragEndRepo={() => setDraggingRepoURL(null)}
+              onUpdate={handleUpdateOne}
+              onRemove={handleRemove}
+            />
+          ) : kind === 'skill' ? (
+            <SkillGrid
+              skills={visibleItems}
+              loading={itemsLoading}
+              selectMode={selectMode}
+              selectedPaths={selectedKeys}
+              onToggle={toggleSelectKey}
+              showRepo
+            />
+          ) : kind === 'subagent' ? (
+            <SubagentCandidateGrid
+              items={visibleItems as StarSubagentItem[]}
+              loading={itemsLoading}
+              selectMode={selectMode}
+              selectedKeys={selectedKeys}
+              onToggle={toggleSelectKey}
+              onOpenDetail={item => { void openSubagentDetail(item) }}
+              showRepo={!currentRepo}
+            />
+          ) : (
+            <MCPCandidateGrid
+              items={visibleItems as StarMCPItem[]}
+              loading={itemsLoading}
+              selectMode={selectMode}
+              selectedKeys={selectedKeys}
+              onToggle={toggleSelectKey}
+              onOpenDetail={item => setDetailMCP(item)}
+              showRepo={!currentRepo}
+            />
+          )}
+        </div>
+
+        <StarRepoNoteDrawer
+          repo={activeNoteRepo}
+          subGroups={currentSubGroups}
+          onClose={() => setNoteRepoURL(null)}
+          onUpdated={async () => {
+            await loadRepos(kind)
+          }}
+        />
       </div>
+
+      {/* Create custom group dialog */}
+      <GlassDialog
+        open={showCreateGroup}
+        onOpenChange={(next, details) => {
+          if (next) return
+          if (details.reason === 'close-press') {
+            details.cancel()
+            return
+          }
+          setShowCreateGroup(false)
+          setGroupError('')
+        }}
+      >
+        <GlassDialogContent className="w-[min(420px,calc(100%-2rem))]">
+          <GlassDialogIcon>
+            <Bookmark style={{ color: 'var(--accent-primary)' }} />
+          </GlassDialogIcon>
+          <GlassDialogTitle>{t('starred.newGroupTitle')}</GlassDialogTitle>
+          <GlassInput
+            size="md"
+            value={groupNameInput}
+            onValueChange={setGroupNameInput}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && !groupSaving && groupNameInput.trim()) {
+                e.preventDefault()
+                void handleCreateGroup()
+              }
+            }}
+            placeholder={t('starred.newGroupPlaceholder')}
+            aria-label={t('starred.newGroupTitle')}
+            clearLabel={t('common.clear')}
+            className="w-full"
+          />
+          {groupError && (
+            <div
+              className="flex items-start gap-2 rounded-xl px-3 py-2 text-sm"
+              style={{ background: 'rgba(248,113,113,0.1)', border: '1px solid rgba(248,113,113,0.3)', color: 'var(--color-error)' }}
+            >
+              <AlertCircle size={15} className="mt-0.5 shrink-0" />
+              <span>{groupError}</span>
+            </div>
+          )}
+          <GlassDialogFooter>
+            <GlassDialogClose onClick={() => { setShowCreateGroup(false); setGroupError('') }}>{t('common.cancel')}</GlassDialogClose>
+            <GlassDialogClose variant="solid" onClick={() => void handleCreateGroup()} disabled={groupSaving || !groupNameInput.trim()}>
+              {t('common.confirm')}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Rename custom group dialog */}
+      <GlassDialog
+        open={showRenameGroup}
+        onOpenChange={(next, details) => {
+          if (next) return
+          if (details.reason === 'close-press') {
+            details.cancel()
+            return
+          }
+          setShowRenameGroup(false)
+          setGroupError('')
+        }}
+      >
+        <GlassDialogContent className="w-[min(420px,calc(100%-2rem))]">
+          <GlassDialogIcon>
+            <Pencil style={{ color: 'var(--accent-primary)' }} />
+          </GlassDialogIcon>
+          <GlassDialogTitle>{t('starred.renameGroupTitle')}</GlassDialogTitle>
+          <GlassInput
+            size="md"
+            value={renameGroupInput}
+            onValueChange={setRenameGroupInput}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && !groupSaving && renameGroupInput.trim()) {
+                e.preventDefault()
+                void handleRenameGroup()
+              }
+            }}
+            placeholder={t('starred.newGroupPlaceholder')}
+            aria-label={t('starred.renameGroupTitle')}
+            clearLabel={t('common.clear')}
+            className="w-full"
+          />
+          {groupError && (
+            <div
+              className="flex items-start gap-2 rounded-xl px-3 py-2 text-sm"
+              style={{ background: 'rgba(248,113,113,0.1)', border: '1px solid rgba(248,113,113,0.3)', color: 'var(--color-error)' }}
+            >
+              <AlertCircle size={15} className="mt-0.5 shrink-0" />
+              <span>{groupError}</span>
+            </div>
+          )}
+          <GlassDialogFooter>
+            <GlassDialogClose onClick={() => { setShowRenameGroup(false); setGroupError('') }}>{t('common.cancel')}</GlassDialogClose>
+            <GlassDialogClose variant="solid" onClick={() => void handleRenameGroup()} disabled={groupSaving || !renameGroupInput.trim()}>
+              {t('common.confirm')}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Delete custom group dialog */}
+      <GlassDialog open={showDeleteGroup} onOpenChange={next => { if (!next && !deletingGroup) setShowDeleteGroup(false) }}>
+        <GlassDialogContent className="w-[min(440px,calc(100%-2rem))]">
+          <GlassDialogIcon>
+            <AlertCircle style={{ color: 'var(--color-error)' }} />
+          </GlassDialogIcon>
+          <GlassDialogTitle>{t('starred.deleteGroupTitle')}</GlassDialogTitle>
+          <GlassDialogDescription>
+            {repos.length > 0
+              ? t('starred.deleteGroupWithReposDesc', { name: kindLabel, count: repos.length })
+              : t('starred.deleteGroupDesc', { name: kindLabel })}
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose disabled={deletingGroup}>{t('common.cancel')}</GlassDialogClose>
+            <GlassDialogClose variant="solid" disabled={deletingGroup} onClick={() => { void handleDeleteGroup() }}>
+              {t('common.delete')}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
       {/* Add repo dialog */}
       <GlassDialog
@@ -783,26 +1295,53 @@ export default function StarredRepos() {
           setAddError('')
         }}
       >
-        <GlassDialogContent className="w-[min(460px,calc(100%-2rem))]">
+        <GlassDialogContent className="w-[min(500px,calc(100%-2rem))]">
           <GlassDialogIcon>
             <Star style={{ color: 'var(--accent-primary)' }} />
           </GlassDialogIcon>
           <GlassDialogTitle>{addRepoDialogTitle}</GlassDialogTitle>
-          <GlassInput
-            size="md"
-            value={addUrl}
-            onValueChange={value => setAddUrl(value)}
-            onKeyDown={e => {
-              if (e.key === 'Enter' && !adding && addUrl) {
-                e.preventDefault()
-                void handleAddRepo()
-              }
-            }}
-            placeholder={t('starred.urlPlaceholder')}
-            aria-label={addRepoDialogTitle}
-            clearLabel={t('common.clear')}
-            className="w-full"
-          />
+          <div className="space-y-3">
+            <GlassInput
+              size="md"
+              value={addUrl}
+              onValueChange={value => setAddUrl(value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && !adding && addUrl.trim()) {
+                  e.preventDefault()
+                  void handleAddRepo()
+                }
+              }}
+              placeholder={t('starred.urlPlaceholder')}
+              aria-label={addRepoDialogTitle}
+              clearLabel={t('common.clear')}
+              className="w-full"
+            />
+            {currentSubGroups.length > 0 && (
+              <div className="space-y-1">
+                <label className="text-xs opacity-70">{t('starred.subGroupLabel')}</label>
+                <GlassSelect
+                  label={<span className="sr-only">{t('starred.subGroupLabel')}</span>}
+                  className="w-full"
+                  value={addSubGroup || uncategorizedSelectValue}
+                  onValueChange={value => setAddSubGroup(!value || value === uncategorizedSelectValue ? '' : value)}
+                  options={[
+                    { value: uncategorizedSelectValue, label: t('starred.subGroupUncategorized') },
+                    ...currentSubGroups.map(sub => ({ value: sub, label: sub })),
+                  ]}
+                />
+              </div>
+            )}
+            <div className="space-y-1">
+              <label className="text-xs opacity-70">{t('starred.noteLabel')}</label>
+              <textarea
+                rows={4}
+                value={addNote}
+                onChange={e => setAddNote(e.target.value)}
+                placeholder={t('starred.notePlaceholder')}
+                className="input-base w-full rounded-xl px-3 py-2 text-xs font-mono resize-y"
+              />
+            </div>
+          </div>
           <p className="text-xs opacity-60">{addRepoDialogHint}</p>
           {addError && (
             <div
@@ -815,8 +1354,8 @@ export default function StarredRepos() {
           )}
           <GlassDialogFooter>
             <GlassDialogClose onClick={() => { setShowAdd(false); setAddError('') }}>{t('common.cancel')}</GlassDialogClose>
-            <GlassDialogClose variant="solid" onClick={() => void handleAddRepo()} disabled={adding || !addUrl}>
-              {adding ? t('starred.cloning') : t('starred.addBtn')}
+            <GlassDialogClose variant="solid" onClick={() => void handleAddRepo()} disabled={adding || !addUrl.trim()}>
+              {adding ? (isBuiltin ? t('starred.cloning') : t('common.saving')) : t('starred.addBtn')}
             </GlassDialogClose>
           </GlassDialogFooter>
         </GlassDialogContent>
@@ -1120,19 +1659,48 @@ export default function StarredRepos() {
   )
 }
 
-function RepoGrid({ kind, repos, loading, repoItemCounts, updatingRepoURLs, onEnter, onUpdate, onRemove }: {
+function RepoGrid({
+  kind,
+  isBuiltin,
+  groupLabel,
+  repos,
+  totalReposInGroup,
+  subGroups,
+  selectedSubGroup,
+  loading,
+  repoItemCounts,
+  updatingRepoURLs,
+  activeNoteRepoURL,
+  onEnter,
+  onOpenNote,
+  onMoveSubGroup,
+  onDragStartRepo,
+  onDragEndRepo,
+  onUpdate,
+  onRemove,
+}: {
   kind: StarRepoKind
-  repos: any[]
+  isBuiltin: boolean
+  groupLabel: string
+  repos: StarRepoItem[]
+  totalReposInGroup: number
+  subGroups: string[]
+  selectedSubGroup: string | null
   loading: boolean
   repoItemCounts: Map<string, number>
   updatingRepoURLs: Set<string>
-  onEnter: (url: string) => void
+  activeNoteRepoURL: string | null
+  onEnter: (repo: StarRepoItem) => void
+  onOpenNote: (repo: StarRepoItem) => void
+  onMoveSubGroup: (url: string, targetSubGroup: string) => void
+  onDragStartRepo: (url: string) => void
+  onDragEndRepo: () => void
   onUpdate: (url: string) => void
   onRemove: (url: string) => void
 }) {
   const { t } = useLanguage()
 
-  const parseRepoMeta = (repo: any) => {
+  const parseRepoMeta = (repo: StarRepoItem) => {
     const source = String(repo?.source ?? '')
     const host = source.includes('/') ? source.split('/')[0] : ''
     const sourceName = source.includes('/') ? source.split('/').slice(1).join('/') : source
@@ -1157,19 +1725,28 @@ function RepoGrid({ kind, repos, loading, repoItemCounts, updatingRepoURLs, onEn
   }
 
   if (repos.length === 0) {
-    const emptyTitle = kind === 'subagent'
-      ? t('starred.emptyTitleSubagent')
-      : kind === 'mcp'
-        ? t('starred.emptyTitleMCP')
-        : t('starred.emptyTitle')
-    const emptyHint = kind === 'subagent'
-      ? t('starred.emptyHintSubagent')
-      : kind === 'mcp'
-        ? t('starred.emptyHintMCP')
-        : t('starred.emptyHint')
+    const isSubGroupEmpty = totalReposInGroup > 0 && selectedSubGroup !== null
+    const emptyTitle = isSubGroupEmpty
+      ? t('starred.emptySubGroupTitle')
+      : !isBuiltin
+        ? t('starred.emptyTitleCustom', { group: groupLabel })
+        : kind === 'subagent'
+          ? t('starred.emptyTitleSubagent')
+          : kind === 'mcp'
+            ? t('starred.emptyTitleMCP')
+            : t('starred.emptyTitle')
+    const emptyHint = isSubGroupEmpty
+      ? t('starred.emptySubGroupHint')
+      : !isBuiltin
+        ? t('starred.emptyHintCustom')
+        : kind === 'subagent'
+          ? t('starred.emptyHintSubagent')
+          : kind === 'mcp'
+            ? t('starred.emptyHintMCP')
+            : t('starred.emptyHint')
 
     return (
-      <div className="flex flex-col items-center justify-center h-48" style={{ color: 'var(--text-muted)' }}>
+      <div className="flex flex-col items-center justify-center h-48 text-center" style={{ color: 'var(--text-muted)' }}>
         <Star size={32} className="mb-2 opacity-30" />
         <p className="text-sm">{emptyTitle}</p>
         <p className="text-xs mt-1">{emptyHint}</p>
@@ -1178,35 +1755,96 @@ function RepoGrid({ kind, repos, loading, repoItemCounts, updatingRepoURLs, onEn
   }
 
   return (
-    <div className="grid grid-cols-2 xl:grid-cols-3 gap-4">
-      {repos.map((r: any) => {
+    <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
+      {repos.map((r) => {
         const { host, displayName } = parseRepoMeta(r)
         const itemCount = repoItemCounts.get(r.url) ?? 0
         const isUpdating = updatingRepoURLs.has(r.url)
+        const notePreview = stripMarkdownToPlainText(r.note ?? '')
+        const hasNote = notePreview.length > 0
+        const isNoteOpen = activeNoteRepoURL === r.url
+
         return (
           <div
             key={`${kind}:${r.url}`}
-            onClick={() => onEnter(r.url)}
-            className="card-base p-4 cursor-pointer"
+            draggable
+            onDragStart={e => {
+              e.dataTransfer.setData('application/x-skillflow-star-repo-url', r.url)
+              e.dataTransfer.setData('text/plain', r.url)
+              e.dataTransfer.effectAllowed = 'move'
+              onDragStartRepo(r.url)
+            }}
+            onDragEnd={onDragEndRepo}
+            onClick={() => onEnter(r)}
+            className="card-base p-4 cursor-pointer flex flex-col"
+            style={isNoteOpen ? {
+              borderColor: 'var(--border-accent)',
+              boxShadow: 'var(--glow-accent-sm)',
+            } : undefined}
           >
             <div className="flex justify-between items-start mb-2">
               <div className="flex-1 min-w-0 mr-2">
                 <span className="font-medium text-sm truncate block" style={{ color: 'var(--text-primary)' }} title={displayName}>{displayName}</span>
-                <div className="flex items-center gap-2 mt-1">
+                <div className="flex items-center gap-1.5 flex-wrap mt-1">
                   {host && (
                     <span className="text-[11px] px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)' }}>
                       {host}
                     </span>
                   )}
-                  <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    {formatCount(itemCount)}
-                  </span>
+                  {r.subGroup && (
+                    <span className="text-[11px] px-1.5 py-0.5 rounded truncate max-w-[120px]" style={{ background: 'var(--accent-glow)', color: 'var(--accent-primary)' }} title={r.subGroup}>
+                      {r.subGroup}
+                    </span>
+                  )}
+                  {isBuiltin && (
+                    <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      {formatCount(itemCount)}
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="flex gap-1 shrink-0" onClick={e => e.stopPropagation()}>
                 <button
+                  type="button"
+                  onClick={() => onOpenNote(r)}
+                  className="p-1 rounded transition-colors cursor-pointer"
+                  style={{ color: hasNote || isNoteOpen ? 'var(--accent-primary)' : 'var(--text-muted)' }}
+                  onMouseEnter={e => { e.currentTarget.style.color = 'var(--accent-primary)' }}
+                  onMouseLeave={e => { e.currentTarget.style.color = hasNote || isNoteOpen ? 'var(--accent-primary)' : 'var(--text-muted)' }}
+                  title={t('starred.noteBtn')}
+                >
+                  <FileText size={12} />
+                </button>
+                {subGroups.length > 0 && (
+                  <GlassMenu>
+                    <GlassMenuTrigger asChild>
+                      <button
+                        type="button"
+                        className="p-1 rounded transition-colors cursor-pointer"
+                        style={{ color: 'var(--text-muted)' }}
+                        onMouseEnter={e => { e.currentTarget.style.color = 'var(--text-primary)' }}
+                        onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-muted)' }}
+                        title={t('starred.moveToSubGroup')}
+                      >
+                        <FolderInput size={12} />
+                      </button>
+                    </GlassMenuTrigger>
+                    <GlassMenuContent side="bottom" align="end" className="min-w-36 z-50">
+                      <GlassMenuItem onSelect={() => onMoveSubGroup(r.url, '')}>
+                        {t('starred.subGroupUncategorized')}
+                      </GlassMenuItem>
+                      {subGroups.map(sub => (
+                        <GlassMenuItem key={sub} onSelect={() => onMoveSubGroup(r.url, sub)}>
+                          {sub}
+                        </GlassMenuItem>
+                      ))}
+                    </GlassMenuContent>
+                  </GlassMenu>
+                )}
+                <button
+                  type="button"
                   onClick={() => { void shell.OpenURL(r.source ? `https://${r.source}` : r.url) }}
-                  className="p-1 rounded transition-colors"
+                  className="p-1 rounded transition-colors cursor-pointer"
                   style={{ color: 'var(--text-muted)' }}
                   onMouseEnter={e => { e.currentTarget.style.color = 'var(--accent-primary)' }}
                   onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-muted)' }}
@@ -1214,20 +1852,24 @@ function RepoGrid({ kind, repos, loading, repoItemCounts, updatingRepoURLs, onEn
                 >
                   <ExternalLink size={12} />
                 </button>
+                {isBuiltin && (
+                  <button
+                    type="button"
+                    onClick={() => onUpdate(r.url)}
+                    disabled={isUpdating}
+                    className="p-1 rounded transition-colors cursor-pointer"
+                    style={{ color: 'var(--text-muted)' }}
+                    onMouseEnter={e => { e.currentTarget.style.color = 'var(--text-primary)' }}
+                    onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-muted)' }}
+                    title={t('starred.updateBtn')}
+                  >
+                    <RefreshCw size={12} className={isUpdating ? 'animate-spin' : ''} />
+                  </button>
+                )}
                 <button
-                  onClick={() => onUpdate(r.url)}
-                  disabled={isUpdating}
-                  className="p-1 rounded transition-colors"
-                  style={{ color: 'var(--text-muted)' }}
-                  onMouseEnter={e => { e.currentTarget.style.color = 'var(--text-primary)' }}
-                  onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-muted)' }}
-                  title={t('starred.updateBtn')}
-                >
-                  <RefreshCw size={12} className={isUpdating ? 'animate-spin' : ''} />
-                </button>
-                <button
+                  type="button"
                   onClick={() => onRemove(r.url)}
-                  className="p-1 rounded transition-colors"
+                  className="p-1 rounded transition-colors cursor-pointer"
                   style={{ color: 'var(--text-muted)' }}
                   onMouseEnter={e => { e.currentTarget.style.color = 'var(--color-error)' }}
                   onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-muted)' }}
@@ -1237,18 +1879,33 @@ function RepoGrid({ kind, repos, loading, repoItemCounts, updatingRepoURLs, onEn
                 </button>
               </div>
             </div>
-            {r.syncError ? (
-              <p className="text-xs truncate" style={{ color: 'var(--color-error)' }} title={r.syncError}>{r.syncError}</p>
-            ) : (
-              <>
-                <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }} title={r.source || r.url}>{r.source || r.url}</p>
-                <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-                  {r.lastSync && r.lastSync !== '0001-01-01T00:00:00Z'
-                    ? `${t('starred.syncAt')} ${new Date(r.lastSync).toLocaleString()}`
-                    : t('starred.notSynced')}
-                </p>
-              </>
+
+            {hasNote && (
+              <p
+                className="text-xs line-clamp-2 mb-2 leading-relaxed"
+                style={{ color: 'var(--text-secondary)' }}
+                title={notePreview}
+              >
+                {notePreview}
+              </p>
             )}
+
+            <div className="mt-auto">
+              {isBuiltin && r.syncError ? (
+                <p className="text-xs truncate" style={{ color: 'var(--color-error)' }} title={r.syncError}>{r.syncError}</p>
+              ) : (
+                <>
+                  <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }} title={r.source || r.url}>{r.source || r.url}</p>
+                  {isBuiltin && (
+                    <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+                      {r.lastSync && r.lastSync !== '0001-01-01T00:00:00Z'
+                        ? `${t('starred.syncAt')} ${new Date(r.lastSync).toLocaleString()}`
+                        : t('starred.notSynced')}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
           </div>
         )
       })}

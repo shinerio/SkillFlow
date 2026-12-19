@@ -258,19 +258,22 @@ Shell concerns such as tray, window state, launch-at-login, single-instance beha
 
 ### Responsibilities
 
-- own starred Git repositories across three kinds (`StarRepoKind`: `skill`, `subagent`, `mcp`)
+- own starred repository groups (built-in `skill`, `subagent`, `mcp`, plus user-created custom groups) and their level-2 subgroups
+- own starred repositories (`StarRepo`), including subgroup membership and per-repository Markdown notes
 - own logical skill sources derived from tracked skill repositories
-- own source synchronization status
+- own source synchronization status (for built-in cloned groups)
 - own source-side candidate discovery (skills, subagents, and MCP servers)
 - provide version hints for source-backed installed skills
 
 ### Aggregate Roots
 
-- `StarRepo` (carrying `Kind`: `skill` | `subagent` | `mcp`)
+- `StarRepoCatalog` (`Groups []StarRepoGroup` + `Repos []StarRepo`)
+- `StarRepo` (carrying `Kind`: `skill` | `subagent` | `mcp` | custom group ID, `SubGroup`, `Note`)
 
 ### Important Value Objects
 
-- `StarRepoKind` (`skill` | `subagent` | `mcp`)
+- `StarRepoKind` (`skill` | `subagent` | `mcp` | custom group ID)
+- `StarRepoGroup` (`ID`, `Name`, `Builtin`, `SubGroups`)
 - `RepoSource`
 - `SourceSubPath`
 - `SourceSyncStatus`
@@ -281,9 +284,10 @@ Shell concerns such as tray, window state, launch-at-login, single-instance beha
 ### Domain Rules
 
 - this context does not own installed library truth (skills, subagents, or MCP servers)
-- `StarRepo` represents a tracked Git repository at the repository level for one panel kind; the same repo URL may be starred in multiple kinds while sharing one local clone cache
+- `StarRepo` represents a starred repository inside one top-level group (`Kind`) with optional `SubGroup` and Markdown `Note`; the same repo URL may be starred in multiple groups
+- built-in groups (`skill`, `subagent`, `mcp`) share one local clone cache under `repoCacheDir`; custom groups are bookmark-only and do not clone locally
 - `SkillSource` represents one logical skill source identified by `repo + subpath`
-- one `StarRepo` may expose many discovered items
+- one built-in `StarRepo` may expose many discovered items
 - one installed logical skill should map to exactly one `SkillSource`
 - it owns whether a starred repository is tracked and what candidates were discovered from that source
 - installed state should be derived by combining source data with `skillcatalog` and `agentintegration` published language

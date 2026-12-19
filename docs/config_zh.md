@@ -281,43 +281,86 @@
 
 路径：`<AppDataDir>/star_repos.json`
 
-`star_repos.json` 保存已跟踪收藏仓库的可同步身份状态。
+`star_repos.json` 保存收藏仓库的一级分组（内置分组与用户自定义分组）、各分组下的二级分组，以及已收藏仓库及其可选 Markdown 笔记介绍。
+
+旧版顶层数组格式（`[...]`）会在启动升级迁移（`core/platform/upgrade`）或云端恢复后自动原地重写为规范的对象格式 `{ "groups": [...], "repos": [...] }`。
 
 ### 示例
 
 ```json
-[
-  {
-    "kind": "skill",
-    "url": "https://github.com/example/awesome-skills.git",
-    "name": "example/awesome-skills",
-    "source": "github.com/example/awesome-skills"
-  },
-  {
-    "kind": "subagent",
-    "url": "https://github.com/msitarzewski/agency-agents.git",
-    "name": "msitarzewski/agency-agents",
-    "source": "github.com/msitarzewski/agency-agents"
-  },
-  {
-    "kind": "mcp",
-    "url": "https://github.com/modelcontextprotocol/servers.git",
-    "name": "modelcontextprotocol/servers",
-    "source": "github.com/modelcontextprotocol/servers"
-  }
-]
+{
+  "groups": [
+    {
+      "id": "skill",
+      "builtin": true,
+      "subGroups": ["官方", "工具"]
+    },
+    {
+      "id": "subagent",
+      "builtin": true
+    },
+    {
+      "id": "mcp",
+      "builtin": true
+    },
+    {
+      "id": "custom-a1b2c3d4",
+      "name": "开源项目",
+      "builtin": false,
+      "subGroups": ["前端", "AI"]
+    }
+  ],
+  "repos": [
+    {
+      "kind": "skill",
+      "subGroup": "官方",
+      "note": "## 官方技能仓库\nAnthropic 官方维护的技能集合。",
+      "url": "https://github.com/example/awesome-skills.git",
+      "name": "example/awesome-skills",
+      "source": "github.com/example/awesome-skills"
+    },
+    {
+      "kind": "subagent",
+      "url": "https://github.com/msitarzewski/agency-agents.git",
+      "name": "msitarzewski/agency-agents",
+      "source": "github.com/msitarzewski/agency-agents"
+    },
+    {
+      "kind": "mcp",
+      "url": "https://github.com/modelcontextprotocol/servers.git",
+      "name": "modelcontextprotocol/servers",
+      "source": "github.com/modelcontextprotocol/servers"
+    },
+    {
+      "kind": "custom-a1b2c3d4",
+      "subGroup": "AI",
+      "note": "# 参考项目\n收藏用于查阅架构设计。",
+      "url": "https://github.com/example/ai-toolkit",
+      "name": "example/ai-toolkit",
+      "source": "github.com/example/ai-toolkit"
+    }
+  ]
+}
 ```
 
 ### 键说明
 
 | 键 | 类型 | 作用 |
 |----|------|------|
-| `kind` | string | 收藏仓库所属的功能面板类型：`"skill"`、`"subagent"` 或 `"mcp"`。旧版缺少 `kind` 字段的记录会在启动升级迁移时自动补写为 `"skill"`。 |
-| `url` | string | 用户输入或系统内置的原始 Git 克隆地址。 |
-| `name` | string | 便于展示的仓库名，通常是 `<owner>/<repo>` 或 `<group>/<subgroup>/<repo>`。 |
-| `source` | string | 跨模块关联使用的规范化仓库源键，通常形如 `<host>/<repo-path>`。 |
+| `groups` | array | 一级收藏分组列表。内置分组（`"skill"`、`"subagent"`、`"mcp"`）固定排在最前，随后是用户新增的自定义分组。 |
+| `groups[].id` | string | 稳定的分组唯一标识：`"skill"`、`"subagent"`、`"mcp"` 或自动生成的自定义分组 ID（如 `"custom-a1b2c3d4"`）。 |
+| `groups[].name` | string | 自定义分组的用户显示名称；内置分组省略（由前端按语言本地化展示）。 |
+| `groups[].builtin` | boolean | 是否为内置分组（`true`）或自定义分组（`false`）。内置分组不可重命名或删除。 |
+| `groups[].subGroups` | string[] | 可选，该一级分组下维护的二级分组名称有序列表。 |
+| `repos` | array | 所有分组下可同步的收藏仓库条目。 |
+| `repos[].kind` | string | 所属一级分组 ID（`"skill"`、`"subagent"`、`"mcp"` 或自定义分组 ID）。 |
+| `repos[].subGroup` | string | 可选，在 `kind` 所属一级分组下的二级分组名称；为空或省略表示「未分组」。 |
+| `repos[].note` | string | 可选，仓库的 Markdown 笔记介绍；为空时省略。 |
+| `repos[].url` | string | 用户输入或系统内置的原始仓库地址。 |
+| `repos[].name` | string | 便于展示的仓库名，通常是 `<owner>/<repo>` 或 `<group>/<subgroup>/<repo>`。 |
+| `repos[].source` | string | 跨模块关联使用的规范化仓库源键，通常形如 `<host>/<repo-path>`。 |
 
-运行时里的 `StarRepo.LocalDir` 会根据当前 `config_local.json.repoCacheDir` 和仓库 URL 即时推导，不再写入可同步的 `star_repos.json`。
+运行时里的 `StarRepo.LocalDir` 仅对内置分组（`skill`、`subagent`、`mcp`）根据当前 `config_local.json.repoCacheDir` 与仓库 URL 即时推导；自定义分组仓库属于轻量书签与笔记，不执行本地 git clone（`localDir` 为空）。`localDir` 不会写入可同步的 `star_repos.json`。
 
 ## `star_repos_local.json`
 
