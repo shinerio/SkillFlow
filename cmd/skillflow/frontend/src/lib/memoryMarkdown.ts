@@ -7,6 +7,18 @@ function escapeHtml(value: string): string {
     .split("'").join('&#39;')
 }
 
+function isSafeLinkUrl(url: string): boolean {
+  const trimmed = url.trim().toLowerCase()
+  if (!trimmed) return false
+  return (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('mailto:') ||
+    trimmed.startsWith('#') ||
+    trimmed.startsWith('/')
+  )
+}
+
 function formatInlineMarkdown(text: string): string {
   let result = ''
   let index = 0
@@ -21,6 +33,33 @@ function formatInlineMarkdown(text: string): string {
       }
     }
 
+    if (text.startsWith('**', index)) {
+      const boldEnd = text.indexOf('**', index + 2)
+      if (boldEnd > index + 2) {
+        result += `<strong>${formatInlineMarkdown(text.slice(index + 2, boldEnd))}</strong>`
+        index = boldEnd + 2
+        continue
+      }
+    }
+
+    if (text.startsWith('~~', index)) {
+      const strikeEnd = text.indexOf('~~', index + 2)
+      if (strikeEnd > index + 2) {
+        result += `<del>${formatInlineMarkdown(text.slice(index + 2, strikeEnd))}</del>`
+        index = strikeEnd + 2
+        continue
+      }
+    }
+
+    if (text[index] === '*' && text[index + 1] !== '*') {
+      const italicEnd = text.indexOf('*', index + 1)
+      if (italicEnd > index + 1) {
+        result += `<em>${formatInlineMarkdown(text.slice(index + 1, italicEnd))}</em>`
+        index = italicEnd + 1
+        continue
+      }
+    }
+
     if (text[index] === '[') {
       const textEnd = text.indexOf(']', index + 1)
       const urlStart = textEnd >= 0 ? text.indexOf('(', textEnd + 1) : -1
@@ -28,7 +67,11 @@ function formatInlineMarkdown(text: string): string {
       if (textEnd > index + 1 && urlStart === textEnd + 1 && urlEnd > urlStart + 1) {
         const label = text.slice(index + 1, textEnd)
         const url = text.slice(urlStart + 1, urlEnd)
-        result += `<a href="${escapeHtml(url)}" target="_blank" rel="noreferrer">${escapeHtml(label)}</a>`
+        if (isSafeLinkUrl(url)) {
+          result += `<a href="${escapeHtml(url)}" target="_blank" rel="noreferrer">${escapeHtml(label)}</a>`
+        } else {
+          result += escapeHtml(label)
+        }
         index = urlEnd + 1
         continue
       }
@@ -39,6 +82,24 @@ function formatInlineMarkdown(text: string): string {
   }
 
   return result
+}
+
+export function stripMarkdownToPlainText(markdown: string): string {
+  if (!markdown) return ''
+  return markdown
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s{0,3}>\s?/gm, '')
+    .replace(/^\s{0,3}[-*+]\s+/gm, '')
+    .replace(/^\s{0,3}\d+\.\s+/gm, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/~~([^~]+)~~/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 function renderParagraph(lines: string[]): string {
@@ -108,6 +169,14 @@ export function renderMemoryMarkdown(markdown: string): string {
       flushParagraph()
       flushList()
       flushQuote()
+      continue
+    }
+
+    if (/^\s*([-*_])\1{2,}\s*$/.test(line)) {
+      flushParagraph()
+      flushList()
+      flushQuote()
+      html.push('<hr />')
       continue
     }
 

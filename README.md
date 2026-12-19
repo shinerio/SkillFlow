@@ -210,13 +210,13 @@ Turn ad-hoc prompts into a structured, searchable, cloud-synced prompt library w
 
 ### 7. Starred Repos
 
-Watch Git repositories of community or team **Skills**, **Subagents**, and **MCP servers** across three dedicated panels and cherry-pick only what you need — no need to clone everything manually.
+Watch Git repositories of community or team **Skills**, **Subagents**, and **MCP servers** — or create **custom groups** for any other repository collections — with **level-2 subgroups** and per-repository **Markdown notes** synced across devices.
 
 ![Starred Repos](docs/screenshots/en/starred.png)
 
 **How to use:**
-1. **Switch between Skills, Subagents, and MCP**: Track Git repos separately under each panel via **+ Add Repository** (HTTPS or SSH; private repos prompt for HTTP credentials or guide SSH setup). Popular starter skill repos are pre-seeded on first launch.
-2. **Browse your way**: Switch between **Folder** view (repo cards with host and item count) and **Flat** view (all discovered items across repos in one searchable grid), or click a Subagent / MCP card to preview details.
+1. **Built-in & custom groups with level-2 subgroups**: Track Git repos across **Skills**, **Subagents**, **MCP**, or your own custom top-level groups via **+ Add Repository**, and organize repos inside any group using **level-2 subgroups** (drag-and-drop or quick move). Popular starter skill repos are pre-seeded on first launch.
+2. **Markdown notes & flexible browsing**: Attach a **Markdown note** to any starred repository (with rendered preview and editor drawer); in built-in panels, switch between **Folder** and **Flat** views (filtered by subgroup) or preview Subagent / MCP details.
 3. **Import to your libraries**: Enter **Batch Import** mode to import selected items into **Skills**, **Subagents**, or **MCP** (direct push to agents is disallowed); install or distribute them to agents afterwards from each library page. Skill repo refreshes also auto-update imported skills.
 
 ---

@@ -1,12 +1,27 @@
 import { getListLoadState, type ListLoadState } from './listLoadState.js'
 
 export type StarredRepoListState = ListLoadState
-export type StarRepoKind = 'skill' | 'subagent' | 'mcp'
+export type BuiltinStarRepoKind = 'skill' | 'subagent' | 'mcp'
+export type StarRepoKind = BuiltinStarRepoKind | (string & {})
+
+export const UNCATEGORIZED_SUBGROUP = '__uncategorized__'
+
+const customGroupIDPattern = /^[a-zA-Z0-9_-]+$/
+
+export function isBuiltinStarRepoKind(kind?: string | null): kind is BuiltinStarRepoKind {
+  const normalized = (kind ?? '').trim().toLowerCase()
+  return normalized === 'skill' || normalized === 'subagent' || normalized === 'mcp'
+}
 
 export function normalizeStarRepoKind(raw?: string | null): StarRepoKind {
-  const normalized = (raw ?? '').trim().toLowerCase()
-  if (normalized === 'subagent' || normalized === 'mcp') {
-    return normalized
+  const trimmed = (raw ?? '').trim()
+  if (!trimmed) return 'skill'
+  const lower = trimmed.toLowerCase()
+  if (lower === 'skill' || lower === 'subagent' || lower === 'mcp') {
+    return lower
+  }
+  if (lower !== 'all' && customGroupIDPattern.test(trimmed)) {
+    return trimmed
   }
   return 'skill'
 }
@@ -25,20 +40,99 @@ export function resolveStarredRouteParams(params: {
   if (!kind) {
     return { kind: 'skill', currentRepo: null }
   }
-  const lower = kind.trim().toLowerCase()
+  const decoded = decodeURIComponent(kind).trim()
+  const lower = decoded.toLowerCase()
   if (lower === 'skill' || lower === 'subagent' || lower === 'mcp') {
     return { kind: lower, currentRepo: null }
   }
+  if (lower !== 'all' && customGroupIDPattern.test(decoded)) {
+    return { kind: decoded, currentRepo: null }
+  }
   // Legacy /starred/:repoEncoded route compatibility
-  return { kind: 'skill', currentRepo: decodeURIComponent(kind) }
+  return { kind: 'skill', currentRepo: decoded }
 }
 
 export function buildStarredRepoPath(kind: StarRepoKind, repoURL?: string | null): string {
   const normalized = normalizeStarRepoKind(kind)
   if (!repoURL) {
-    return normalized === 'skill' ? '/starred' : `/starred/${normalized}`
+    return normalized === 'skill' ? '/starred' : `/starred/${encodeURIComponent(normalized)}`
   }
-  return `/starred/${normalized}/${encodeURIComponent(repoURL)}`
+  return `/starred/${encodeURIComponent(normalized)}/${encodeURIComponent(repoURL)}`
+}
+
+export function countStarReposBySubGroup(repos: { subGroup?: string }[]): {
+  total: number
+  uncategorized: number
+  bySubGroup: Record<string, number>
+} {
+  const bySubGroup: Record<string, number> = {}
+  let uncategorized = 0
+  for (const repo of repos) {
+    const sub = (repo?.subGroup ?? '').trim()
+    if (!sub) {
+      uncategorized++
+      continue
+    }
+    const key = sub.toLowerCase()
+    bySubGroup[key] = (bySubGroup[key] ?? 0) + 1
+  }
+  return {
+    total: repos.length,
+    uncategorized,
+    bySubGroup,
+  }
+}
+
+export function filterStarReposBySubGroup<T extends { subGroup?: string }>(
+  repos: T[],
+  selectedSubGroup: string | null,
+): T[] {
+  if (selectedSubGroup === null) {
+    return repos
+  }
+  if (selectedSubGroup === UNCATEGORIZED_SUBGROUP) {
+    return repos.filter(repo => !(repo?.subGroup ?? '').trim())
+  }
+  const target = selectedSubGroup.trim().toLowerCase()
+  return repos.filter(repo => (repo?.subGroup ?? '').trim().toLowerCase() === target)
+}
+
+export function filterStarReposBySearch<T extends {
+  name?: string
+  source?: string
+  url?: string
+  subGroup?: string
+  note?: string
+}>(repos: T[], search: string): T[] {
+  const query = search.trim().toLowerCase()
+  if (!query) return repos
+  return repos.filter(repo => {
+    const haystack = [
+      repo.name,
+      repo.source,
+      repo.url,
+      repo.subGroup,
+      repo.note,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+    return haystack.includes(query)
+  })
+}
+
+export function filterStarItemsByVisibleRepos<T extends { repoUrl?: string }>(
+  items: T[],
+  visibleRepos: { url?: string }[],
+  subGroupActive: boolean,
+): T[] {
+  if (!subGroupActive) return items
+  const allowed = new Set(
+    visibleRepos
+      .map(r => (r?.url ?? '').trim().toLowerCase())
+      .filter(Boolean),
+  )
+  return items.filter(item => allowed.has((item?.repoUrl ?? '').trim().toLowerCase()))
 }
 
 export function mcpCandidateSelectionKey(item: { repoUrl: string; id: string }): string {

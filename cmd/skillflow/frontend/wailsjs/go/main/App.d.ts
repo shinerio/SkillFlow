@@ -11,9 +11,9 @@ import {shellsettings} from '../models';
 
 export function AddLibrarySkillsToPersona(arg1:string,arg2:Array<string>):Promise<domain.PersonaDetail>;
 
-export function AddStarredRepoByKind(arg1:string,arg2:string):Promise<domain.StarRepo>;
+export function AddStarredRepoByKind(arg1:string,arg2:string,arg3:string,arg4:string):Promise<domain.StarRepo>;
 
-export function AddStarredRepoWithCredentialsByKind(arg1:string,arg2:string,arg3:string,arg4:string):Promise<domain.StarRepo>;
+export function AddStarredRepoWithCredentialsByKind(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string):Promise<domain.StarRepo>;
 
 export function AdoptPersona(arg1:app.AdoptPersonaCommand):Promise<main.PersonaAdoptResultDTO>;
 
@@ -47,6 +47,10 @@ export function CreatePrompt(arg1:string,arg2:string,arg3:string,arg4:string,arg
 
 export function CreatePromptCategory(arg1:string):Promise<void>;
 
+export function CreateStarRepoGroup(arg1:string):Promise<domain.StarRepoGroup>;
+
+export function CreateStarRepoSubGroup(arg1:string,arg2:string):Promise<void>;
+
 export function DeleteAgentSkill(arg1:string,arg2:string):Promise<void>;
 
 export function DeleteCategory(arg1:string):Promise<void>;
@@ -66,6 +70,10 @@ export function DeletePromptCategory(arg1:string):Promise<void>;
 export function DeleteRemoteHost(arg1:string,arg2:boolean):Promise<void>;
 
 export function DeleteSkills(arg1:Array<string>):Promise<void>;
+
+export function DeleteStarRepoGroup(arg1:string):Promise<void>;
+
+export function DeleteStarRepoSubGroup(arg1:string,arg2:string):Promise<void>;
 
 export function DeleteSubagent(arg1:string):Promise<void>;
 
@@ -191,6 +199,8 @@ export function ListSkillInstallTargets():Promise<Array<main.SkillInstallTarget>
 
 export function ListSkills():Promise<Array<skills.InstalledSkillEntry>>;
 
+export function ListStarRepoGroups():Promise<Array<domain.StarRepoGroup>>;
+
 export function ListStarredReposByKind(arg1:string):Promise<Array<domain.StarRepo>>;
 
 export function ListSubagentCategories():Promise<Array<string>>;
@@ -204,6 +214,8 @@ export function LockVault():Promise<vault.Status>;
 export function MovePromptCategory(arg1:string,arg2:string):Promise<void>;
 
 export function MoveSkillCategory(arg1:string,arg2:string):Promise<void>;
+
+export function MoveStarRepoSubGroup(arg1:string,arg2:string,arg3:string):Promise<domain.StarRepo>;
 
 export function OpenAppDataDir():Promise<void>;
 
@@ -259,6 +271,10 @@ export function RenameCategory(arg1:string,arg2:string):Promise<void>;
 
 export function RenamePromptCategory(arg1:string,arg2:string):Promise<void>;
 
+export function RenameStarRepoGroup(arg1:string,arg2:string):Promise<domain.StarRepoGroup>;
+
+export function RenameStarRepoSubGroup(arg1:string,arg2:string,arg3:string):Promise<void>;
+
 export function ResolveGitConflict(arg1:boolean):Promise<void>;
 
 export function ResolvePersonaConflict(arg1:app.ResolveConflictCommand):Promise<domain.PersonaDetail>;
@@ -301,6 +317,8 @@ export function SetPersonaAutoSync(arg1:string,arg2:boolean):Promise<domain.Pers
 
 export function SetPersonaAutoSyncOnHost(arg1:string,arg2:string,arg3:boolean):Promise<domain.PersonaDetail>;
 
+export function SetRemoteHostHidden(arg1:string,arg2:boolean):Promise<domain.RemoteHostSummary>;
+
 export function SetSkippedUpdateVersion(arg1:string):Promise<void>;
 
 export function SwitchBuiltinSubagentSource(arg1:string,arg2:string):Promise<app.SyncResult>;
@@ -336,6 +354,8 @@ export function UpdateAllStarredRepos():Promise<void>;
 export function UpdateMCPServerAgents(arg1:string,arg2:Array<string>,arg3:boolean):Promise<main.MCPDistributionResultDTO>;
 
 export function UpdatePrompt(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:Array<string>,arg7:string):Promise<domain.Prompt>;
+
+export function UpdateStarRepoNote(arg1:string,arg2:string,arg3:string):Promise<domain.StarRepo>;
 
 export function UpdateStarredRepo(arg1:string):Promise<void>;
 

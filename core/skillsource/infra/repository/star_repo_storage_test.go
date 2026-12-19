@@ -109,14 +109,17 @@ func TestStarRepoStorageSaveLoadPersistsLocalStateInLocalFileOnly(t *testing.T) 
 func TestStarRepoStorageLoadMigratesLegacyLocalFieldsToLocalFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "star_repos.json")
-	legacy := []sourcedomain.StarRepo{{
-		URL:       "https://github.com/a/b",
-		Name:      "a/b",
-		Source:    "github.com/a/b",
-		LocalDir:  "cache/repos/github.com/a/b",
-		LastSync:  time.Now().UTC().Truncate(time.Second),
-		SyncError: "legacy err",
-	}}
+	legacy := sourcedomain.StarRepoCatalog{
+		Groups: sourcedomain.DefaultStarRepoGroups(),
+		Repos: []sourcedomain.StarRepo{{
+			URL:       "https://github.com/a/b",
+			Name:      "a/b",
+			Source:    "github.com/a/b",
+			LocalDir:  "cache/repos/github.com/a/b",
+			LastSync:  time.Now().UTC().Truncate(time.Second),
+			SyncError: "legacy err",
+		}},
+	}
 	data, err := json.MarshalIndent(legacy, "", "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -165,8 +168,11 @@ func TestStarRepoStorageLoadMigratesAbsoluteLocalDir(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "star_repos.json")
 	localDir := filepath.Join(dir, "cache", "repos", "github.com", "a", "b")
-	repos := []sourcedomain.StarRepo{{URL: "https://github.com/a/b", Name: "a/b", LocalDir: localDir}}
-	data, err := json.MarshalIndent(repos, "", "  ")
+	catalog := sourcedomain.StarRepoCatalog{
+		Groups: sourcedomain.DefaultStarRepoGroups(),
+		Repos:  []sourcedomain.StarRepo{{URL: "https://github.com/a/b", Name: "a/b", LocalDir: localDir}},
+	}
+	data, err := json.MarshalIndent(catalog, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,5 +311,73 @@ func TestStarRepoStoragePersistsAndRestoresKinds(t *testing.T) {
 	}
 	if got[0].LocalDir != got[1].LocalDir || got[0].LocalDir == "" {
 		t.Fatalf("expected shared cache localDir across kinds for same repo, got %q vs %q", got[0].LocalDir, got[1].LocalDir)
+	}
+}
+
+func TestStarRepoStorageCatalogCustomGroupsSubGroupsAndNotes(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "star_repos.json")
+	s := NewStarRepoStorageWithBuiltinsAndCacheDir(path, nil, appdata.RepoCacheDir(dir))
+
+	catalog := sourcedomain.StarRepoCatalog{
+		Groups: []sourcedomain.StarRepoGroup{
+			{ID: sourcedomain.StarRepoKindSkill, Builtin: true, SubGroups: []string{"Official", "Tools"}},
+			{ID: sourcedomain.StarRepoKindSubagent, Builtin: true, SubGroups: []string{"Review"}},
+			{ID: sourcedomain.StarRepoKindMCP, Builtin: true},
+			{ID: sourcedomain.StarRepoKind("custom-aabbccdd"), Name: "OSS Projects", Builtin: false, SubGroups: []string{"Frontend"}},
+		},
+		Repos: []sourcedomain.StarRepo{
+			{
+				Kind:     sourcedomain.StarRepoKindSkill,
+				SubGroup: "Official",
+				Note:     "# Official Skills",
+				URL:      "https://github.com/a/skills",
+				Name:     "a/skills",
+				Source:   "github.com/a/skills",
+			},
+			{
+				Kind:     sourcedomain.StarRepoKind("custom-aabbccdd"),
+				SubGroup: "Frontend",
+				Note:     "Great UI library",
+				URL:      "https://github.com/a/ui",
+				Name:     "a/ui",
+				Source:   "github.com/a/ui",
+			},
+		},
+	}
+	if err := s.SaveCatalog(catalog); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded, err := s.LoadCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded.Groups) != 4 {
+		t.Fatalf("expected 4 groups, got %+v", loaded.Groups)
+	}
+	if len(loaded.Groups[0].SubGroups) != 2 || loaded.Groups[3].Name != "OSS Projects" {
+		t.Fatalf("unexpected groups: %+v", loaded.Groups)
+	}
+	if len(loaded.Repos) != 2 {
+		t.Fatalf("expected 2 repos, got %+v", loaded.Repos)
+	}
+	if loaded.Repos[0].SubGroup != "Official" || loaded.Repos[0].Note != "# Official Skills" || loaded.Repos[0].LocalDir == "" {
+		t.Fatalf("unexpected builtin repo: %+v", loaded.Repos[0])
+	}
+	if loaded.Repos[1].SubGroup != "Frontend" || loaded.Repos[1].Note != "Great UI library" || loaded.Repos[1].LocalDir != "" {
+		t.Fatalf("expected custom repo without localDir, got %+v", loaded.Repos[1])
+	}
+
+	// Save(repos) must preserve custom groups and subgroups.
+	if err := s.Save(loaded.Repos); err != nil {
+		t.Fatal(err)
+	}
+	afterSave, err := s.LoadCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(afterSave.Groups) != 4 || len(afterSave.Groups[0].SubGroups) != 2 {
+		t.Fatalf("expected Save(repos) to preserve groups, got %+v", afterSave.Groups)
 	}
 }

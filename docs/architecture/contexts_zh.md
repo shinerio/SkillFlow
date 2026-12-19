@@ -258,19 +258,22 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 
 ### 职责
 
-- 拥有按三种类型（`StarRepoKind`：`skill`、`subagent`、`mcp`）收藏的 Git 仓库
+- 拥有收藏仓库一级分组（内置 `skill`、`subagent`、`mcp` 以及用户自定义分组）及其二级分组（`SubGroups`）
+- 拥有收藏仓库（`StarRepo`），包含所属二级分组与 Markdown 笔记介绍
 - 拥有从被跟踪技能仓库派生出的逻辑 SkillSource
-- 拥有来源同步状态
+- 拥有来源同步状态（针对需要本地克隆的内置分组）
 - 拥有来源侧候选内容发现结果（技能、子代理与 MCP 服务）
 - 为来源驱动的已安装技能提供版本线索
 
 ### 聚合根
 
-- `StarRepo`（携带 `Kind`：`skill` | `subagent` | `mcp`）
+- `StarRepoCatalog`（`Groups []StarRepoGroup` + `Repos []StarRepo`）
+- `StarRepo`（携带 `Kind`：`skill` | `subagent` | `mcp` | 自定义分组 ID、`SubGroup`、`Note`）
 
 ### 关键值对象
 
-- `StarRepoKind`（`skill` | `subagent` | `mcp`）
+- `StarRepoKind`（`skill` | `subagent` | `mcp` | 自定义分组 ID）
+- `StarRepoGroup`（`ID`、`Name`、`Builtin`、`SubGroups`）
 - `RepoSource`
 - `SourceSubPath`
 - `SourceSyncStatus`
@@ -281,9 +284,10 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 ### 领域规则
 
 - 该上下文不拥有收藏库内的已安装真相（技能、子代理或 MCP 服务）
-- `StarRepo` 表示某个功能面板下的被跟踪 Git 仓库；同一个仓库地址可在多个类型下分别收藏并共享同一份本地克隆缓存
+- `StarRepo` 表示某个一级分组（`Kind`）下的收藏仓库，可携带二级分组与 Markdown 笔记；同一个仓库地址可在多个一级分组下独立收藏
+- 内置分组（`skill`、`subagent`、`mcp`）共享同一份 `repoCacheDir` 本地克隆缓存；自定义分组属于轻量书签与笔记，不执行本地克隆
 - `SkillSource` 表示一个由 `repo + subpath` 唯一标识的逻辑技能来源
-- 一个 `StarRepo` 可以暴露多个发现条目
+- 一个内置分组的 `StarRepo` 可以暴露多个发现条目
 - 一个已安装逻辑 Skill 应只对应一个 `SkillSource`
 - 它拥有“某个 Star Repo 是否被跟踪”以及“该来源发现了哪些候选条目”的真相
 - 是否已安装，应通过与 `skillcatalog` 和 `agentintegration` 的 published language 组合得出
