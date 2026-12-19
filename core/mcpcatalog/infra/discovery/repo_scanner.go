@@ -439,8 +439,10 @@ func extractFencedJSONBlocks(markdown string) []string {
 				inFence = true
 				fenceChar = char
 				fenceLen = length
-				lang := strings.ToLower(strings.Fields(info + " ")[0])
-				lang = strings.TrimSpace(lang)
+				lang := ""
+				if fields := strings.Fields(info); len(fields) > 0 {
+					lang = strings.ToLower(strings.TrimSpace(fields[0]))
+				}
 				isJSONFence = lang == "" || lang == "json" || lang == "jsonc" || lang == "json5"
 				buf.Reset()
 			}

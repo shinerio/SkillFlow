@@ -322,12 +322,20 @@ export default function StarRepoSubGroupPanel({
         <button
           type="button"
           onClick={() => setCreating(true)}
-          className="flex items-center gap-1.5 px-3 py-2 text-xs mt-1 rounded-lg transition-colors cursor-pointer"
-          style={{ color: 'var(--text-muted)' }}
-          onMouseEnter={e => { e.currentTarget.style.color = 'var(--text-primary)' }}
-          onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-muted)' }}
+          aria-label={t('starred.newSubGroup')}
+          title={t('starred.newSubGroup')}
+          className="flex items-center justify-center h-8 w-full mt-1 rounded-lg transition-colors cursor-pointer"
+          style={{ color: 'var(--text-muted)', border: '1px dashed var(--border-base)' }}
+          onMouseEnter={e => {
+            e.currentTarget.style.color = 'var(--text-primary)'
+            e.currentTarget.style.backgroundColor = 'var(--bg-hover)'
+          }}
+          onMouseLeave={e => {
+            e.currentTarget.style.color = 'var(--text-muted)'
+            e.currentTarget.style.backgroundColor = ''
+          }}
         >
-          <Plus size={13} /> {t('starred.newSubGroup')}
+          <Plus size={14} />
         </button>
       )}
 
