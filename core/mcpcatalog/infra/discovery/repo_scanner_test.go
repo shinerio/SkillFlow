@@ -111,3 +111,14 @@ func TestScanRepoMissingDirReturnsEmpty(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, candidates)
 }
+
+func TestScanRepoHandlesUntaggedMarkdownCodeFencesWithoutPanic(t *testing.T) {
+	root := t.TempDir()
+	writeRepoFile(t, filepath.Join(root, "README.md"), "# Demo\n\nPlain untagged fence:\n```\nhello world\n```\n\nUntagged JSON fence:\n```\n{\n  \"mcpServers\": {\n    \"demo\": {\n      \"command\": \"npx\",\n      \"args\": [\"-y\", \"demo-mcp\"]\n    }\n  }\n}\n```\n\nTilde fence:\n~~~\nnot json\n~~~\n")
+
+	candidates, err := NewRepoScanner().ScanRepo(root, 5)
+	require.NoError(t, err)
+	require.Len(t, candidates, 1)
+	assert.Equal(t, "demo", candidates[0].Candidate.Server.Name)
+	assert.Equal(t, "npx", candidates[0].Candidate.Server.Command)
+}
