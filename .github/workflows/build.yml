@@ -125,6 +125,8 @@ jobs:
               -T /usr/bin/codesign \
               -T /usr/bin/security
             security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$SIGN_KEYCHAIN" >/dev/null
+            security list-keychains -d user -s "$SIGN_KEYCHAIN"
+            security default-keychain -d user -s "$SIGN_KEYCHAIN"
 
             if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
               SIGN_IDENTITY="$MACOS_SIGN_IDENTITY"
@@ -136,6 +138,18 @@ jobs:
               security find-identity -p codesigning "$SIGN_KEYCHAIN" || true
               exit 1
             fi
+
+            if ! security find-identity -v -p codesigning "$SIGN_KEYCHAIN" | grep -Fq "$SIGN_IDENTITY"; then
+              CERT_PEM="$WORK_DIR/signing-cert.pem"
+              /usr/bin/openssl pkcs12 \
+                -in "$CERT_P12" \
+                -clcerts -nokeys \
+                -passin env:MACOS_SIGN_CERT_PASSWORD \
+                -out "$CERT_PEM"
+              sudo security add-trusted-cert -d -r trustRoot -p codeSign \
+                -k /Library/Keychains/System.keychain "$CERT_PEM"
+            fi
+            security find-identity -v -p codesigning "$SIGN_KEYCHAIN"
 
             IDENTITY_LINE="$(security find-identity -p codesigning "$SIGN_KEYCHAIN" | grep -F "$SIGN_IDENTITY" | head -n 1 || true)"
             if echo "$IDENTITY_LINE" | grep -q "Developer ID Application:"; then
