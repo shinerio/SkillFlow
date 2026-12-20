@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { register, shell } from '../lib/shell'
 import ConflictDialog from '../components/ConflictDialog'
+import MarkdownPreview from '../components/MarkdownPreview'
 import SkillListControls from '../components/SkillListControls'
 import SkillStatusStrip from '../components/SkillStatusStrip'
 import SkillTooltip from '../components/SkillTooltip'
@@ -1136,13 +1137,17 @@ export default function ToolSkills() {
                           {t('toolSkills.openFile')}
                         </GlassButton>
                       </div>
-                      <div className="mt-4 rounded-lg border p-3 max-h-56 overflow-y-auto" style={{ borderColor: 'var(--border-base)', background: 'var(--bg-panel)' }}>
+                      <div className="mt-4 rounded-lg border p-3 max-h-80 overflow-y-auto" style={{ borderColor: 'var(--border-base)', background: 'var(--bg-surface)' }}>
                         {!memoryPreview.memoryPath ? (
                           <p className="text-sm" style={{ color: 'var(--text-disabled)' }}>{t('toolSkills.memoryNotConfigured')}</p>
                         ) : !memoryPreview.mainExists ? (
                           <p className="text-sm" style={{ color: 'var(--text-disabled)' }}>{t('toolSkills.memoryFileMissing')}</p>
                         ) : (
-                          <pre className="whitespace-pre-wrap break-words text-sm m-0" style={{ color: 'var(--text-primary)' }}>{mainMemoryEntry.content || t('toolSkills.emptyContent')}</pre>
+                          <MarkdownPreview
+                            content={mainMemoryEntry.content}
+                            compact
+                            empty={<p className="text-sm m-0" style={{ color: 'var(--text-disabled)' }}>{t('toolSkills.emptyContent')}</p>}
+                          />
                         )}
                       </div>
                     </div>
@@ -1202,8 +1207,12 @@ export default function ToolSkills() {
                                 <FolderOpenDot />
                               </GlassButton>
                             </div>
-                            <div className="mt-3 rounded-lg border p-3 max-h-40 overflow-y-auto" style={{ borderColor: 'var(--border-base)', background: 'var(--bg-panel)' }}>
-                              <pre className="whitespace-pre-wrap break-words text-sm m-0" style={{ color: 'var(--text-primary)' }}>{entry.content || t('toolSkills.emptyContent')}</pre>
+                            <div className="mt-3 rounded-lg border p-3 max-h-56 overflow-y-auto" style={{ borderColor: 'var(--border-base)', background: 'var(--bg-surface)' }}>
+                              <MarkdownPreview
+                                content={entry.content}
+                                compact
+                                empty={<p className="text-sm m-0" style={{ color: 'var(--text-disabled)' }}>{t('toolSkills.emptyContent')}</p>}
+                              />
                             </div>
                           </div>
                         ))}

@@ -14,10 +14,11 @@ function isSafeLinkUrl(url: string): boolean {
     trimmed.startsWith('http://') ||
     trimmed.startsWith('https://') ||
     trimmed.startsWith('mailto:') ||
-    trimmed.startsWith('#') ||
-    trimmed.startsWith('/')
+    trimmed.startsWith('#')
   )
 }
+
+const SKILLFLOW_MARKER_LINE_RE = /^\s*<\/?skillflow-(?:managed|module)>\s*$/
 
 function formatInlineMarkdown(text: string): string {
   let result = ''
@@ -169,6 +170,14 @@ export function renderMemoryMarkdown(markdown: string): string {
       flushParagraph()
       flushList()
       flushQuote()
+      continue
+    }
+
+    if (SKILLFLOW_MARKER_LINE_RE.test(line)) {
+      flushParagraph()
+      flushList()
+      flushQuote()
+      html.push(`<p>${escapeHtml(line.trim())}</p>`)
       continue
     }
 

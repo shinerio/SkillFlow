@@ -763,8 +763,8 @@ The result counter in the toolbar is tab-scoped:
 - Shown only when the top segmented control is switched to **Memory**.
 - Shows the selected agent's currently configured main memory file and rules directory content directly from that agent's filesystem paths.
 - Header includes a **Refresh** action so users can re-read the agent's current on-disk memory state without leaving **Agents**.
-- **Memory File** card shows the configured file path, an **Open File** action, and the current file content preview. If the path is missing or the file does not exist yet, the card keeps the configured path area visible and shows the corresponding empty state instead of failing the whole page.
-- **Rules Directory** area shows the configured directory path, an **Open Directory** action, and one preview card per flat `.md` file found inside that directory.
+- **Memory File** card shows the configured file path, an **Open File** action, and a read-only rendered Markdown preview of the current file content (headings, lists, blockquotes, code blocks, horizontal rules, and external `http`/`https`/`mailto` links opened via the platform shell on both desktop and headless Web; unsafe schemes and `/` relative links degrade to plain text, and standalone `<skillflow-managed>` / `<skillflow-module>` markers stay separated from adjacent blocks). If the path is missing or the file does not exist yet, the card keeps the configured path area visible and shows the corresponding empty state instead of failing the whole page.
+- **Rules Directory** area shows the configured directory path, an **Open Directory** action, and one compact rendered Markdown preview card per flat `.md` file found inside that directory.
 - Rule cards mark `sf-*.md` files as **Managed** so users can distinguish SkillFlow-managed module memories from other agent-local rule files.
 - The shared search input filters memory preview items only while **Memory** is active, and when nothing matches the panel shows a dedicated empty-search message instead of falling back to the skill empty states.
 
@@ -1099,4 +1099,4 @@ Manage AI coding agents and personas hosted on remote Linux, macOS, and Windows 
 
 ---
 
-*Last updated: 2026-12-19*
+*Last updated: 2026-12-20*
