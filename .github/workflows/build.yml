@@ -80,22 +80,12 @@ jobs:
       - name: Package macOS DMG
         if: runner.os == 'macOS'
         working-directory: cmd/skillflow
+        env:
+          MACOS_SIGN_CERT_P12_BASE64: ${{ secrets.MACOS_SIGN_CERT_P12_BASE64 }}
+          MACOS_SIGN_CERT_PASSWORD: ${{ secrets.MACOS_SIGN_CERT_PASSWORD }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
         run: |
           set -euo pipefail
-
-          # Copy our multi-resolution icns into the built app bundle
-          cp build/darwin/iconfile.icns build/bin/SkillFlow.app/Contents/Resources/iconfile.icns
-
-          # Sign app bundle with ad-hoc identity after all bundle mutations.
-          codesign --force --deep --options runtime --sign - build/bin/SkillFlow.app
-          codesign --verify --deep --strict --verbose=2 build/bin/SkillFlow.app
-
-          APP_CDHASH="$(codesign -dv --verbose=4 build/bin/SkillFlow.app 2>&1 | awk -F= '/^CDHash=/{print $2; exit}' | tr -d '[:space:]')"
-          if [ -z "$APP_CDHASH" ]; then
-            echo "::error::Failed to capture app CDHash after signing"
-            exit 1
-          fi
-          echo "$APP_CDHASH" > build/bin/SkillFlow-${{ matrix.name }}.app.cdhash
 
           WORK_DIR="$(mktemp -d)"
           STAGE_DIR="$WORK_DIR/stage"
@@ -103,6 +93,9 @@ jobs:
           FINAL_DMG="build/bin/SkillFlow-${{ matrix.name }}.dmg"
           MOUNT_POINT=""
           MOUNT_DEVICE=""
+          SIGN_KEYCHAIN=""
+          SIGN_IDENTITY="-"
+          SIGN_TIMESTAMP_OPT=""
 
           cleanup() {
             if [ -n "$MOUNT_DEVICE" ]; then
@@ -110,9 +103,70 @@ jobs:
             elif [ -n "$MOUNT_POINT" ] && [ -d "$MOUNT_POINT" ]; then
               hdiutil detach "$MOUNT_POINT" || hdiutil detach -force "$MOUNT_POINT" || true
             fi
+            if [ -n "$SIGN_KEYCHAIN" ]; then
+              security delete-keychain "$SIGN_KEYCHAIN" >/dev/null 2>&1 || true
+            fi
             rm -rf "$WORK_DIR"
           }
           trap cleanup EXIT
+
+          if [ -n "${MACOS_SIGN_CERT_P12_BASE64:-}" ]; then
+            CERT_P12="$WORK_DIR/signing-cert.p12"
+            printf '%s' "$MACOS_SIGN_CERT_P12_BASE64" | tr -d '[:space:]' | base64 --decode > "$CERT_P12"
+
+            SIGN_KEYCHAIN="$WORK_DIR/signing.keychain-db"
+            KEYCHAIN_PASS="$(/usr/bin/openssl rand -hex 24)"
+            security create-keychain -p "$KEYCHAIN_PASS" "$SIGN_KEYCHAIN"
+            security set-keychain-settings -lut 21600 "$SIGN_KEYCHAIN"
+            security unlock-keychain -p "$KEYCHAIN_PASS" "$SIGN_KEYCHAIN"
+            security import "$CERT_P12" \
+              -k "$SIGN_KEYCHAIN" \
+              -P "${MACOS_SIGN_CERT_PASSWORD:-}" \
+              -T /usr/bin/codesign \
+              -T /usr/bin/security
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$SIGN_KEYCHAIN" >/dev/null
+
+            if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
+              SIGN_IDENTITY="$MACOS_SIGN_IDENTITY"
+            else
+              SIGN_IDENTITY="$(security find-identity -p codesigning "$SIGN_KEYCHAIN" | awk '$1 == "1)" {print $2; exit}')"
+            fi
+            if [ -z "$SIGN_IDENTITY" ]; then
+              echo "::error::Failed to find a code signing identity in the imported certificate"
+              security find-identity -p codesigning "$SIGN_KEYCHAIN" || true
+              exit 1
+            fi
+
+            IDENTITY_LINE="$(security find-identity -p codesigning "$SIGN_KEYCHAIN" | grep -F "$SIGN_IDENTITY" | head -n 1 || true)"
+            if echo "$IDENTITY_LINE" | grep -q "Developer ID Application:"; then
+              SIGN_TIMESTAMP_OPT="--timestamp"
+            else
+              SIGN_TIMESTAMP_OPT="--timestamp=none"
+            fi
+            echo "Signing macOS artifacts with configured certificate identity: $SIGN_IDENTITY"
+          else
+            echo "MACOS_SIGN_CERT_P12_BASE64 is not set; falling back to ad-hoc signing (-)"
+          fi
+
+          # Copy our multi-resolution icns into the built app bundle
+          cp build/darwin/iconfile.icns build/bin/SkillFlow.app/Contents/Resources/iconfile.icns
+
+          # Sign app bundle after all bundle mutations.
+          if [ -n "$SIGN_KEYCHAIN" ]; then
+            codesign --force --deep --options runtime "$SIGN_TIMESTAMP_OPT" \
+              --keychain "$SIGN_KEYCHAIN" --sign "$SIGN_IDENTITY" build/bin/SkillFlow.app
+          else
+            codesign --force --deep --options runtime --sign - build/bin/SkillFlow.app
+          fi
+          codesign --verify --deep --strict --verbose=2 build/bin/SkillFlow.app
+          codesign -d -r - build/bin/SkillFlow.app 2>&1
+
+          APP_CDHASH="$(codesign -dv --verbose=4 build/bin/SkillFlow.app 2>&1 | awk -F= '/^CDHash=/{print $2; exit}' | tr -d '[:space:]')"
+          if [ -z "$APP_CDHASH" ]; then
+            echo "::error::Failed to capture app CDHash after signing"
+            exit 1
+          fi
+          echo "$APP_CDHASH" > build/bin/SkillFlow-${{ matrix.name }}.app.cdhash
 
           # Create a staging folder: app + Applications symlink
           rm -f "$FINAL_DMG"
@@ -178,8 +232,13 @@ jobs:
           # Convert to compressed read-only DMG
           hdiutil convert -ov "$TMP_DMG" -format UDZO -imagekey zlib-level=9 -o "$FINAL_DMG"
 
-          # Sign DMG with ad-hoc identity.
-          codesign --force --sign - "$FINAL_DMG"
+          # Sign DMG with the same identity as the app bundle.
+          if [ -n "$SIGN_KEYCHAIN" ]; then
+            codesign --force "$SIGN_TIMESTAMP_OPT" \
+              --keychain "$SIGN_KEYCHAIN" --sign "$SIGN_IDENTITY" "$FINAL_DMG"
+          else
+            codesign --force --sign - "$FINAL_DMG"
+          fi
           codesign --verify --verbose=2 "$FINAL_DMG"
 
           # Regression guard: app signature summary must remain unchanged after packaging.
@@ -224,6 +283,7 @@ jobs:
           [ -d "$APP_PATH" ] || { echo "::error::App not found in mounted DMG"; exit 1; }
           lipo -archs "$APP_PATH/Contents/MacOS/SkillFlow" | grep -w "$EXPECTED_ARCH"
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          codesign -d -r - "$APP_PATH" 2>&1
 
           set +e
           SPCTL_OUTPUT="$(spctl --assess --type execute --verbose=4 "$APP_PATH" 2>&1)"
@@ -447,6 +507,7 @@ jobs:
           [ -d "$APP_PATH" ] || { echo "::error::App not found in release DMG"; exit 1; }
           lipo -archs "$APP_PATH/Contents/MacOS/SkillFlow" | grep -w "${{ matrix.expected_arch }}"
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          codesign -d -r - "$APP_PATH" 2>&1
 
           set +e
           SPCTL_OUTPUT="$(spctl --assess --type execute --verbose=4 "$APP_PATH" 2>&1)"
