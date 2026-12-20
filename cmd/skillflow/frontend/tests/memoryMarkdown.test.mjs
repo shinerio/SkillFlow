@@ -32,11 +32,46 @@ const answer = 42
 })
 
 test('renderMemoryMarkdown escapes html and blocks unsafe link schemes', () => {
-  const html = renderMemoryMarkdown('<script>alert(1)</script> [click](javascript:alert(1))')
+  const html = renderMemoryMarkdown(
+    '<script>alert(1)</script> [click](javascript:alert(1)) [relative](/docs/guide.md) [ok](https://example.com) [mail](mailto:test@example.com) [anchor](#section)',
+  )
 
   assert.doesNotMatch(html, /<script>/)
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/)
   assert.doesNotMatch(html, /javascript:/)
+  assert.doesNotMatch(html, /href="\/docs\/guide\.md"/)
+  assert.match(html, /relative/)
+  assert.match(html, /<a href="https:\/\/example\.com"/)
+  assert.match(html, /<a href="mailto:test@example\.com"/)
+  assert.match(html, /<a href="#section"/)
+})
+
+test('renderMemoryMarkdown keeps standalone skillflow managed markers separated from adjacent blocks', () => {
+  const html = renderMemoryMarkdown(`User note
+<skillflow-managed>
+# Managed Title
+- First rule
+- Second rule
+</skillflow-managed>
+  <skillflow-module>  
+- @rules/sf-testing.md
+  </skillflow-module>  
+Tail paragraph`)
+
+  assert.equal(
+    html,
+    [
+      '<p>User note</p>',
+      '<p>&lt;skillflow-managed&gt;</p>',
+      '<h1>Managed Title</h1>',
+      '<ul><li>First rule</li><li>Second rule</li></ul>',
+      '<p>&lt;/skillflow-managed&gt;</p>',
+      '<p>&lt;skillflow-module&gt;</p>',
+      '<ul><li>@rules/sf-testing.md</li></ul>',
+      '<p>&lt;/skillflow-module&gt;</p>',
+      '<p>Tail paragraph</p>',
+    ].join(''),
+  )
 })
 
 test('stripMarkdownToPlainText produces clean single-line summary text', () => {
