@@ -48,11 +48,17 @@ func TestExpandCapabilitiesAcrossDialects(t *testing.T) {
 
 func TestBuiltinPresetsAreValid(t *testing.T) {
 	presets := domain.BuiltinPresets()
-	require.GreaterOrEqual(t, len(presets), 4)
+	require.GreaterOrEqual(t, len(presets), 5)
 	for _, p := range presets {
 		h := p.Hook
 		domain.NormalizeHook(&h)
 		require.NoError(t, h.Validate(), "preset %s should be valid", p.ID)
 		assert.NotEmpty(t, p.Scripts, "preset %s should include bundle script", p.ID)
 	}
+	crossReview, ok := domain.FindPreset("preset-auto-cross-review")
+	require.True(t, ok)
+	assert.Equal(t, domain.EventStop, crossReview.Hook.Event)
+	assert.Equal(t, 300, crossReview.Hook.Handler.TimeoutSec)
+	assert.Contains(t, crossReview.Scripts, "auto-cross-review.sh")
+	assert.Contains(t, crossReview.Scripts, "auto-cross-review.ps1")
 }

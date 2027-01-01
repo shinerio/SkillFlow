@@ -71,7 +71,7 @@ core/
   hookcatalog/
     domain/
       hook.go              # Hook, HookEvent, HookMatcher, HookHandler, AgentHookOverride, CapabilityMatrix, 校验与签名算法
-      presets.go           # 内置预设（Secret Guard / Dangerous Shell / Auto-Format / Notify）
+      presets.go           # 内置预设（Secret Guard / Dangerous Shell / Auto-Format / Notify / Auto Cross-Model Review Loop）
       push_config.go       # PushConfig, PushState, ManagedSignature, Conflict, CompatibilityWarning, DryRunResult
       errors.go            # 领域错误定义
     app/

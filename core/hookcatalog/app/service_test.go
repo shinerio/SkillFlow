@@ -2,10 +2,13 @@ package app_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -365,4 +368,127 @@ func TestServiceDryRunSinglePassRedactionHTTPPromptAndOutputCap(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, drPrompt.Simulated)
 	assert.True(t, strings.Contains(drPrompt.Stdout, "Check safety"))
+}
+
+func TestAutoCrossReviewPresetEndToEndLoop(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell script test runs on Unix")
+	}
+	root := t.TempDir()
+	vm := vault.NewManager(root)
+	repo := hookrepo.NewFilesystemRepository(root, vm)
+	svc := hookapp.NewService(repo, adapters.NewRegistry(), filepath.Join(root, "backups")).WithMinDryRunInterval(0)
+
+	summary, err := svc.ImportPreset("preset-auto-cross-review", false)
+	require.NoError(t, err)
+	assert.Equal(t, "auto-cross-review", summary.ID)
+	assert.Equal(t, 2, summary.ScriptCount)
+
+	// Prepare a temporary git repo with a substantive uncommitted diff.
+	gitDir := t.TempDir()
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = gitDir
+		cmd.Env = append(os.Environ(),
+			"GIT_AUTHOR_NAME=Test", "GIT_AUTHOR_EMAIL=test@example.com",
+			"GIT_COMMITTER_NAME=Test", "GIT_COMMITTER_EMAIL=test@example.com",
+		)
+		out, gErr := cmd.CombinedOutput()
+		require.NoError(t, gErr, "git %v failed: %s", args, string(out))
+	}
+	runGit("init")
+	require.NoError(t, os.WriteFile(filepath.Join(gitDir, "app.go"), []byte("package main\nfunc main() {}\n"), 0o644))
+	runGit("add", "app.go")
+	runGit("commit", "-m", "init")
+	require.NoError(t, os.WriteFile(filepath.Join(gitDir, "app.go"), []byte(
+		"package main\nimport \"fmt\"\nfunc main() {\n\t// substantive change exceeding 100 bytes for review trigger\n\tfmt.Println(\"hello world from cross-model review test\")\n}\n",
+	), 0o644))
+
+	skillPath := filepath.Join(root, "SKILL.md")
+	require.NoError(t, os.WriteFile(skillPath, []byte("# Custom Review Skill\nAlways check error wrapping.\n"), 0o644))
+
+	stateDir := filepath.Join(root, "review-state")
+	promptDump := filepath.Join(root, "captured-prompt.txt")
+	scriptPath := filepath.Join(repo.HookDir("auto-cross-review"), "scripts", "auto-cross-review.sh")
+
+	runScript := func(extraEnv map[string]string, sessionID string) (int, string, string) {
+		t.Helper()
+		cmd := exec.Command("sh", scriptPath)
+		env := append([]string{}, os.Environ()...)
+		for k, v := range extraEnv {
+			env = append(env, k+"="+v)
+		}
+		cmd.Env = env
+		cmd.Stdin = strings.NewReader(fmt.Sprintf(`{"cwd":%q,"session_id":%q}`, gitDir, sessionID))
+		var outBuf, errBuf strings.Builder
+		cmd.Stdout = &outBuf
+		cmd.Stderr = &errBuf
+		runErr := cmd.Run()
+		code := 0
+		if runErr != nil {
+			if ee, ok := runErr.(*exec.ExitError); ok {
+				code = ee.ExitCode()
+			} else {
+				t.Fatalf("unexpected exec error: %v", runErr)
+			}
+		}
+		return code, outBuf.String(), errBuf.String()
+	}
+
+	// 1. Recursion guard exits 0 immediately without running reviewer.
+	code, _, _ := runScript(map[string]string{
+		"SF_IN_REVIEW_HOOK": "1",
+		"SF_REVIEW_CMD":     "exit 99",
+	}, "sess-rec")
+	assert.Equal(t, 0, code)
+
+	// 2. Blocking findings return exit 2, inject SkillFlow SKILL.md into prompt, and stop at max rounds.
+	findingsEnv := map[string]string{
+		"SF_REVIEW_STATE_DIR":      stateDir,
+		"SF_REVIEW_MAX_ROUNDS":     "2",
+		"SF_REVIEW_MIN_DIFF_BYTES": "50",
+		"SF_REVIEW_SKILL":          skillPath,
+		"SF_REVIEW_CMD":            fmt.Sprintf("cat > %q && echo '- app.go: missing error check'", promptDump),
+	}
+	code1, _, err1 := runScript(findingsEnv, "sess-loop")
+	assert.Equal(t, 2, code1)
+	assert.Contains(t, err1, "(1/2 via custom)")
+	assert.Contains(t, err1, "missing error check")
+	captured, readErr := os.ReadFile(promptDump)
+	require.NoError(t, readErr)
+	assert.Contains(t, string(captured), "Always check error wrapping.")
+
+	code2, _, err2 := runScript(findingsEnv, "sess-loop")
+	assert.Equal(t, 2, code2)
+	assert.Contains(t, err2, "(2/2 via custom)")
+
+	// Round 3 hits MAX_ROUNDS=2 -> allows stop cleanly (exit 0).
+	code3, _, err3 := runScript(findingsEnv, "sess-loop")
+	assert.Equal(t, 0, code3)
+	assert.Contains(t, err3, "Reached max rounds (2)")
+
+	// 3. LGTM approves and caches diff hash; subsequent run skips reviewer completely.
+	lgtmCode, _, _ := runScript(map[string]string{
+		"SF_REVIEW_STATE_DIR":      stateDir,
+		"SF_REVIEW_MIN_DIFF_BYTES": "50",
+		"SF_REVIEW_CMD":            "cat >/dev/null && echo 'LGTM'",
+	}, "sess-lgtm")
+	assert.Equal(t, 0, lgtmCode)
+
+	cachedCode, _, _ := runScript(map[string]string{
+		"SF_REVIEW_STATE_DIR":      stateDir,
+		"SF_REVIEW_MIN_DIFF_BYTES": "50",
+		"SF_REVIEW_CMD":            "echo 'should not be called'; exit 2",
+	}, "sess-lgtm")
+	assert.Equal(t, 0, cachedCode, "cached approved diff must exit 0 without re-invoking reviewer")
+
+	// 4. Reviewer CLI/infra failure fails open (exit 0) instead of infinite blocking.
+	failCode, _, failErr := runScript(map[string]string{
+		"SF_REVIEW_STATE_DIR":      stateDir,
+		"SF_REVIEW_MIN_DIFF_BYTES": "50",
+		"SF_REVIEW_CMD":            "exit 1",
+	}, "sess-failopen")
+	assert.Equal(t, 0, failCode)
+	assert.Contains(t, failErr, "fail-open")
 }

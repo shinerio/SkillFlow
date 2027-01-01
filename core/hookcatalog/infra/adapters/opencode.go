@@ -472,20 +472,44 @@ function matchesTool(rule: HookRule, toolName?: string): boolean {
 function responseSignalsDeny(text: string): boolean {
   try {
     const parsed = JSON.parse(text);
-    if (parsed?.permissionDecision === "deny" || parsed?.decision === "deny") {
+    if (
+      parsed?.permissionDecision === "deny" ||
+      parsed?.decision === "deny" ||
+      parsed?.decision === "block"
+    ) {
       return true;
     }
   } catch {
     // fallback to string check for non-JSON output
   }
-  return text.includes('"permissionDecision":"deny"') || text.includes('"permissionDecision": "deny"');
+  return (
+    text.includes('"permissionDecision":"deny"') ||
+    text.includes('"permissionDecision": "deny"') ||
+    text.includes('"decision":"block"') ||
+    text.includes('"decision": "block"')
+  );
+}
+
+function extractBlockReason(stdout: string, stderr: string): string {
+  try {
+    const parsed = JSON.parse(stdout);
+    if (typeof parsed?.reason === "string" && parsed.reason.trim()) {
+      return parsed.reason.trim();
+    }
+    if (typeof parsed?.permissionDecisionReason === "string" && parsed.permissionDecisionReason.trim()) {
+      return parsed.permissionDecisionReason.trim();
+    }
+  } catch {
+    // plain text output
+  }
+  return stderr.trim() || stdout.trim() || "exit 2";
 }
 
 async function runRules(eventName: string, payload: Record<string, unknown>, toolName?: string) {
   const rules = loadManifest().filter((r) => r.event === eventName && matchesTool(r, toolName));
   const stdinJson = JSON.stringify({ event: eventName, tool_name: toolName, ...payload });
   for (const rule of rules) {
-    const timeoutMs = Math.min(Math.max((rule.timeoutSec || 10) * 1000, 1000), 30000);
+    const timeoutMs = Math.min(Math.max((rule.timeoutSec || 10) * 1000, 1000), 600000);
     if (rule.handlerType === "http" && rule.url) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -522,7 +546,7 @@ async function runRules(eventName: string, payload: Record<string, unknown>, too
       const stdout = String(res.stdout || "");
       const stderr = String(res.stderr || "");
       if (res.status === 2 || responseSignalsDeny(stdout)) {
-        throw new HookBlockedError("Blocked by SkillFlow hook " + rule.name + ": " + (stderr.trim() || stdout.trim() || "exit 2"));
+        throw new HookBlockedError(extractBlockReason(stdout, stderr));
       }
       if (res.status !== 0 && rule.failClosed) {
         throw new Error("SkillFlow hook " + rule.name + " failed (failClosed): " + (stderr.trim() || "exit " + res.status));
@@ -531,17 +555,49 @@ async function runRules(eventName: string, payload: Record<string, unknown>, too
   }
 }
 
-export const SkillFlowHooksPlugin = async () => ({
+const idleContinuationRounds = new Map<string, number>();
+const MAX_IDLE_CONTINUATIONS = 5;
+
+export const SkillFlowHooksPlugin = async (ctx?: {
+  client?: { session?: { prompt?: (args: Record<string, unknown>) => Promise<unknown> } };
+}) => ({
   "session.created": async (input: Record<string, unknown>) => runRules("session.created", input),
-  "session.deleted": async (input: Record<string, unknown>) => runRules("session.deleted", input),
-  "chat.message": async (input: Record<string, unknown>) => runRules("chat.message", input),
+  "session.deleted": async (input: Record<string, unknown>) => {
+    const sid = String(input?.sessionID || input?.sessionId || "");
+    if (sid) idleContinuationRounds.delete(sid);
+    return runRules("session.deleted", input);
+  },
+  "chat.message": async (input: Record<string, unknown>) => {
+    const sid = String(input?.sessionID || input?.sessionId || "");
+    if (sid) idleContinuationRounds.delete(sid);
+    return runRules("chat.message", input);
+  },
   "tool.execute.before": async (input: Record<string, unknown>) =>
     runRules("tool.execute.before", input, String(input?.tool || input?.toolName || "")),
   "tool.execute.after": async (input: Record<string, unknown>) =>
     runRules("tool.execute.after", input, String(input?.tool || input?.toolName || "")),
   "permission.ask": async (input: Record<string, unknown>) =>
     runRules("permission.ask", input, String(input?.tool || input?.toolName || "")),
-  "session.idle": async (input: Record<string, unknown>) => runRules("session.idle", input),
+  "session.idle": async (input: Record<string, unknown>) => {
+    try {
+      await runRules("session.idle", input);
+    } catch (err) {
+      if (err instanceof HookBlockedError) {
+        const sid = String(input?.sessionID || input?.sessionId || "");
+        const promptFn = ctx?.client?.session?.prompt;
+        const round = sid ? (idleContinuationRounds.get(sid) || 0) : 0;
+        if (sid && typeof promptFn === "function" && round < MAX_IDLE_CONTINUATIONS) {
+          idleContinuationRounds.set(sid, round + 1);
+          await promptFn({
+            path: { id: sid },
+            body: { parts: [{ type: "text", text: err.message }] },
+          });
+          return;
+        }
+      }
+      throw err;
+    }
+  },
   "session.error": async (input: Record<string, unknown>) => runRules("session.error", input),
 });
 

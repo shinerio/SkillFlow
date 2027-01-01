@@ -141,6 +141,10 @@ func TestOpenCodeBridgePluginGenerationAndOpenCodeJSONMerge(t *testing.T) {
 
 	_, err = os.Stat(filepath.Join(dir, "plugins", "skillflow-hooks.ts"))
 	require.NoError(t, err)
+	bridgeBytes, err := os.ReadFile(filepath.Join(dir, "plugins", "skillflow-hooks.ts"))
+	require.NoError(t, err)
+	assert.Contains(t, string(bridgeBytes), "600000")
+	assert.Contains(t, string(bridgeBytes), "ctx?.client?.session?.prompt")
 	_, err = os.Stat(filepath.Join(dir, "plugins", "sf-hooks-manifest.json"))
 	require.NoError(t, err)
 

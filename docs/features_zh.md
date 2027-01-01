@@ -1111,7 +1111,7 @@ SkillFlow 提供统一的记忆管理工作台，支持在一处编写、组织�
 
 - **规范化模型**：使用统一生命周期事件（`session_start`、`session_end`、`user_prompt_submit`、`pre_tool_use`、`post_tool_use`、`permission_request`、`stop`、`error`）、语义工具能力标签（`shell`、`file_write`、`file_read`、`mcp`，编译时自动展开为各 Agent 原生工具正则）+ 可选原生正则、三类 Handler（`command`、`http`、`prompt`）以及页内可折叠的 **按 Agent 覆盖配置（`AgentOverrides`）** 定义规则。
 - **Bundle 配套脚本（`${HOOK_DIR}/scripts/`）**：每条 Hook 存放在 `<AppDataDir>/hooks/<id>/` 下，支持随云备份同步的 `scripts/` 目录（内置预设同时附带 `.sh` 与 `.ps1` 双脚本覆盖 POSIX 与 Windows）；可在界面直接新建、编辑、上传（≤ 512 KB 文本）、删除脚本。桌面端提供 **打开目录**，Linux Web 端提供 **复制服务端路径** 并在浏览器内完成脚本编辑与上传。
-- **内置安全与自动化预设**：一键导入 **Secret Guard**（`pre_tool_use`，检测到密钥泄漏以 `exit 2` 阻断）、**Dangerous Shell Guard**（`pre_tool_use`，拦截高危 Shell 命令并以 `exit 2` 阻断）、**Auto-Format on Write**（`post_tool_use`）与 **Session Completion Log**（`stop`）。
+- **内置安全与自动化预设**：一键导入 **Secret Guard**（`pre_tool_use`，检测到密钥泄漏以 `exit 2` 阻断）、**Dangerous Shell Guard**（`pre_tool_use`，拦截高危 Shell 命令并以 `exit 2` 阻断）、**Auto-Format on Write**（`post_tool_use`）、**Session Completion Log**（`stop`）与 **Auto Cross-Model Review Loop**（`stop`，在会话停止时自动拉起只读跨模型独立 Reviewer 进行 Claude ↔ Codex / OpenCode 交叉评审，支持通过 `SF_REVIEW_SKILL` 注入 SkillFlow Skill、diff 哈希缓存、轮次上限与工具异常 fail-open，存在缺陷时返回 `exit 2` 驱动自动修复直至 `LGTM`）。
 - **Hook 收藏仓库**：仓库收藏页内置 **Hooks** 分组（`kind: "hook"`），自动扫描仓库内的 `hook.json` Bundle（含同级 `scripts/`）及 `hooks.json` / `.claude/settings.json`，按 `git:<repo-source>#<subpath>` 规范逻辑键去重，点击卡片先弹出详情预览再确认导入。
 
 ### Vault 密文加密与安全披露
