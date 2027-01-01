@@ -459,7 +459,7 @@ UpdateStarredRepo(url) / UpdateStarredReposByKind(kind)
 | **规则目录** | 智能体规则目录路径。对于没有官方规则目录概念的内置智能体（如 Copilot、Pi、DeepSeek Harness），该字段默认留空 |
 | **子代理目录** | 智能体角色（persona）Markdown 目录路径 |
 | **MCP 配置文件** | 智能体全局 MCP 配置文件路径（内置默认：`~/.claude.json`、`~/.gemini/config/mcp_config.json`、`~/.codex/config.toml`、`~/.config/opencode/opencode.json`、`~/.copilot/mcp-config.json`、`~/.openclaw/openclaw.json`、`~/.pi/agent/mcp.json`；DeepSeek Harness 没有官方 MCP 配置文件，默认留空；自定义智能体填写后自动成为 MCP 分发目标） |
-| **Hooks 配置文件** | 智能体 Hooks 配置文件路径（`hooksConfigPath`；内置默认：`~/.claude/settings.json`、`~/.config/opencode/opencode.json`、`~/.codex/hooks.json`、`~/.copilot/hooks/sf-managed.json`、`~/.gemini/hooks.json`、`~/.openclaw/openclaw.json`；Pi 与 DeepSeek Harness 默认留空；自定义智能体填写后自动成为 Hooks 分发目标） |
+| **Hooks 配置文件** | 智能体 Hooks 配置文件路径（`hooksConfigPath`；内置默认：`~/.claude/settings.json`、`~/.gemini/config/hooks.json`、`~/.codex/hooks.json`、`~/.config/opencode/opencode.json`、`~/.copilot/hooks/sf-managed.json`；OpenClaw、Pi 与 DeepSeek Harness 默认留空；自定义智能体填写后自动成为 Hooks 分发目标） |
 | **删除智能体**（仅自定义智能体） | 移除该自定义智能体条目 |
 
 **添加自定义智能体** 入口（虚线边框区域）：
@@ -1121,10 +1121,10 @@ SkillFlow 提供统一的记忆管理工作台，支持在一处编写、组织�
 
 ### 条目级无损合并、Adopt 闭环与漂移检测
 
-- **零侵入签名合并**：按 Agent 隔离记录托管条目指纹于本机 `hooks_local.json` 或远程 `managed_state.json`，不向目标配置文件注入非标字段；完整保留用户手写 Hook 及非 `hooks` 顶层字段（如 `opencode.json` / `openclaw.json` 中的 `mcp`），并通过共享 `configfile.WithPathLock` 与原子备份防止并发写冲突（OpenClaw JSON5 读取后写回为标准 JSON，属条目级无损、文本级归一化）。
+- **零侵入签名合并**：按 Agent 隔离记录托管条目指纹于本机 `hooks_local.json` 或远程 `managed_state.json`，不向目标配置文件注入非标字段；完整保留用户手写 Hook 及非 `hooks` 顶层字段（如 Claude `settings.json` 其余字段、Antigravity `hooks.json` 自定义命名 Hook、`opencode.json` 中的 `mcp`），并通过共享 `configfile.WithPathLock` 与原子备份防止并发写冲突。
 - **Adopt 闭环收编**：扫描本机 Agent 配置中未纳管的原生 Hook（若命令引用用户主目录脚本会自动收编拷贝至 `${HOOK_DIR}/scripts/`），一键导入同时自动登记原条目指纹并勾选该目标，下次推送原位替换，彻底避免同一 Hook 重复执行。
 - **漂移冲突检测**：检测到用户手动修改托管条目时，保留用户修改、不重复写入，并在 UI 展示冲突明细与 **强制覆盖漂移** 确认按钮。
-- **多 Agent 适配器与成熟度标识**：支持 **Claude Code**（Verified）、**OpenCode**（Verified，生成 `plugins/skillflow-hooks.ts` + `sf-hooks-manifest.json` 并在 `opencode.json` 注册）、**自定义 Agent**（Verified 标准 JSON）、**Antigravity / Codex / Copilot / OpenClaw**（Experimental），并在 UI 中将 **Pi / DeepSeek Harness** 标记为 **Unsupported** 且明确标示“无阻断保护”。
+- **多 Agent 适配器与成熟度标识**：已按官方规范核实并支持 **Claude Code**（`~/.claude/settings.json`）、**Antigravity**（`~/.gemini/config/hooks.json` 顶层命名 Hook 映射）、**Codex**（`~/.codex/hooks.json`）、**OpenCode**（自动发现 `plugins/skillflow-hooks.ts` + `sf-hooks-manifest.json` 桥接插件，经 `event` 分发并支持 `session.idle` 续跑）、**Copilot**（`~/.copilot/hooks/sf-managed.json` `version: 1` 平铺结构，双写 `bash`/`powershell` 与 `timeoutSec`）及 **自定义 Agent**（标准 JSON）；在 UI 中将 **OpenClaw / Pi / DeepSeek Harness** 标记为 **Unsupported** 且明确标示“无阻断保护”。
 - **推送触发与远程同步**：各本地与远程目标均支持 **自动推送** 与手动 **推送**（状态涵盖 `neverPushed` / `pendingPush` / `synced` / `error` / `unsupported`）及原生配置实时预览（**查看配置**）。新设备首次同步默认不自动勾选（opt-in）。远程推送通过 SFTP 镜像 `scripts/` 并自动清理过期脚本（POSIX 设可执行位、Windows 远端跳过），经 `managed_state.json`（`0600`）的 `revision` 乐观锁更新状态。
 
 ### Dry-Run 沙箱试运行

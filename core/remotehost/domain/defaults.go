@@ -66,7 +66,6 @@ func DefaultRemoteAgentProfile(kind, remoteOS, remoteHome string) RemoteAgentPro
 		profile.MemoryPath = join(".openclaw", "workspace", "AGENTS.md")
 		profile.RulesDir = join(".openclaw", "workspace", "rules")
 		profile.MCPConfigPath = join(".openclaw", "openclaw.json")
-		profile.HooksConfigPath = join(".openclaw", "openclaw.json")
 	case "copilot":
 		profile.PushDir = join(".copilot", "skills")
 		profile.ScanDirs = []string{join(".claude", "skills"), agentsSkillsDir}

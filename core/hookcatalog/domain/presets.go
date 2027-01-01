@@ -44,7 +44,11 @@ func BuiltinPresets() []HookPreset {
 set -eu
 PAYLOAD="$(cat)"
 if printf '%s' "$PAYLOAD" | grep -Eq '(AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----)'; then
-  printf '{"permissionDecision":"deny","permissionDecisionReason":"Blocked by SkillFlow Secret Guard: potential secret detected in write payload."}\n'
+  if printf '%s' "$PAYLOAD" | grep -q '"conversationId"'; then
+    printf '{"decision":"deny","reason":"Blocked by SkillFlow Secret Guard: potential secret detected in write payload."}\n'
+    exit 0
+  fi
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Blocked by SkillFlow Secret Guard: potential secret detected in write payload."}}\n'
   echo "Blocked by SkillFlow Secret Guard: potential secret detected." >&2
   exit 2
 fi
@@ -52,7 +56,11 @@ exit 0
 `,
 				"secret-guard.ps1": `$payload = [Console]::In.ReadToEnd()
 if ($payload -match '(AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----)') {
-  Write-Output '{"permissionDecision":"deny","permissionDecisionReason":"Blocked by SkillFlow Secret Guard: potential secret detected in write payload."}'
+  if ($payload -match '"conversationId"') {
+    Write-Output '{"decision":"deny","reason":"Blocked by SkillFlow Secret Guard: potential secret detected in write payload."}'
+    exit 0
+  }
+  Write-Output '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Blocked by SkillFlow Secret Guard: potential secret detected in write payload."}}'
   [Console]::Error.WriteLine('Blocked by SkillFlow Secret Guard: potential secret detected.')
   exit 2
 }
@@ -89,7 +97,11 @@ exit 0
 set -eu
 PAYLOAD="$(cat)"
 if printf '%s' "$PAYLOAD" | grep -Eiq '(rm[[:space:]]+-rf[[:space:]]+/([[:space:]"'"'"']|$)|git[[:space:]]+push[[:space:]]+.*(--force|-f)[[:space:]]+.*(main|master)|curl[[:space:]].*\|[[:space:]]*(sh|bash)|wget[[:space:]].*\|[[:space:]]*(sh|bash)|mkfs\.|dd[[:space:]]+if=)'; then
-  printf '{"permissionDecision":"deny","permissionDecisionReason":"Blocked by SkillFlow Dangerous Shell Guard: destructive command pattern matched."}\n'
+  if printf '%s' "$PAYLOAD" | grep -q '"conversationId"'; then
+    printf '{"decision":"deny","reason":"Blocked by SkillFlow Dangerous Shell Guard: destructive command pattern matched."}\n'
+    exit 0
+  fi
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Blocked by SkillFlow Dangerous Shell Guard: destructive command pattern matched."}}\n'
   echo "Blocked by SkillFlow Dangerous Shell Guard: destructive command detected." >&2
   exit 2
 fi
@@ -97,7 +109,11 @@ exit 0
 `,
 				"dangerous-shell-guard.ps1": `$payload = [Console]::In.ReadToEnd()
 if ($payload -imatch '(rm\s+-rf\s+/(\s|["'']|$)|git\s+push\s+.*(--force|-f)\s+.*(main|master)|curl\s.*\|\s*(sh|bash)|wget\s.*\|\s*(sh|bash)|mkfs\.|dd\s+if=|Remove-Item\s+.*-Recurse.*-Force\s+[A-Z]:\\)') {
-  Write-Output '{"permissionDecision":"deny","permissionDecisionReason":"Blocked by SkillFlow Dangerous Shell Guard: destructive command pattern matched."}'
+  if ($payload -match '"conversationId"') {
+    Write-Output '{"decision":"deny","reason":"Blocked by SkillFlow Dangerous Shell Guard: destructive command pattern matched."}'
+    exit 0
+  }
+  Write-Output '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Blocked by SkillFlow Dangerous Shell Guard: destructive command pattern matched."}}'
   [Console]::Error.WriteLine('Blocked by SkillFlow Dangerous Shell Guard: destructive command detected.')
   exit 2
 }
@@ -278,6 +294,13 @@ SESSION_ID="$(printf '%s' "$PAYLOAD" | sed -n 's/.*"session_id"[[:space:]]*:[[:s
 if [ -z "$SESSION_ID" ]; then
   SESSION_ID="$(printf '%s' "$PAYLOAD" | sed -n 's/.*"sessionID"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
 fi
+if [ -z "$SESSION_ID" ]; then
+  SESSION_ID="$(printf '%s' "$PAYLOAD" | sed -n 's/.*"conversationId"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+fi
+IS_ANTIGRAVITY=0
+if printf '%s' "$PAYLOAD" | grep -q '"conversationId"'; then
+  IS_ANTIGRAVITY=1
+fi
 STATE_KEY="$(hash_str "${REPO_ROOT}|${BRANCH}|${SESSION_ID}")"
 DIFF_HASH="$(hash_str "$DIFF_CONTENT")"
 
@@ -332,7 +355,9 @@ fi
 
 # 6. Detect writer agent and select a cross-model reviewer CLI.
 WRITER="unknown"
-if [ -n "${CLAUDECODE:-}" ] || [ -n "${CLAUDE_CODE_ENTRYPOINT:-}" ] || [ -n "${CLAUDE_PROJECT_DIR:-}" ] || printf '%s' "$PAYLOAD" | grep -q '"transcript_path"'; then
+if [ "$IS_ANTIGRAVITY" -eq 1 ]; then
+  WRITER="antigravity"
+elif [ -n "${CLAUDECODE:-}" ] || [ -n "${CLAUDE_CODE_ENTRYPOINT:-}" ] || [ -n "${CLAUDE_PROJECT_DIR:-}" ] || printf '%s' "$PAYLOAD" | grep -q '"transcript_path"'; then
   WRITER="claude"
 elif [ -n "${CODEX_CI:-}" ] || [ -n "${CODEX_THREAD_ID:-}" ] || [ -n "${CODEX_SANDBOX:-}" ]; then
   WRITER="codex"
@@ -430,11 +455,30 @@ if [ "$LINE_COUNT" -eq 1 ] && [ "$FIRST_LINE" = "LGTM" ]; then
   exit 0
 fi
 
-# 9. Blocking findings -> increment round and return exit 2 so host agent fixes and re-runs.
+# 9. Blocking findings -> increment round and return agent-specific continuation signal.
 NEXT_ROUND=$((ROUND + 1))
 printf '%s' "$NEXT_ROUND" >"$ROUND_FILE"
-printf '[SkillFlow Auto Cross-Review (%d/%d via %s)] Please resolve the following review findings before finishing:\n\n%s\n' \
-  "$NEXT_ROUND" "$MAX_ROUNDS" "$RUNNER" "$REVIEW_OUT" >&2
+MSG="[SkillFlow Auto Cross-Review ($NEXT_ROUND/$MAX_ROUNDS via $RUNNER)] Please resolve the following review findings before finishing:
+
+$REVIEW_OUT"
+if [ "$IS_ANTIGRAVITY" -eq 1 ]; then
+  # Antigravity Stop hook requires exit 0 + strict camelCase JSON {"decision":"continue","reason":"..."}.
+  ESC_MSG="$(printf '%s' "$MSG" | awk '
+    BEGIN { first = 1 }
+    {
+      gsub(/\\/, "\\\\")
+      gsub(/"/, "\\\"")
+      gsub(/\r/, "")
+      gsub(/\t/, "\\t")
+      if (!first) printf "\\n"
+      printf "%s", $0
+      first = 0
+    }
+  ')"
+  printf '{"decision":"continue","reason":"%s"}\n' "$ESC_MSG"
+  exit 0
+fi
+printf '%s\n' "$MSG" >&2
 exit 2
 `,
 				"auto-cross-review.ps1": `$ErrorActionPreference = 'Stop'
@@ -452,8 +496,10 @@ try {
     }
     if ($json.session_id) { $sessionId = [string]$json.session_id }
     elseif ($json.sessionID) { $sessionId = [string]$json.sessionID }
+    elseif ($json.conversationId) { $sessionId = [string]$json.conversationId }
   }
 } catch {}
+$isAntigravity = ($payload -match '"conversationId"')
 
 # 2. Fast exit outside git repo or small diff
 & git rev-parse --is-inside-work-tree 2>$null | Out-Null
@@ -531,7 +577,9 @@ if ($env:SF_REVIEW_SKILL) {
 
 # 6. Select cross-model reviewer
 $writer = 'unknown'
-if ($env:CLAUDECODE -or $env:CLAUDE_CODE_ENTRYPOINT -or $env:CLAUDE_PROJECT_DIR -or ($payload -match '"transcript_path"')) {
+if ($isAntigravity) {
+  $writer = 'antigravity'
+} elseif ($env:CLAUDECODE -or $env:CLAUDE_CODE_ENTRYPOINT -or $env:CLAUDE_PROJECT_DIR -or ($payload -match '"transcript_path"')) {
   $writer = 'claude'
 } elseif ($env:CODEX_CI -or $env:CODEX_THREAD_ID -or $env:CODEX_SANDBOX) {
   $writer = 'codex'
@@ -623,7 +671,12 @@ if ($nonEmpty.Count -eq 1 -and ($nonEmpty[0].Trim().TrimEnd('.', '!').ToUpperInv
 
 $nextRound = $round + 1
 Set-Content -LiteralPath $roundFile -Value "$nextRound" -NoNewline
-[Console]::Error.WriteLine("[SkillFlow Auto Cross-Review ($nextRound/$maxRounds via $runner)] Please resolve the following review findings before finishing:" + $nl + $nl + $trimmed)
+$msg = "[SkillFlow Auto Cross-Review ($nextRound/$maxRounds via $runner)] Please resolve the following review findings before finishing:" + $nl + $nl + $trimmed
+if ($isAntigravity) {
+  Write-Output (@{ decision = 'continue'; reason = $msg } | ConvertTo-Json -Compress)
+  exit 0
+}
+[Console]::Error.WriteLine($msg)
 exit 2
 `,
 			},

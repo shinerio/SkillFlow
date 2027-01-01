@@ -69,8 +69,8 @@ func NewOpenCodeHooksAdapter() *OpenCodeHooksAdapter {
 			SupportsHooks:     true,
 			SupportedEvents:   domain.AllHookEvents(),
 			SupportedHandlers: []domain.HookHandlerType{domain.HandlerCommand, domain.HandlerHTTP},
-			BlockingSemantics: "bridge plugin throws Error on exit code 2 or permissionDecision=deny",
-			Notes:             "Generates plugins/skillflow-hooks.ts + plugins/sf-hooks-manifest.json and registers ./plugins/skillflow-hooks.ts in opencode.json.",
+			BlockingSemantics: "bridge throws on exit 2 / deny; session.idle injects continuation prompt via client.session.prompt",
+			Notes:             "Verified adapter generating auto-discovered ~/.config/opencode/plugins/skillflow-hooks.ts + sf-hooks-manifest.json.",
 		},
 		reverseMap: rev,
 	}
@@ -278,42 +278,40 @@ func (a *OpenCodeHooksAdapter) ApplyHooks(req gateway.ApplyRequest) (*gateway.Ap
 		}
 		rules = append(rules, compiledRules...)
 
-		// Read opencode.json to check whether plugin registration changes.
-		configExists := false
+		// OpenCode auto-discovers local plugins from ~/.config/opencode/plugins/*.ts.
+		// Only touch opencode.json if a legacy ./plugins/skillflow-hooks.ts entry needs cleanup.
 		root := map[string]any{}
-		if data, readErr := os.ReadFile(req.ConfigPath); readErr == nil {
-			configExists = true
-			if len(strings.TrimSpace(string(data))) > 0 {
-				if unmErr := json.Unmarshal(data, &root); unmErr != nil {
-					return fmt.Errorf("parse %s: %w", req.ConfigPath, unmErr)
+		configChanged := false
+		if data, readErr := os.ReadFile(req.ConfigPath); readErr == nil && len(strings.TrimSpace(string(data))) > 0 {
+			if unmErr := json.Unmarshal(data, &root); unmErr != nil {
+				return fmt.Errorf("parse %s: %w", req.ConfigPath, unmErr)
+			}
+			for _, field := range []string{"plugin", "plugins"} {
+				existingList := readStringSlice(root[field])
+				if len(existingList) == 0 {
+					continue
+				}
+				nextList := make([]string, 0, len(existingList))
+				removed := false
+				for _, item := range existingList {
+					if strings.HasSuffix(strings.ReplaceAll(item, `\`, "/"), "/"+openCodeBridgeFileName) {
+						removed = true
+						continue
+					}
+					nextList = append(nextList, item)
+				}
+				if removed {
+					configChanged = true
+					if len(nextList) == 0 {
+						delete(root, field)
+					} else {
+						root[field] = nextList
+					}
 				}
 			}
-		} else if !os.IsNotExist(readErr) {
+		} else if readErr != nil && !os.IsNotExist(readErr) {
 			return readErr
 		}
-
-		pluginEntry := "./" + relPlugin
-		existingList := readStringSlice(root["plugin"])
-		nextList := make([]string, 0, len(existingList)+1)
-		hadOurs := false
-		addedOurs := false
-		for _, item := range existingList {
-			isOurs := item == pluginEntry || strings.HasSuffix(strings.ReplaceAll(item, `\`, "/"), "/"+openCodeBridgeFileName)
-			if isOurs {
-				hadOurs = true
-				if len(rules) > 0 && !addedOurs {
-					nextList = append(nextList, pluginEntry)
-					addedOurs = true
-				}
-				continue
-			}
-			nextList = append(nextList, item)
-		}
-		if len(rules) > 0 && !addedOurs {
-			nextList = append(nextList, pluginEntry)
-		}
-
-		configChanged := !stringSlicesEqual(existingList, nextList)
 
 		var manifestBytes []byte
 		if len(rules) > 0 {
@@ -327,6 +325,7 @@ func (a *OpenCodeHooksAdapter) ApplyHooks(req gateway.ApplyRequest) (*gateway.Ap
 		}
 
 		sidecarChanged := false
+		hadSidecars := false
 		if len(rules) > 0 {
 			prevManifest, _ := os.ReadFile(manifestPath)
 			prevBridge, _ := os.ReadFile(bridgePath)
@@ -336,9 +335,11 @@ func (a *OpenCodeHooksAdapter) ApplyHooks(req gateway.ApplyRequest) (*gateway.Ap
 		} else {
 			if _, err := os.Stat(manifestPath); err == nil {
 				sidecarChanged = true
+				hadSidecars = true
 			}
 			if _, err := os.Stat(bridgePath); err == nil {
 				sidecarChanged = true
+				hadSidecars = true
 			}
 		}
 
@@ -346,14 +347,14 @@ func (a *OpenCodeHooksAdapter) ApplyHooks(req gateway.ApplyRequest) (*gateway.Ap
 		res = &gateway.ApplyResult{
 			ManagedSignatures: sigs,
 			Warnings:          warnings,
-			HasFileChanges:    hasChanges,
+			HasFileChanges:    configChanged,
 		}
 		if len(rules) > 0 {
 			res.SidecarFiles = map[string][]byte{
 				relManifest: manifestBytes,
 				relPlugin:   bridgeBytes,
 			}
-		} else if hadOurs || sidecarChanged {
+		} else if hadSidecars || len(req.PrevManaged) > 0 {
 			res.SidecarDeletes = []string{relManifest, relPlugin}
 		}
 
@@ -376,12 +377,7 @@ func (a *OpenCodeHooksAdapter) ApplyHooks(req gateway.ApplyRequest) (*gateway.Ap
 			_ = os.Remove(bridgePath)
 		}
 
-		if configChanged || (len(rules) > 0 && !configExists) {
-			if len(nextList) == 0 {
-				delete(root, "plugin")
-			} else {
-				root["plugin"] = nextList
-			}
+		if configChanged {
 			out, mErr := json.MarshalIndent(root, "", "  ")
 			if mErr != nil {
 				return mErr
@@ -407,18 +403,6 @@ func readStringSlice(raw any) []string {
 		}
 	}
 	return out
-}
-
-func stringSlicesEqual(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 
 const openCodeBridgeTemplate = `// Managed by SkillFlow HookCatalog. Do not edit manually.
@@ -555,20 +539,58 @@ async function runRules(eventName: string, payload: Record<string, unknown>, too
   }
 }
 
+function extractSessionID(payload: Record<string, unknown>): string {
+  const props = (payload?.properties && typeof payload.properties === "object")
+    ? (payload.properties as Record<string, unknown>)
+    : payload;
+  return String(props?.sessionID || props?.sessionId || props?.id || "");
+}
+
 const idleContinuationRounds = new Map<string, number>();
 const MAX_IDLE_CONTINUATIONS = 5;
 
 export const SkillFlowHooksPlugin = async (ctx?: {
   client?: { session?: { prompt?: (args: Record<string, unknown>) => Promise<unknown> } };
 }) => ({
-  "session.created": async (input: Record<string, unknown>) => runRules("session.created", input),
-  "session.deleted": async (input: Record<string, unknown>) => {
-    const sid = String(input?.sessionID || input?.sessionId || "");
-    if (sid) idleContinuationRounds.delete(sid);
-    return runRules("session.deleted", input);
+  // Passive lifecycle events are dispatched via the unified OpenCode event hook.
+  event: async ({ event }: { event?: { type?: string; properties?: Record<string, unknown> } }) => {
+    const evType = String(event?.type || "");
+    if (!evType) return;
+    const payload: Record<string, unknown> = {
+      type: evType,
+      properties: event?.properties || {},
+    };
+    const sid = extractSessionID(payload);
+    if (evType === "session.deleted" && sid) {
+      idleContinuationRounds.delete(sid);
+    }
+    if (evType === "session.idle") {
+      try {
+        await runRules("session.idle", payload);
+      } catch (err) {
+        if (err instanceof HookBlockedError) {
+          const promptFn = ctx?.client?.session?.prompt;
+          const round = sid ? (idleContinuationRounds.get(sid) || 0) : 0;
+          if (sid && typeof promptFn === "function" && round < MAX_IDLE_CONTINUATIONS) {
+            idleContinuationRounds.set(sid, round + 1);
+            await promptFn({
+              path: { id: sid },
+              body: { parts: [{ type: "text", text: err.message }] },
+            });
+            return;
+          }
+        }
+        throw err;
+      }
+      return;
+    }
+    if (evType === "session.created" || evType === "session.deleted" || evType === "session.error") {
+      await runRules(evType, payload);
+    }
   },
+  // Active functional hooks remain top-level handlers in OpenCode's plugin SDK.
   "chat.message": async (input: Record<string, unknown>) => {
-    const sid = String(input?.sessionID || input?.sessionId || "");
+    const sid = extractSessionID(input);
     if (sid) idleContinuationRounds.delete(sid);
     return runRules("chat.message", input);
   },
@@ -578,27 +600,6 @@ export const SkillFlowHooksPlugin = async (ctx?: {
     runRules("tool.execute.after", input, String(input?.tool || input?.toolName || "")),
   "permission.ask": async (input: Record<string, unknown>) =>
     runRules("permission.ask", input, String(input?.tool || input?.toolName || "")),
-  "session.idle": async (input: Record<string, unknown>) => {
-    try {
-      await runRules("session.idle", input);
-    } catch (err) {
-      if (err instanceof HookBlockedError) {
-        const sid = String(input?.sessionID || input?.sessionId || "");
-        const promptFn = ctx?.client?.session?.prompt;
-        const round = sid ? (idleContinuationRounds.get(sid) || 0) : 0;
-        if (sid && typeof promptFn === "function" && round < MAX_IDLE_CONTINUATIONS) {
-          idleContinuationRounds.set(sid, round + 1);
-          await promptFn({
-            path: { id: sid },
-            body: { parts: [{ type: "text", text: err.message }] },
-          });
-          return;
-        }
-      }
-      throw err;
-    }
-  },
-  "session.error": async (input: Record<string, unknown>) => runRules("session.error", input),
 });
 
 export default SkillFlowHooksPlugin;

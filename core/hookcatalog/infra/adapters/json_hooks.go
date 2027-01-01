@@ -1,9 +1,7 @@
 package adapters
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
 	"path"
 	"runtime"
 	"sort"
@@ -13,20 +11,16 @@ import (
 	"github.com/shinerio/skillflow/core/hookcatalog/app/port/gateway"
 	"github.com/shinerio/skillflow/core/hookcatalog/domain"
 	"github.com/shinerio/skillflow/core/platform/configfile"
-	"github.com/shinerio/skillflow/core/platform/json5util"
 )
 
 type jsonHooksDialect struct {
 	id         string
 	capability domain.AgentCapability
-	allowJSON5 bool
-	copilotFmt bool
-	openClaw   bool
 	eventMap   map[domain.HookEvent]string
 	reverseMap map[string]domain.HookEvent
 }
 
-func newDialect(id string, cap domain.AgentCapability, allowJSON5, copilotFmt, openClaw bool, evMap map[domain.HookEvent]string) *jsonHooksDialect {
+func newDialect(id string, cap domain.AgentCapability, evMap map[domain.HookEvent]string) *jsonHooksDialect {
 	rev := make(map[string]domain.HookEvent, len(evMap))
 	for k, v := range evMap {
 		rev[strings.ToLower(v)] = k
@@ -34,9 +28,6 @@ func newDialect(id string, cap domain.AgentCapability, allowJSON5, copilotFmt, o
 	return &jsonHooksDialect{
 		id:         id,
 		capability: cap,
-		allowJSON5: allowJSON5,
-		copilotFmt: copilotFmt,
-		openClaw:   openClaw,
 		eventMap:   evMap,
 		reverseMap: rev,
 	}
@@ -51,10 +42,9 @@ func NewClaudeHooksAdapter() *jsonHooksDialect {
 			SupportsHooks:     true,
 			SupportedEvents:   domain.AllHookEvents(),
 			SupportedHandlers: []domain.HookHandlerType{domain.HandlerCommand, domain.HandlerHTTP, domain.HandlerPrompt},
-			BlockingSemantics: "exit 2 or stdout JSON permissionDecision=deny",
-			Notes:             "Merges .hooks.<Event>[] inside ~/.claude/settings.json while preserving all other fields.",
+			BlockingSemantics: "exit 2 or stdout JSON hookSpecificOutput.permissionDecision=deny / Stop decision=block",
+			Notes:             "Verified adapter merging .hooks.<Event>[] inside ~/.claude/settings.json while preserving all other fields.",
 		},
-		false, false, false,
 		map[domain.HookEvent]string{
 			domain.EventSessionStart:      "SessionStart",
 			domain.EventSessionEnd:        "SessionEnd",
@@ -76,45 +66,12 @@ func NewStandardHooksAdapter() *jsonHooksDialect {
 	return d
 }
 
-func NewAntigravityHooksAdapter() *jsonHooksDialect {
-	return newDialect(
-		"antigravity",
-		domain.AgentCapability{
-			AgentKind:     "antigravity",
-			Maturity:      domain.MaturityExperimental,
-			SupportsHooks: true,
-			SupportedEvents: []domain.HookEvent{
-				domain.EventSessionStart,
-				domain.EventSessionEnd,
-				domain.EventUserPromptSubmit,
-				domain.EventPreToolUse,
-				domain.EventPostToolUse,
-				domain.EventStop,
-				domain.EventError,
-			},
-			SupportedHandlers: []domain.HookHandlerType{domain.HandlerCommand},
-			BlockingSemantics: "exit 2 or stdout deny decision",
-			Notes:             "Experimental adapter for ~/.gemini/config/hooks.json; verify against your Antigravity version.",
-		},
-		false, false, false,
-		map[domain.HookEvent]string{
-			domain.EventSessionStart:     "SessionStart",
-			domain.EventSessionEnd:       "SessionEnd",
-			domain.EventUserPromptSubmit: "UserPromptSubmit",
-			domain.EventPreToolUse:       "PreToolUse",
-			domain.EventPostToolUse:      "PostToolUse",
-			domain.EventStop:             "Stop",
-			domain.EventError:            "Error",
-		},
-	)
-}
-
 func NewCodexHooksAdapter() *jsonHooksDialect {
 	return newDialect(
 		"codex",
 		domain.AgentCapability{
 			AgentKind:     "codex",
-			Maturity:      domain.MaturityExperimental,
+			Maturity:      domain.MaturityVerified,
 			SupportsHooks: true,
 			SupportedEvents: []domain.HookEvent{
 				domain.EventSessionStart,
@@ -122,86 +79,21 @@ func NewCodexHooksAdapter() *jsonHooksDialect {
 				domain.EventUserPromptSubmit,
 				domain.EventPreToolUse,
 				domain.EventPostToolUse,
+				domain.EventPermissionRequest,
 				domain.EventStop,
 			},
 			SupportedHandlers: []domain.HookHandlerType{domain.HandlerCommand},
-			BlockingSemantics: "exit 2 with failClosed option",
-			Notes:             "Experimental adapter targeting ~/.codex/hooks.json (independent of MCP config.toml).",
+			BlockingSemantics: "exit 2 + stderr or stdout JSON decision=block",
+			Notes:             "Verified adapter targeting ~/.codex/hooks.json (independent of MCP config.toml; re-trust modified hooks via /hooks in Codex TUI).",
 		},
-		false, false, false,
 		map[domain.HookEvent]string{
-			domain.EventSessionStart:     "SessionStart",
-			domain.EventSessionEnd:       "SessionEnd",
-			domain.EventUserPromptSubmit: "UserPromptSubmit",
-			domain.EventPreToolUse:       "PreToolUse",
-			domain.EventPostToolUse:      "PostToolUse",
-			domain.EventStop:             "Stop",
-		},
-	)
-}
-
-func NewCopilotHooksAdapter() *jsonHooksDialect {
-	return newDialect(
-		"copilot",
-		domain.AgentCapability{
-			AgentKind:     "copilot",
-			Maturity:      domain.MaturityExperimental,
-			SupportsHooks: true,
-			SupportedEvents: []domain.HookEvent{
-				domain.EventSessionStart,
-				domain.EventSessionEnd,
-				domain.EventUserPromptSubmit,
-				domain.EventPreToolUse,
-				domain.EventPostToolUse,
-				domain.EventStop,
-				domain.EventError,
-			},
-			SupportedHandlers: []domain.HookHandlerType{domain.HandlerCommand},
-			BlockingSemantics: "exit 2",
-			Notes:             "Experimental adapter writing versioned drop-in file ~/.copilot/hooks/sf-managed.json.",
-		},
-		false, true, false,
-		map[domain.HookEvent]string{
-			domain.EventSessionStart:     "sessionStart",
-			domain.EventSessionEnd:       "sessionEnd",
-			domain.EventUserPromptSubmit: "userPromptSubmitted",
-			domain.EventPreToolUse:       "preToolUse",
-			domain.EventPostToolUse:      "postToolUse",
-			domain.EventStop:             "stop",
-			domain.EventError:            "errorOccurred",
-		},
-	)
-}
-
-func NewOpenClawHooksAdapter() *jsonHooksDialect {
-	return newDialect(
-		"openclaw",
-		domain.AgentCapability{
-			AgentKind:     "openclaw",
-			Maturity:      domain.MaturityExperimental,
-			SupportsHooks: true,
-			SupportedEvents: []domain.HookEvent{
-				domain.EventSessionStart,
-				domain.EventSessionEnd,
-				domain.EventUserPromptSubmit,
-				domain.EventPreToolUse,
-				domain.EventPostToolUse,
-				domain.EventStop,
-				domain.EventError,
-			},
-			SupportedHandlers: []domain.HookHandlerType{domain.HandlerCommand, domain.HandlerHTTP},
-			BlockingSemantics: "exit 2 or webhook deny",
-			Notes:             "Experimental JSON5-read / normalized-JSON-write adapter for ~/.openclaw/openclaw.json (entry-level lossless; JSON5 comments normalized on write).",
-		},
-		true, false, true,
-		map[domain.HookEvent]string{
-			domain.EventSessionStart:     "session.start",
-			domain.EventSessionEnd:       "session.end",
-			domain.EventUserPromptSubmit: "prompt.submit",
-			domain.EventPreToolUse:       "tool.before",
-			domain.EventPostToolUse:      "tool.after",
-			domain.EventStop:             "session.stop",
-			domain.EventError:            "session.error",
+			domain.EventSessionStart:      "SessionStart",
+			domain.EventSessionEnd:        "SessionEnd",
+			domain.EventUserPromptSubmit:  "UserPromptSubmit",
+			domain.EventPreToolUse:        "PreToolUse",
+			domain.EventPostToolUse:       "PostToolUse",
+			domain.EventPermissionRequest: "PermissionRequest",
+			domain.EventStop:              "Stop",
 		},
 	)
 }
@@ -361,14 +253,11 @@ func (a *jsonHooksDialect) compileDesired(agentName, targetOS string, hooks []do
 			baseCmd := adaptCommandForOS(handler.Command, rh.HookDir, rh.Scripts, targetOS)
 			expandedCmd := domain.ExpandHookDir(baseCmd, rh.HookDir)
 			safeTarget = expandedCmd
-			if len(mergedEnv) > 0 && !a.openClaw {
+			if len(mergedEnv) > 0 {
 				expandedCmd = prependInlineEnv(mergedEnv, expandedCmd, targetOS)
 			}
 			target = expandedCmd
 			rawObj["command"] = expandedCmd
-			if a.openClaw && len(mergedEnv) > 0 {
-				rawObj["env"] = mergedEnv
-			}
 		case domain.HandlerHTTP:
 			target = handler.URL
 			safeTarget = handler.URL
@@ -383,9 +272,6 @@ func (a *jsonHooksDialect) compileDesired(agentName, targetOS string, hooks []do
 		}
 		if handler.TimeoutSec > 0 {
 			rawObj["timeout"] = handler.TimeoutSec
-		}
-		if a.id == "codex" && handler.FailClosed {
-			rawObj["failClosed"] = true
 		}
 
 		sig := computeObjectSignature(nativeEv, compiledMatcher, handler.Type, target, rawObj)
@@ -464,32 +350,6 @@ func (a *jsonHooksDialect) extractEntries(root map[string]any) []nativeEntry {
 		return out
 	}
 
-	if a.openClaw {
-		entriesArr, _ := hooksObj["entries"].([]any)
-		for _, item := range entriesArr {
-			m, ok := item.(map[string]any)
-			if !ok {
-				continue
-			}
-			ev := stringVal(m["event"])
-			matcher := stringVal(m["matcher"])
-			ht, target := extractHandlerTarget(m)
-			if ev == "" || target == "" {
-				continue
-			}
-			out = append(out, nativeEntry{
-				NativeEvent: ev,
-				Matcher:     matcher,
-				HandlerType: ht,
-				Target:      target,
-				SafeTarget:  redactInlineEnvValues(target),
-				Signature:   computeObjectSignature(ev, matcher, ht, target, m),
-				RawObject:   m,
-			})
-		}
-		return out
-	}
-
 	events := make([]string, 0, len(hooksObj))
 	for ev := range hooksObj {
 		events = append(events, ev)
@@ -551,29 +411,6 @@ func (a *jsonHooksDialect) extractEntries(root map[string]any) []nativeEntry {
 }
 
 func (a *jsonHooksDialect) applyEntriesToRoot(root map[string]any, entries []nativeEntry) {
-	if a.copilotFmt {
-		root["version"] = 1
-	}
-
-	if a.openClaw {
-		hooksObj, ok := root["hooks"].(map[string]any)
-		if !ok || hooksObj == nil {
-			hooksObj = map[string]any{}
-			root["hooks"] = hooksObj
-		}
-		out := make([]any, 0, len(entries))
-		for _, e := range entries {
-			obj := cloneMap(e.RawObject)
-			obj["event"] = e.NativeEvent
-			if e.Matcher != "" {
-				obj["matcher"] = e.Matcher
-			}
-			out = append(out, obj)
-		}
-		hooksObj["entries"] = out
-		return
-	}
-
 	byEvent := map[string][]nativeEntry{}
 	eventOrder := make([]string, 0)
 	for _, e := range entries {
@@ -617,40 +454,11 @@ func (a *jsonHooksDialect) applyEntriesToRoot(root map[string]any, entries []nat
 }
 
 func (a *jsonHooksDialect) readRoot(configPath string) (map[string]any, bool, error) {
-	data, err := os.ReadFile(configPath)
-	if os.IsNotExist(err) {
-		return map[string]any{}, false, nil
-	}
-	if err != nil {
-		return nil, false, fmt.Errorf("read %s: %w", configPath, err)
-	}
-	if len(strings.TrimSpace(string(data))) == 0 {
-		return map[string]any{}, true, nil
-	}
-	payload := data
-	if a.allowJSON5 {
-		normalized, normErr := json5util.NormalizeToJSON(data)
-		if normErr != nil {
-			return nil, true, fmt.Errorf("parse %s: %w", configPath, normErr)
-		}
-		payload = normalized
-	}
-	root := map[string]any{}
-	if err := json.Unmarshal(payload, &root); err != nil {
-		return nil, true, fmt.Errorf("parse %s (refusing to overwrite malformed config): %w", configPath, err)
-	}
-	if root == nil {
-		root = map[string]any{}
-	}
-	return root, true, nil
+	return readJSONRoot(configPath)
 }
 
 func (a *jsonHooksDialect) writeRoot(configPath, backupDir, agentName string, root map[string]any) error {
-	out, err := json.MarshalIndent(root, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal %s: %w", configPath, err)
-	}
-	return configfile.WriteAtomicWithBackup(configPath, append(out, '\n'), backupDir, agentName, 0o600)
+	return writeJSONRoot(configPath, backupDir, agentName, root)
 }
 
 func extractHandlerTarget(m map[string]any) (domain.HookHandlerType, string) {

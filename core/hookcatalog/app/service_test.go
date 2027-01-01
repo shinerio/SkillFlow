@@ -491,4 +491,17 @@ func TestAutoCrossReviewPresetEndToEndLoop(t *testing.T) {
 	}, "sess-failopen")
 	assert.Equal(t, 0, failCode)
 	assert.Contains(t, failErr, "fail-open")
+
+	// 5. Antigravity Stop contract: exits 0 with strict camelCase JSON {"decision":"continue","reason":"..."}.
+	agCmd := exec.Command("sh", scriptPath)
+	agCmd.Env = append(os.Environ(),
+		"SF_REVIEW_STATE_DIR="+stateDir,
+		"SF_REVIEW_MIN_DIFF_BYTES=50",
+		"SF_REVIEW_CMD=cat >/dev/null && echo '- app.go: nil dereference'",
+	)
+	agCmd.Stdin = strings.NewReader(fmt.Sprintf(`{"conversationId":"conv-ag-1","hookEventName":"Stop","cwd":%q}`, gitDir))
+	agOut, agErr := agCmd.Output()
+	require.NoError(t, agErr, "Antigravity Stop hook must exit 0 with JSON decision=continue")
+	assert.Contains(t, string(agOut), `"decision":"continue"`)
+	assert.Contains(t, string(agOut), "nil dereference")
 }

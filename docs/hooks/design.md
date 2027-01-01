@@ -34,31 +34,29 @@ v1 覆盖 SkillFlow 全部内置 Agent（[defaults.go](../../core/agentintegrati
 
 | Agent | 默认全局 Hook 路径 | 原生格式 | 成熟度 | 支持 Handler | 阻断语义（Pre-tool） | 文本格式说明 |
 |---|---|---|---|---|---|---|
-| **Claude Code** | `~/.claude/settings.json` | JSON（`.hooks.<Event>[]`） | Verified | `command`, `http`, `prompt` | `exit 2` 或 stdout JSON `permissionDecision: "deny"` | 保留其余顶层字段，JSON 格式化写回 |
+| **Claude Code** | `~/.claude/settings.json` | JSON（`.hooks.<Event>[]`） | Verified | `command`, `http`, `prompt` | `exit 2` 或 stdout JSON `hookSpecificOutput.permissionDecision: "deny"` / Stop `decision: "block"` | 保留其余顶层字段，JSON 格式化写回 |
 | **Custom** | 用户自定义 `hooksConfigPath` | 标准 Claude-compatible JSON | Verified | `command`, `http`, `prompt` | 同 Claude Code | Standard JSON Adapter |
-| **OpenCode** | `~/.config/opencode/opencode.json` + `~/.config/opencode/plugins/` | TypeScript SDK 桥接插件 | Verified（桥接层） | `command`, `http` | 桥接插件将 `exit 2` / `deny` 转为 `throw new Error(...)` 阻断 | 仅维护 `opencode.json` 中 `plugin` 数组内的桥接条目 |
-| **Antigravity** | `~/.gemini/config/hooks.json` | JSON（`.hooks.<Event>[]`） | Experimental | `command` | `exit 2` / stdout `deny` | 条目级无损 |
-| **Codex** | `~/.codex/hooks.json` | JSON（`.hooks.<Event>[]`，含 `timeout`/`failClosed`） | Experimental | `command` | `exit 2` + `failClosed` | 条目级无损（独立于 MCP `config.toml`） |
-| **Copilot** | `~/.copilot/hooks/sf-managed.json` | JSON（独立托管分片，`version: 1`） | Experimental | `command` | `exit 2` | 独立托管分片写入与清理 |
-| **OpenClaw** | `~/.openclaw/openclaw.json` | JSON5 读 / 标准 JSON 写（`hooks.entries`） | Experimental | `command`, `http` | `exit 2` / webhook deny | **条目级无损、文本级归一化**（复用 `json5util`，写回会移除 JSON5 注释/尾逗号） |
-| **Pi / DeepSeek Harness** | — | 无通用声明式 Hook 文件 | Unsupported | — | 不支持 | 能力矩阵标记为不支持，UI 置灰提示 |
+| **Antigravity** | `~/.gemini/config/hooks.json` | JSON（顶层 named hook map，无 `"hooks"` 包装；`PreToolUse`/`PostToolUse` 分组、`SessionStart`/`Stop` 平铺） | Verified | `command` | **`exit 0`** + 严格 camelCase stdout JSON `{"decision":"deny"\|"continue","reason":"..."}`（非零退出 fail-open） | 完整保留未托管的顶层 named hook 与 `PreInvocation`/`PostInvocation` |
+| **Codex** | `~/.codex/hooks.json` | JSON（`.hooks.<Event>[]`，`type`/`command`/`timeout`） | Verified | `command` | `exit 2` + `stderr` 或 stdout JSON `{"decision":"block","reason":"..."}` | 条目级无损（独立于 MCP `config.toml`，修改后在 Codex TUI `/hooks` 重新信任） |
+| **OpenCode** | `~/.config/opencode/opencode.json` + `~/.config/opencode/plugins/` | 自动发现 TypeScript SDK 桥接插件（`event` 分发 `session.*`，顶层方法处理 `tool.execute.*`） | Verified（桥接层） | `command`, `http` | 桥接将 `exit 2` / `deny` 转为阻断异常；`session.idle` 通过 `client.session.prompt` 回注续跑（超时上限 600s） | 自动发现 `plugins/skillflow-hooks.ts`，不污染 `opencode.json` |
+| **Copilot** | `~/.copilot/hooks/sf-managed.json` | JSON（`version: 1`，`.hooks.<camelCaseEvent>[]` 平铺数组，双 `bash`/`powershell` + `timeoutSec`） | Verified | `command` | `preToolUse` stdout JSON `hookSpecificOutput.permissionDecision: "deny"` | 独立托管分片写入与清理 |
+| **OpenClaw / Pi / DeepSeek Harness** | — | OpenClaw 为 Gateway JS/TS 钩子（`HOOK.md` + `handler.ts`）；Pi 为 TS 扩展（`extensions/*.ts`）；DeepSeek Harness 无声明式全局 Hook | Unsupported | — | 不支持 | 能力矩阵标记为不支持，UI 明确标注“无阻断保护” |
 
 > **说明**：
-> - 对标记为 `Experimental` 的 Agent，UI 在目标行展示“实验性适配”标识，用户仍可配置路径与开关，并在目标工具升级 Schema 时可通过自定义 `hooksConfigPath` 或 `AgentOverrides` 覆盖。
-> - **安全预设阻断力矩阵**：内置安全预设（如 `Secret Guard`、`Dangerous Shell Guard`）均使用 `pre_tool_use` + `command`（`exit 2`），在 Claude Code、Custom、OpenCode（经桥接异常）、Codex（`failClosed`）、Antigravity、Copilot、OpenClaw 上生效；对不支持 `pre_tool_use` 或标记为 `Unsupported` 的 Agent（Pi / DeepSeek Harness），UI 明确标示“无阻断保护”，避免错误安全感。
+> - **安全预设阻断力矩阵**：内置安全预设（`Secret Guard`、`Dangerous Shell Guard`）均自动识别目标协议——在 Antigravity 下输出严格 protojson `{"decision":"deny","reason":"..."}` + `exit 0`，在 Claude Code / Custom / Codex / Copilot / OpenCode 下输出 `hookSpecificOutput.permissionDecision: "deny"` + `exit 2`；内置 `Auto Cross-Model Review Loop` 在 Antigravity 下输出 `{"decision":"continue","reason":"..."}` + `exit 0`，在 Claude Code / Codex / OpenCode 下输出 `stderr` + `exit 2`。对标记为 `Unsupported` 的 Agent（OpenClaw / Pi / DeepSeek Harness），UI 明确标示“无阻断保护”，避免错误安全感。
 
 ### 2.1 Canonical Event → 各 Agent 事件映射矩阵
 
-| Canonical Event | Claude Code / Custom | Antigravity | Codex | Copilot | OpenCode (Bridge SDK) | OpenClaw |
-|---|---|---|---|---|---|---|
-| `session_start` | `SessionStart` | `SessionStart` | `SessionStart` | `sessionStart` | `session.created` | `session.start` |
-| `session_end` | `SessionEnd` | `SessionEnd` | `SessionEnd` | `sessionEnd` | `session.deleted` | `session.end` |
-| `user_prompt_submit` | `UserPromptSubmit` | `UserPromptSubmit` | `UserPromptSubmit` | `userPromptSubmitted` | `chat.message` | `prompt.submit` |
-| `pre_tool_use` | `PreToolUse` | `PreToolUse` | `PreToolUse` | `preToolUse` | `tool.execute.before` | `tool.before` |
-| `post_tool_use` | `PostToolUse` | `PostToolUse` | `PostToolUse` | `postToolUse` | `tool.execute.after` | `tool.after` |
-| `permission_request` | `PermissionRequest` | — (`unsupported_event`) | — (`unsupported_event`) | — (`unsupported_event`) | `permission.ask` | — (`unsupported_event`) |
-| `stop` | `Stop` | `Stop` | `Stop` | `stop` | `session.idle` | `session.stop` |
-| `error` | `PostToolUseFailure` | `Error` | — (`unsupported_event`) | `errorOccurred` | `session.error` | `session.error` |
+| Canonical Event | Claude Code / Custom | Antigravity | Codex | Copilot | OpenCode (Bridge SDK) |
+|---|---|---|---|---|---|
+| `session_start` | `SessionStart` | `SessionStart` (flat) | `SessionStart` | `sessionStart` (flat) | `event: session.created` |
+| `session_end` | `SessionEnd` | — (`unsupported_event`) | `SessionEnd` | `sessionEnd` (flat) | `event: session.deleted` |
+| `user_prompt_submit` | `UserPromptSubmit` | — (`unsupported_event`) | `UserPromptSubmit` | `userPromptSubmitted` (flat) | `chat.message` |
+| `pre_tool_use` | `PreToolUse` | `PreToolUse` (grouped) | `PreToolUse` | `preToolUse` (flat) | `tool.execute.before` |
+| `post_tool_use` | `PostToolUse` | `PostToolUse` (grouped) | `PostToolUse` | `postToolUse` (flat) | `tool.execute.after` |
+| `permission_request` | `PermissionRequest` | — (`unsupported_event`) | `PermissionRequest` | — (`unsupported_event`) | `permission.ask` |
+| `stop` | `Stop` | `Stop` (flat) | `Stop` | — (`unsupported_event`) | `event: session.idle` |
+| `error` | `PostToolUseFailure` | — (`unsupported_event`) | — (`unsupported_event`) | `errorOccurred` (flat) | `event: session.error` |
 
 ---
 
@@ -89,8 +87,10 @@ core/
       adapters/
         registry.go        # Adapter 路由注册表与能力矩阵查询
         reconcile.go       # 通用签名比对、漂移相似度检测、ForceOverwrite 计划器
-        json_hooks.go      # Claude / Antigravity / Codex / Copilot / OpenClaw / Standard 适配器（复用 configfile.WithPathLock）
-        opencode.go        # OpenCode 共享桥接插件生成与 opencode.json 注册（复用 configfile.WithPathLock）
+        json_hooks.go      # Claude / Codex / Standard 适配器（复用 configfile.WithPathLock）
+        antigravity.go     # Antigravity 官方 named-hook JSON 适配器（grouped PreToolUse/PostToolUse + flat SessionStart/Stop）
+        copilot.go         # GitHub Copilot CLI 官方 version:1 flat 适配器（双 bash/powershell + timeoutSec）
+        opencode.go        # OpenCode 自动发现桥接插件生成器（event hook + functional hooks + session.idle 续跑）
   agentintegration/        # AgentProfile 扩展 HooksConfigPath 字段与默认值
   config/                  # localAgentConfig 扩展 HooksConfigPath 持久化与默认值回填
   remotehost/              # RemoteAgentProfile/DiscoveredRemoteAgent 扩展 HooksConfigPath；RemoteManagedState 扩展 HookStates
@@ -114,12 +114,12 @@ core/
 - **双层 Matcher (`HookMatcher`)**：
   - `Capabilities []string`：语义能力标签（`shell`、`file_write`、`file_read`、`mcp`），编译时由各 Agent Adapter 自动展开为对应工具名正则：
 
-| 语义能力 | Claude Code / Custom | Antigravity | Codex | Copilot | OpenCode (Bridge) | OpenClaw |
-|---|---|---|---|---|---|---|
-| `shell` | `Bash` | `run_command` | `shell\|bash` | `shell\|bash` | `bash\|shell` | `bash\|exec` |
-| `file_write` | `Write\|Edit\|MultiEdit` | `write_file\|replace_file_content\|multi_replace_file_content` | `fs_write\|file_edit` | `write\|edit` | `write\|edit` | `write\|edit` |
-| `file_read` | `Read\|Grep\|Glob` | `view_file\|grep_search\|find_by_name` | `fs_read` | `read` | `read\|grep\|glob` | `read\|search` |
-| `mcp` | `mcp__.*` | `mcp_.*` | `mcp__.*` | `mcp__.*` | `mcp_.*` | `mcp_.*` |
+| 语义能力 | Claude Code / Custom | Antigravity | Codex | Copilot | OpenCode (Bridge) |
+|---|---|---|---|---|---|
+| `shell` | `Bash` | `run_command` | `shell\|bash` | `shell\|bash` | `bash\|shell` |
+| `file_write` | `Write\|Edit\|MultiEdit` | `write_to_file\|replace_file_content\|multi_replace_file_content` | `fs_write\|file_edit` | `write\|edit` | `write\|edit` |
+| `file_read` | `Read\|Grep\|Glob` | `view_file\|grep_search\|find_by_name` | `fs_read` | `read` | `read\|grep\|glob` |
+| `mcp` | `mcp__.*` | `mcp_.*` | `mcp__.*` | `mcp__.*` | `mcp_.*` |
 
   - `Pattern string`：原生正则透传（与 `Capabilities` 展开结果通过 `|` 组合）。
 - **Handler (`HookHandlerType`)**：

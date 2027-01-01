@@ -259,7 +259,7 @@
 | `agents[].rulesDir` | string | 智能体规则目录的本地路径，供记忆模块推送和预览使用。对于没有官方规则目录语义的内置智能体（如 Copilot、Pi、DeepSeek Harness），这里可以为空字符串。 |
 | `agents[].agentsDir` | string | 智能体子代理（persona）目录的本地路径，供 **子代理** 安装以及 **智能体 → 子代理** 预览与管理使用。留空时回退到内置默认（`~/.claude/agents`、Antigravity 的 `~/.gemini/config/agents`、`~/.config/opencode/agents`、`~/.copilot/agents`）；自定义智能体留空则不作为子代理安装目标。 |
 | `agents[].mcpConfigPath` | string | 智能体全局 MCP 配置文件的本地路径，供 **MCP** 分发/扫描及 **智能体 → MCP** 预览使用。内置智能体留空时回退到默认值（`~/.claude.json`、`~/.gemini/config/mcp_config.json`、`~/.codex/config.toml`、`~/.config/opencode/opencode.json`、`~/.copilot/mcp-config.json`、`~/.openclaw/openclaw.json`、`~/.pi/agent/mcp.json`）；自定义智能体留空则不作为 MCP 分发目标。DeepSeek Harness 没有官方 MCP 配置文件（使用 Cordis YAML overlay），默认留空，未手动配置路径时不作为 MCP 分发目标。 |
-| `agents[].hooksConfigPath` | string | 智能体全局 Hooks 配置文件的本地路径，供 **Hooks** 分发、扫描与预览使用。内置智能体留空时回退到默认值（`~/.claude/settings.json`、`~/.gemini/config/hooks.json`、`~/.codex/hooks.json`、`~/.config/opencode/opencode.json`、`~/.copilot/hooks/sf-managed.json`、`~/.openclaw/openclaw.json`）；Pi 与 DeepSeek Harness 默认留空（不支持）。自定义智能体配置非空路径后使用 Claude 兼容 Standard JSON 适配器。 |
+| `agents[].hooksConfigPath` | string | 智能体全局 Hooks 配置文件的本地路径，供 **Hooks** 分发、扫描与预览使用。内置智能体留空时回退到默认值（`~/.claude/settings.json`、`~/.gemini/config/hooks.json`、`~/.codex/hooks.json`、`~/.config/opencode/opencode.json`、`~/.copilot/hooks/sf-managed.json`）；OpenClaw、Pi 与 DeepSeek Harness 默认留空（不支持）。自定义智能体配置非空路径后使用 Claude 兼容 Standard JSON 适配器。 |
 | `agents[].custom` | boolean | `true` 表示用户创建的自定义智能体，`false` 表示内置智能体。 |
 | `agents[].enabled` | boolean | 每个智能体都会带上这个字段，但在 `config_local.json` 中它只对自定义智能体有实际意义；内置智能体的启用状态以 `config.json` 为准。 |
 | `cloudCredentialsByProvider` | object | 以 provider 名称为键的敏感凭据集合。 |

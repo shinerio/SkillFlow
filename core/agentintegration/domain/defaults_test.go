@@ -45,7 +45,7 @@ func TestDefaultProfileUsesExpectedDirectories(t *testing.T) {
 	assert.Equal(t, filepath.Join(home, ".codex", "hooks.json"), codex.HooksConfigPath)
 	assert.Equal(t, filepath.Join(home, ".config", "opencode", "opencode.json"), domain.DefaultProfile("opencode").HooksConfigPath)
 	assert.Equal(t, filepath.Join(home, ".copilot", "hooks", "sf-managed.json"), domain.DefaultProfile("copilot").HooksConfigPath)
-	assert.Equal(t, filepath.Join(home, ".openclaw", "openclaw.json"), domain.DefaultProfile("openclaw").HooksConfigPath)
+	assert.Empty(t, domain.DefaultProfile("openclaw").HooksConfigPath)
 	assert.Empty(t, domain.DefaultProfile("pi").HooksConfigPath)
 	assert.Empty(t, domain.DefaultProfile("deepseek-harness").HooksConfigPath)
 }

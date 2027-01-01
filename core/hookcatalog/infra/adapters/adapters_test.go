@@ -116,7 +116,8 @@ func TestClaudeSurgicalReconcilePreservesUserHooksAndDetectsDrift(t *testing.T) 
 func TestOpenCodeBridgePluginGenerationAndOpenCodeJSONMerge(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "opencode.json")
-	require.NoError(t, os.WriteFile(cfgPath, []byte(`{"mcp":{"demo":{"type":"local"}},"plugin":["./existing-plugin.ts"]}`), 0o600))
+	// Include a legacy ./plugins/skillflow-hooks.ts entry to prove it gets cleaned while preserving mcp & user plugins.
+	require.NoError(t, os.WriteFile(cfgPath, []byte(`{"mcp":{"demo":{"type":"local"}},"plugin":["./existing-plugin.ts","./plugins/skillflow-hooks.ts"]}`), 0o600))
 
 	ad := adapters.NewOpenCodeHooksAdapter()
 	res, err := ad.ApplyHooks(gateway.ApplyRequest{
@@ -144,6 +145,8 @@ func TestOpenCodeBridgePluginGenerationAndOpenCodeJSONMerge(t *testing.T) {
 	bridgeBytes, err := os.ReadFile(filepath.Join(dir, "plugins", "skillflow-hooks.ts"))
 	require.NoError(t, err)
 	assert.Contains(t, string(bridgeBytes), "600000")
+	assert.Contains(t, string(bridgeBytes), "event: async")
+	assert.Contains(t, string(bridgeBytes), `evType === "session.idle"`)
 	assert.Contains(t, string(bridgeBytes), "ctx?.client?.session?.prompt")
 	_, err = os.Stat(filepath.Join(dir, "plugins", "sf-hooks-manifest.json"))
 	require.NoError(t, err)
@@ -153,12 +156,9 @@ func TestOpenCodeBridgePluginGenerationAndOpenCodeJSONMerge(t *testing.T) {
 	var root map[string]any
 	require.NoError(t, json.Unmarshal(raw, &root))
 	assert.Contains(t, root, "mcp")
-	plugins, ok := root["plugin"].([]any)
-	require.True(t, ok)
-	assert.Contains(t, plugins, "./existing-plugin.ts")
-	assert.Contains(t, plugins, "./plugins/skillflow-hooks.ts")
+	assert.Equal(t, []any{"./existing-plugin.ts"}, root["plugin"])
 
-	// Clearing desired hooks removes our bridge entry while keeping existing plugin.
+	// Clearing desired hooks removes our auto-discovered sidecars while keeping existing opencode.json intact.
 	resEmpty, err := ad.ApplyHooks(gateway.ApplyRequest{
 		ConfigPath:      cfgPath,
 		AgentName:       "opencode",
@@ -168,55 +168,133 @@ func TestOpenCodeBridgePluginGenerationAndOpenCodeJSONMerge(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Empty(t, resEmpty.ManagedSignatures)
-	raw2, _ := os.ReadFile(cfgPath)
-	var root2 map[string]any
-	require.NoError(t, json.Unmarshal(raw2, &root2))
-	assert.Equal(t, []any{"./existing-plugin.ts"}, root2["plugin"])
+	assert.Len(t, resEmpty.SidecarDeletes, 2)
 }
 
-func TestOpenClawJSON5ReadAndCopilotDropIn(t *testing.T) {
+func TestAntigravityNamedHooksSchemaAndCopilotFlatDualOS(t *testing.T) {
 	dir := t.TempDir()
-	openclawPath := filepath.Join(dir, "openclaw.json")
-	json5Content := `{
-  // comment normalized on write
-  "mcp": { "servers": { "demo": { "command": "node" } }, },
-  "hooks": { "entries": [] },
-}`
-	require.NoError(t, os.WriteFile(openclawPath, []byte(json5Content), 0o600))
 
-	oc := adapters.NewOpenClawHooksAdapter()
-	res, err := oc.ApplyHooks(gateway.ApplyRequest{
-		ConfigPath: openclawPath,
-		AgentName:  "openclaw",
+	// 1. Antigravity official top-level named-hook schema:
+	//    - No outer "hooks" key
+	//    - PreToolUse / PostToolUse are grouped ({matcher, hooks[]})
+	//    - SessionStart / Stop are flat arrays ([{type, command, timeout}])
+	//    - Preserves unmanaged user named hooks (including PreInvocation) verbatim
+	agPath := filepath.Join(dir, "antigravity-hooks.json")
+	require.NoError(t, os.WriteFile(agPath, []byte(`{
+  "user-reminder": {
+    "enabled": true,
+    "PreInvocation": [
+      { "type": "command", "command": "./scripts/remind.sh" }
+    ]
+  }
+}`), 0o600))
+
+	ag := adapters.NewAntigravityHooksAdapter()
+	assert.Equal(t, domain.MaturityVerified, ag.Capability().Maturity)
+	agRes, err := ag.ApplyHooks(gateway.ApplyRequest{
+		ConfigPath: agPath,
+		AgentName:  "antigravity",
 		Desired: []domain.ResolvedHook{
 			{
 				Hook: domain.Hook{
-					ID:      "notify",
-					Name:    "Notify",
+					ID:      "secret-guard",
+					Name:    "Secret Guard",
+					Enabled: true,
+					Event:   domain.EventPreToolUse,
+					Matcher: domain.HookMatcher{Capabilities: []string{"file_write"}},
+					Handler: domain.HookHandler{Type: domain.HandlerCommand, Command: `sh "${HOOK_DIR}/scripts/secret-guard.sh"`, TimeoutSec: 10},
+				},
+				HookDir: "/app/hooks/secret-guard",
+			},
+			{
+				Hook: domain.Hook{
+					ID:      "auto-cross-review",
+					Name:    "Auto Cross Review",
 					Enabled: true,
 					Event:   domain.EventStop,
-					Handler: domain.HookHandler{Type: domain.HandlerCommand, Command: "echo done"},
+					Handler: domain.HookHandler{Type: domain.HandlerCommand, Command: `sh "${HOOK_DIR}/scripts/review.sh"`, TimeoutSec: 300},
 				},
+				HookDir: "/app/hooks/auto-cross-review",
 			},
 		},
 		AllowSecretPush: true,
 	})
 	require.NoError(t, err)
-	assert.Len(t, res.ManagedSignatures, 1)
+	require.Len(t, agRes.ManagedSignatures, 2)
 
+	rawAG, err := os.ReadFile(agPath)
+	require.NoError(t, err)
+	var agRoot map[string]any
+	require.NoError(t, json.Unmarshal(rawAG, &agRoot))
+	assert.NotContains(t, agRoot, "hooks", "Antigravity must NOT wrap entries in top-level hooks key")
+	assert.Contains(t, agRoot, "user-reminder", "unmanaged named hook must be preserved")
+	sgSpec, ok := agRoot["secret-guard"].(map[string]any)
+	require.True(t, ok)
+	preArr, ok := sgSpec["PreToolUse"].([]any)
+	require.True(t, ok)
+	require.Len(t, preArr, 1)
+	preGrp := preArr[0].(map[string]any)
+	assert.Equal(t, "write_to_file|replace_file_content|multi_replace_file_content", preGrp["matcher"])
+	assert.IsType(t, []any{}, preGrp["hooks"], "Antigravity PreToolUse must be grouped")
+
+	revSpec, ok := agRoot["auto-cross-review"].(map[string]any)
+	require.True(t, ok)
+	stopArr, ok := revSpec["Stop"].([]any)
+	require.True(t, ok)
+	require.Len(t, stopArr, 1)
+	stopObj := stopArr[0].(map[string]any)
+	assert.Equal(t, "command", stopObj["type"], "Antigravity Stop must be flat handler array")
+	assert.Equal(t, float64(300), stopObj["timeout"])
+	assert.NotContains(t, stopObj, "hooks")
+
+	// ReadHooks reads both unmanaged and managed hooks accurately.
+	observedAG, err := ag.ReadHooks(agPath)
+	require.NoError(t, err)
+	assert.Len(t, observedAG, 3)
+
+	// Removing managed hooks leaves only user-reminder.
+	agEmpty, err := ag.ApplyHooks(gateway.ApplyRequest{
+		ConfigPath:      agPath,
+		AgentName:       "antigravity",
+		Desired:         nil,
+		PrevManaged:     agRes.ManagedSignatures,
+		AllowSecretPush: true,
+	})
+	require.NoError(t, err)
+	assert.Empty(t, agEmpty.ManagedSignatures)
+	rawAG2, _ := os.ReadFile(agPath)
+	var agRoot2 map[string]any
+	require.NoError(t, json.Unmarshal(rawAG2, &agRoot2))
+	assert.Contains(t, agRoot2, "user-reminder")
+	assert.NotContains(t, agRoot2, "secret-guard")
+	assert.NotContains(t, agRoot2, "auto-cross-review")
+
+	// 2. Copilot CLI official version:1 flat schema with dual bash + powershell + timeoutSec.
 	copilotPath := filepath.Join(dir, "copilot", "hooks", "sf-managed.json")
 	cp := adapters.NewCopilotHooksAdapter()
+	assert.Equal(t, domain.MaturityVerified, cp.Capability().Maturity)
 	cpRes, err := cp.ApplyHooks(gateway.ApplyRequest{
 		ConfigPath: copilotPath,
 		AgentName:  "copilot",
 		Desired: []domain.ResolvedHook{
 			{
 				Hook: domain.Hook{
-					ID:      "notify",
-					Name:    "Notify",
+					ID:      "secret-guard",
+					Name:    "Secret Guard",
+					Enabled: true,
+					Event:   domain.EventPreToolUse,
+					Handler: domain.HookHandler{Type: domain.HandlerCommand, Command: `sh "${HOOK_DIR}/scripts/secret-guard.sh"`, TimeoutSec: 12},
+				},
+				HookDir: "/app/hooks/secret-guard",
+				Scripts: []string{"secret-guard.sh", "secret-guard.ps1"},
+			},
+			{
+				Hook: domain.Hook{
+					ID:      "stop-unsupported",
+					Name:    "Stop Hook",
 					Enabled: true,
 					Event:   domain.EventStop,
-					Handler: domain.HookHandler{Type: domain.HandlerCommand, Command: "echo done"},
+					Handler: domain.HookHandler{Type: domain.HandlerCommand, Command: "echo stop"},
 				},
 			},
 		},
@@ -224,9 +302,27 @@ func TestOpenClawJSON5ReadAndCopilotDropIn(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Len(t, cpRes.ManagedSignatures, 1)
+	require.Len(t, cpRes.Warnings, 1)
+	assert.Equal(t, "unsupported_event", cpRes.Warnings[0].Code, "Copilot has sessionEnd, not stop")
+
 	rawCopilot, err := os.ReadFile(copilotPath)
 	require.NoError(t, err)
-	assert.Contains(t, string(rawCopilot), `"version": 1`)
+	var cpRoot map[string]any
+	require.NoError(t, json.Unmarshal(rawCopilot, &cpRoot))
+	assert.Equal(t, float64(1), cpRoot["version"])
+	cpHooks := cpRoot["hooks"].(map[string]any)
+	cpPre := cpHooks["preToolUse"].([]any)
+	require.Len(t, cpPre, 1)
+	cpEntry := cpPre[0].(map[string]any)
+	assert.Contains(t, cpEntry["bash"], "secret-guard.sh")
+	assert.Contains(t, cpEntry["powershell"], "secret-guard.ps1")
+	assert.Equal(t, float64(12), cpEntry["timeoutSec"])
+	assert.NotContains(t, cpEntry, "hooks", "Copilot preToolUse must be flat")
+
+	// 3. OpenClaw is accurately reported as Unsupported in the Registry.
+	reg := adapters.NewRegistry()
+	assert.False(t, reg.ForAgent("openclaw", false).Capability().SupportsHooks)
+	assert.Equal(t, domain.MaturityUnsupported, reg.ForAgent("openclaw", false).Capability().Maturity)
 }
 
 func TestAdapterAttributeChangesTriggerReconcile(t *testing.T) {
@@ -275,16 +371,17 @@ func TestAdapterAttributeChangesTriggerReconcile(t *testing.T) {
 	assert.Contains(t, string(rawClaude), `"prod"`)
 	assert.Contains(t, string(rawClaude), `"timeout": 25`)
 
-	// 2. Codex failClosed change triggers HasFileChanges.
+	// 2. Codex timeout change triggers HasFileChanges and does NOT emit fabricated failClosed field.
 	codexPath := filepath.Join(dir, "codex.json")
 	codex := adapters.NewCodexHooksAdapter()
+	assert.Equal(t, domain.MaturityVerified, codex.Capability().Maturity)
 	ch := domain.ResolvedHook{
 		Hook: domain.Hook{
 			ID:      "codex-guard",
 			Name:    "Codex Guard",
 			Enabled: true,
 			Event:   domain.EventPreToolUse,
-			Handler: domain.HookHandler{Type: domain.HandlerCommand, Command: "echo guard", FailClosed: false},
+			Handler: domain.HookHandler{Type: domain.HandlerCommand, Command: "echo guard", TimeoutSec: 10},
 		},
 	}
 	cRes1, err := codex.ApplyHooks(gateway.ApplyRequest{
@@ -294,7 +391,7 @@ func TestAdapterAttributeChangesTriggerReconcile(t *testing.T) {
 		AllowSecretPush: true,
 	})
 	require.NoError(t, err)
-	ch.Hook.Handler.FailClosed = true
+	ch.Hook.Handler.TimeoutSec = 45
 	cRes2, err := codex.ApplyHooks(gateway.ApplyRequest{
 		ConfigPath:      codexPath,
 		AgentName:       "codex",
@@ -305,43 +402,8 @@ func TestAdapterAttributeChangesTriggerReconcile(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, cRes2.HasFileChanges)
 	rawCodex, _ := os.ReadFile(codexPath)
-	assert.Contains(t, string(rawCodex), `"failClosed": true`)
-
-	// 3. OpenClaw env change triggers HasFileChanges.
-	ocPath := filepath.Join(dir, "openclaw.json")
-	oc := adapters.NewOpenClawHooksAdapter()
-	oh := domain.ResolvedHook{
-		Hook: domain.Hook{
-			ID:      "oc-env",
-			Name:    "OC Env",
-			Enabled: true,
-			Event:   domain.EventStop,
-			Handler: domain.HookHandler{
-				Type:    domain.HandlerCommand,
-				Command: "echo hi",
-			},
-			Env: map[string]string{"MODE": "dev"},
-		},
-	}
-	oRes1, err := oc.ApplyHooks(gateway.ApplyRequest{
-		ConfigPath:      ocPath,
-		AgentName:       "openclaw",
-		Desired:         []domain.ResolvedHook{oh},
-		AllowSecretPush: true,
-	})
-	require.NoError(t, err)
-	oh.Hook.Env = map[string]string{"MODE": "prod"}
-	oRes2, err := oc.ApplyHooks(gateway.ApplyRequest{
-		ConfigPath:      ocPath,
-		AgentName:       "openclaw",
-		Desired:         []domain.ResolvedHook{oh},
-		PrevManaged:     oRes1.ManagedSignatures,
-		AllowSecretPush: true,
-	})
-	require.NoError(t, err)
-	assert.True(t, oRes2.HasFileChanges)
-	rawOC, _ := os.ReadFile(ocPath)
-	assert.Contains(t, string(rawOC), `"MODE": "prod"`)
+	assert.Contains(t, string(rawCodex), `"timeout": 45`)
+	assert.NotContains(t, string(rawCodex), `"failClosed"`)
 }
 
 func TestAdapterDoesNotFlagUnrelatedSameMatcherHookAsDrift(t *testing.T) {

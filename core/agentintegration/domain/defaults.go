@@ -52,8 +52,8 @@ func defaultHooksConfigPath(agentName string) string {
 		"codex":       filepath.Join(home, ".codex", "hooks.json"),
 		"opencode":    filepath.Join(home, ".config", "opencode", "opencode.json"),
 		"copilot":     filepath.Join(home, ".copilot", "hooks", "sf-managed.json"),
-		"openclaw":    filepath.Join(home, ".openclaw", "openclaw.json"),
-		// pi and deepseek-harness have no general declarative hooks config file.
+		// openclaw (Gateway JS/TS internal hooks), pi (TS extensions), and deepseek-harness
+		// have no general declarative tool-hooks config file.
 	}
 	return paths[agentName]
 }
