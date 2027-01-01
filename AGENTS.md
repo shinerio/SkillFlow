@@ -70,6 +70,10 @@ The root directory must contain **no Go source files**. All code lives in clearl
       app/
       domain/
       infra/
+    hookcatalog/
+      app/
+      domain/
+      infra/
     personacatalog/
       app/
       domain/

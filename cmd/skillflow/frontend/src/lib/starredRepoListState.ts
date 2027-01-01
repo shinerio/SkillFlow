@@ -1,7 +1,7 @@
 import { getListLoadState, type ListLoadState } from './listLoadState.js'
 
 export type StarredRepoListState = ListLoadState
-export type BuiltinStarRepoKind = 'skill' | 'subagent' | 'mcp'
+export type BuiltinStarRepoKind = 'skill' | 'subagent' | 'mcp' | 'hook'
 export type StarRepoKind = BuiltinStarRepoKind | (string & {})
 
 export const UNCATEGORIZED_SUBGROUP = '__uncategorized__'
@@ -10,14 +10,14 @@ const customGroupIDPattern = /^[a-zA-Z0-9_-]+$/
 
 export function isBuiltinStarRepoKind(kind?: string | null): kind is BuiltinStarRepoKind {
   const normalized = (kind ?? '').trim().toLowerCase()
-  return normalized === 'skill' || normalized === 'subagent' || normalized === 'mcp'
+  return normalized === 'skill' || normalized === 'subagent' || normalized === 'mcp' || normalized === 'hook'
 }
 
 export function normalizeStarRepoKind(raw?: string | null): StarRepoKind {
   const trimmed = (raw ?? '').trim()
   if (!trimmed) return 'skill'
   const lower = trimmed.toLowerCase()
-  if (lower === 'skill' || lower === 'subagent' || lower === 'mcp') {
+  if (lower === 'skill' || lower === 'subagent' || lower === 'mcp' || lower === 'hook') {
     return lower
   }
   if (lower !== 'all' && customGroupIDPattern.test(trimmed)) {
@@ -42,7 +42,7 @@ export function resolveStarredRouteParams(params: {
   }
   const decoded = decodeURIComponent(kind).trim()
   const lower = decoded.toLowerCase()
-  if (lower === 'skill' || lower === 'subagent' || lower === 'mcp') {
+  if (lower === 'skill' || lower === 'subagent' || lower === 'mcp' || lower === 'hook') {
     return { kind: lower, currentRepo: null }
   }
   if (lower !== 'all' && customGroupIDPattern.test(decoded)) {

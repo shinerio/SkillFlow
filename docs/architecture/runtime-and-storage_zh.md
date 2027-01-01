@@ -121,6 +121,7 @@ server 构建不新增按资源划分的 REST API。浏览器客户端使用与�
     memorycatalog/
     subagentcatalog/
     mcpcatalog/
+    hookcatalog/
     personacatalog/
     agentintegration/
     skillsource/
@@ -195,6 +196,13 @@ server 构建不新增按资源划分的 REST API。浏览器客户端使用与�
   mcp/
     servers.json        # 可同步 MCP 服务定义（不含密钥明文）
     mcp_local.json      # 仅本机保存的 MCP 密钥、推送配置与托管键清单
+  hooks/
+    index.json          # 可同步 Hook 元数据索引（仅存相对 ID）
+    <hook-id>/
+      hook.json         # 可同步规范化 Hook 定义（脚本通过 ${HOOK_DIR}/scripts/... 引用）
+      secrets.sfenc     # 经 Vault 加密的密文环境变量/请求头（AAD = hooks/<id>/secrets.sfenc）
+      scripts/*         # 随 Hook 同步的配套脚本
+  hooks_local.json      # 仅本机保存的每 Agent Hook 勾选、autoPush、allowSecretPush 与 managedSignatures
   vault.json            # 可同步的主密码加密库元数据（Argon2id 盐值与 KEK 封装 DEK；密码绝不落盘）
   personas_local.json   # 仅本机保存的平台扫描根目录与 personaId -> localPath 绑定
   personas/
@@ -212,6 +220,7 @@ server 构建不新增按资源划分的 REST API。浏览器客户端使用与�
     backup_snapshot.json
   runtime/
     mcp-backups/        # 修改智能体 MCP 配置前的本机备份
+    hooks-backups/      # 修改智能体 Hooks 配置前的本机备份
     persona-backups/    # Mirror 写回覆盖本机分身文件前的本机保护快照
     uploads/            # 服务端模式下的浏览器上传暂存目录
   logs/
@@ -258,6 +267,8 @@ server 构建不新增按资源划分的 REST API。浏览器客户端使用与�
   - `subagents/<category>/<slug>/` 下的子代理角色 Markdown 与元数据
 - `mcpcatalog`
   - `mcp/servers.json` 中的可同步服务定义；`mcp/mcp_local.json` 中的本机密钥与分发状态
+- `hookcatalog`
+  - `hooks/` 下的可同步 Hook 规则包与 Vault 密文；`hooks_local.json` 中的每 Agent 本机分发状态与签名指纹
 - `skillsource`
   - `star_repos.json` / `star_repos_local.json` 中的收藏仓库状态
   - 当前 `repoCacheDir` 下的 repo cache（默认 `<AppDataDir>/cache/repos`）
@@ -313,4 +324,4 @@ Gateway：
 - 机器相关路径只保留在本地配置 namespace 中
 - 敏感信息不能写入日志
 
-*最后更新：2026-12-13*
+*最后更新：2026-12-31*

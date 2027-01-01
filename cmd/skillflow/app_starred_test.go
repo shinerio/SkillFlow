@@ -173,7 +173,7 @@ func TestStarredCustomGroupsSubGroupsAndMarkdownNotes(t *testing.T) {
 	// Built-in groups exist initially.
 	groups, err := app.ListStarRepoGroups()
 	require.NoError(t, err)
-	require.Len(t, groups, 3)
+	require.Len(t, groups, 4)
 
 	// Create a subgroup inside built-in skill group.
 	require.NoError(t, app.CreateStarRepoSubGroup("skill", "Official"))
@@ -228,5 +228,75 @@ func TestStarredCustomGroupsSubGroupsAndMarkdownNotes(t *testing.T) {
 	require.NoError(t, app.DeleteStarRepoGroup(string(customGroup.ID)))
 	groupsAfter, err := app.ListStarRepoGroups()
 	require.NoError(t, err)
-	require.Len(t, groupsAfter, 3)
+	require.Len(t, groupsAfter, 4)
+}
+
+func TestStarredHookDiscoveryAndLibraryOnlyImport(t *testing.T) {
+	app, _, agentDir := newStarredTestApp(t)
+	cfg, err := app.config.Load()
+	require.NoError(t, err)
+	cfg.Agents[0].HooksConfigPath = filepath.Join(agentDir, "claude-settings.json")
+	require.NoError(t, app.config.Save(cfg))
+
+	repoURL := "https://github.com/octo/hooks.git"
+	require.NoError(t, app.starStorage.Save([]sourcedomain.StarRepo{
+		{
+			Kind:   sourcedomain.StarRepoKindHook,
+			URL:    repoURL,
+			Name:   "octo/hooks",
+			Source: "github.com/octo/hooks",
+		},
+	}))
+	repos, err := app.ListStarredReposByKind("hook")
+	require.NoError(t, err)
+	require.Len(t, repos, 1)
+
+	bundleDir := filepath.Join(repos[0].LocalDir, "guards", "lint-guard")
+	require.NoError(t, os.MkdirAll(filepath.Join(bundleDir, "scripts"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(bundleDir, "hook.json"), []byte(`{
+  "name": "Lint Guard",
+  "description": "Runs linter after edit",
+  "event": "post_tool_use",
+  "handler": { "type": "command", "command": "sh \"${HOOK_DIR}/scripts/lint.sh\"" }
+}`), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(bundleDir, "scripts", "lint.sh"), []byte("#!/bin/sh\necho lint\n"), 0o755))
+
+	entries, err := app.ListAllStarHooks()
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Equal(t, "Lint Guard", entries[0].Name)
+	assert.False(t, entries[0].Imported)
+
+	// Import into My Hooks library only (does NOT touch agent hooks config).
+	res, err := app.ImportStarHooks([]ImportStarHookItem{
+		{RepoURL: repoURL, CandidateID: entries[0].ID},
+	}, false)
+	require.NoError(t, err)
+	assert.Equal(t, 1, res.Imported)
+	assert.Equal(t, 0, res.Skipped)
+	assert.Empty(t, res.Errors)
+
+	_, statErr := os.Stat(filepath.Join(agentDir, "claude-settings.json"))
+	assert.True(t, os.IsNotExist(statErr))
+
+	// Re-import without overwrite skips cleanly.
+	resSkip, err := app.ImportStarHooks([]ImportStarHookItem{
+		{RepoURL: repoURL, CandidateID: entries[0].ID},
+	}, false)
+	require.NoError(t, err)
+	assert.Equal(t, 0, resSkip.Imported)
+	assert.Equal(t, 1, resSkip.Skipped)
+
+	// Re-import with overwrite succeeds.
+	resOver, err := app.ImportStarHooks([]ImportStarHookItem{
+		{RepoURL: repoURL, CandidateID: entries[0].ID},
+	}, true)
+	require.NoError(t, err)
+	assert.Equal(t, 1, resOver.Imported)
+
+	// Re-listing shows imported=true.
+	entriesAfter, err := app.ListRepoStarHooks(repoURL)
+	require.NoError(t, err)
+	require.Len(t, entriesAfter, 1)
+	assert.True(t, entriesAfter[0].Imported)
 }

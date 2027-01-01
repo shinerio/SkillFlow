@@ -27,6 +27,7 @@ core/
   memorycatalog/        core domain
   subagentcatalog/      core domain
   mcpcatalog/           core domain
+  hookcatalog/          core domain
   agentintegration/     core domain
   skillsource/          supporting domain
   backup/               supporting domain
@@ -39,6 +40,7 @@ core/
 - `memorycatalog` owns the truth for main/module memories and their sync state across agent memory and rules files.
 - `subagentcatalog` owns the truth for subagent persona cards and their install state in agent persona directories.
 - `mcpcatalog` owns the truth for the MCP server library, local secret readiness gating, and surgical distribution into agent MCP config files.
+- `hookcatalog` owns the truth for canonical lifecycle hooks, Vault-encrypted hook secrets, bundle scripts, per-agent surgical reconciliation/adoption/drift detection, and sandboxed dry-run execution.
 - `agentintegration` owns the truth for agent profiles, skill install records (managed symlink/copy installs), install/uninstall and pull semantics, and agent-side presence rules.
 - `skillsource` owns tracked repositories, logical skill sources, and source-side discovery state.
 - `backup` owns backup and restore planning, not the business truth of skills or prompts.
@@ -48,12 +50,12 @@ core/
 - the headless server build (`-tags server`) hosts the same backend runtime as the desktop daemon through the shared `daemonHost` and serves the same frontend over the gateway. It has no tray, window, or separate UI process.
 - `Settings` is not a bounded context. It is a UI composition surface over multiple contexts.
 
-In the current product shape, `skillsource` tracks Git repositories across three kinds (`StarRepoKind`: `skill`, `subagent`, `mcp`) and distinguishes repository-level tracking from item-level source identity:
+In the current product shape, `skillsource` tracks Git repositories across four built-in kinds (`StarRepoKind`: `skill`, `subagent`, `mcp`, `hook`) and distinguishes repository-level tracking from item-level source identity:
 
-- `StarRepo`: a user-tracked Git repository (carrying a `Kind` of `skill`, `subagent`, or `mcp`)
+- `StarRepo`: a user-tracked Git repository (carrying a `Kind` of `skill`, `subagent`, `mcp`, or `hook`)
 - `SkillSource` (conceptual): the logical source of one skill, identified by `repo + subpath`
 
-One `StarRepo` may expose many skills, subagents, or MCP server definitions depending on its panel kind.
+One `StarRepo` may expose many skills, subagents, MCP server definitions, or hook bundles depending on its panel kind.
 
 Skill installation into agents is record-backed: device-local install records (symlink by default, copy fallback) are the source of truth for "installed to agent" state, while filesystem presence only drives unmanaged-content warnings and pull candidates. Updates from tracked sources are force-applied automatically (startup, starred-repo refresh, and a daemon-only 24h ticker) and propagate to managed installs; there is no auto-push pipeline.
 
@@ -85,8 +87,8 @@ Only stable concepts shared by multiple contexts belong in `shared/`, such as lo
 
 ## Core Business Concepts
 
-`Skill`, `Prompt`, `Memory`, `Subagent`, and `MCPServer` are parallel first-class business concepts. They should not be collapsed into a generic `Asset` domain model at the domain layer.
+`Skill`, `Prompt`, `Memory`, `Subagent`, `MCPServer`, `Persona`, and `Hook` are parallel first-class business concepts. They should not be collapsed into a generic `Asset` domain model at the domain layer.
 
 If a unified content view is needed, build it in `readmodel/` or application queries rather than by forcing a common domain parent type.
 
-*Last updated: 2026-12-13*
+*Last updated: 2026-12-31*

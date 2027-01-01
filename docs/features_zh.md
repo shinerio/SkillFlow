@@ -26,6 +26,8 @@
 17. [Headless Linux Web（服务端构建）](#17-headless-linux-web服务端构建)
 18. [我的 MCP](#18-我的-mcp)
 19. [数字分身与主密码加密库](#19-数字分身与主密码加密库)
+20. [远程主机与远程智能体（SSH / SFTP）](#20-远程主机与远程智能体ssh--sftp)
+21. [Hooks 管理](#21-hooks-管理)
 
 ---
 
@@ -39,6 +41,7 @@
 | `/` | Layers | 技能 |
 | `/memory` | BrainCircuit | 记忆 |
 | `/mcp` | PlugZap | MCP |
+| `/hooks` | Webhook | Hooks |
 | `/subagents` | Bot | 子代理 |
 | `/personas` | UserRoundCog | 数字分身 |
 | `/prompts` | TerminalSquare | 提示词 |
@@ -51,7 +54,7 @@
 - 侧边栏左上角：`SkillFlow` 品牌区将应用图标置于精密描边微光底座内，视觉层次更统一。
 - 侧边栏右上角：**Languages** 语言快捷按钮，可在 **中文** 与 **English** 之间即时切换，并将偏好持久化到 `localStorage`。
 - 侧边栏右上角：**调色盘** 主题选择菜单，点击展开带色卡预览与当前勾选态的下拉面板，支持一键直选 **Titanium / Forge / Telemetry / Blueprint**。
-- 左侧主导航按顺序排列七个核心入口：**智能体**、**技能**、**记忆**、**MCP**、**子代理**、**提示词**、**仓库收藏**。
+- 左侧主导航按顺序排列核心入口：**智能体**、**技能**、**记忆**、**MCP**、**Hooks**、**子代理**、**数字分身**、**提示词**、**仓库收藏**。
 - 左侧底部工具区保留 **云备份**、**设置** 和 **意见反馈**。
 - 兼容旧链接：
   - `/sync/push` 会重定向到 `/`
@@ -210,7 +213,7 @@
 
 ## 5. 仓库收藏
 
-在 **技能**、**子代理**、**MCP** 三个内置功能分组以及任意数量的 **用户自定义分组** 中分别收藏并管理 Git 仓库。每个一级分组（包括内置分组和自定义分组）均支持 **二级分组** 细分归类，每个收藏仓库均可附带可跨设备同步的 **Markdown 笔记介绍**。仓库收藏页面均禁止直接推送到智能体。
+在 **技能**、**子代理**、**MCP**、**Hooks** 四个内置功能分组以及任意数量的 **用户自定义分组** 中分别收藏并管理 Git 仓库。每个一级分组（包括内置分组和自定义分组）均支持 **二级分组** 细分归类，每个收藏仓库均可附带可跨设备同步的 **Markdown 笔记介绍**。仓库收藏页面均禁止直接推送到智能体。
 
 ### 一级分组（内置 + 自定义）
 
@@ -219,6 +222,7 @@
 | **技能**（`/starred`） | 递归扫描包含 `SKILL.md` / `skill.md`（大小写不敏感）的目录，包含仓库根目录与 `plugins/<plugin>/skills/<name>` 等嵌套路径 | 导入到 **我的技能**（`ImportStarSkills`） |
 | **子代理**（`/starred/subagent`） | 递归扫描包含合法 YAML frontmatter（同时具备 `name` 与 `description`）的 `.md` 文件，自动跳过 `SKILL.md` | 导入到 **我的子代理**（`ImportStarSubagents`） |
 | **MCP**（`/starred/mcp`） | 扫描 `.mcp.json` / `mcp.json` / 专用 MCP JSON 文件，以及 Markdown（如 `README.md`）中包含 `mcpServers` / `servers` / `mcp` 的 JSON 代码块，自动识别敏感键并清除占位符 | 导入到 **我的 MCP**（`ImportStarMCPServers`） |
+| **Hooks**（`/starred/hook`） | 扫描 `hook.json` Bundle（含同级 `scripts/`）及 `hooks.json` / `.claude/settings.json` Hook 集合，按 `git:<repo-source>#<subpath>` 去重 | 点击卡片弹出详情预览后再导入到 **Hooks**（`ImportStarHooks`） |
 | **自定义分组**（`/starred/<groupId>`） | 轻量收藏模式（不执行本地 `git clone` 与内容扫描） | 点击仓库卡片直接打开 **Markdown 笔记介绍** 预览/编辑抽屉 |
 
 - 点击分组标签旁的 **+** 按钮可新建自定义一级分组（`CreateStarRepoGroup`）；切换到自定义分组时，可通过标签旁的 **管理当前分组**（`...`）菜单执行 **重命名分组**（`RenameStarRepoGroup`）或 **删除分组**（`DeleteStarRepoGroup`，确认后移除该分组及其收藏记录）。内置分组不可重命名或删除。
@@ -389,7 +393,7 @@ UpdateStarredRepo(url) / UpdateStarredReposByKind(kind)
 - 已删除文件显示删除标记，不显示文件大小。
 - 点击刷新会重新读取当前应用会话里最近一次备份结果。
 - 可滚动容器（最大高度限制）。
-- **统一备份范围** — 备份始终以 `AppDataDir` 作为 Git 工作根目录。会参与同步的内容固定位于其中的 `skills/`、`meta/`、`prompts/`、`memory/`、`subagents/`、`mcp/` 等目录；本地专属的 `cache/`、`runtime/`、`logs/`、`meta_local/`、`skill_update_backups/`、`.git/` 目录，以及 `config_local.json`、`star_repos_local.json`、`agent_installs_local.json` 等所有 `*local.json` 文件会被排除。收藏仓库的 clone cache 位于 `repoCacheDir`，也不会进入备份范围。
+- **统一备份范围** — 备份始终以 `AppDataDir` 作为 Git 工作根目录。会参与同步的内容固定位于其中的 `skills/`、`meta/`、`prompts/`、`memory/`、`subagents/`、`mcp/`、`hooks/`、`personas/`、`hosts/` 等目录；本地专属的 `cache/`、`runtime/`、`logs/`、`meta_local/`、`skill_update_backups/`、`.git/` 目录，以及 `config_local.json`、`star_repos_local.json`、`agent_installs_local.json`、`hooks_local.json` 等所有 `*local.json` 文件会被排除。收藏仓库的 clone cache 位于 `repoCacheDir`，也不会进入备份范围。
 - **同步路径可移植** — `meta/*.json` 等同步元数据中的本地路径会以 `AppDataDir` 下的正斜杠相对路径保存，确保 macOS、Windows 与 Linux 间恢复后仍能正确定位。
 - **技能易变检查时间仅本地保存** — 变化频繁的 `LastCheckedAt` 会写入本地 `meta_local/*.local.json`，不参与 git 同步，降低多机并行时的冲突概率。
 - **收藏仓库同步运行态仅本地保存** — 每个仓库的 `lastSync` 与 `syncError` 会写入本地 `star_repos_local.json`，避免某台设备后台同步导致其他设备的同步元数据频繁抖动与冲突。
@@ -408,6 +412,7 @@ UpdateStarredRepo(url) / UpdateStarredReposByKind(kind)
 - 记忆正文与模块记忆变更
 - 子代理导入 / 同步 / 删除与收藏仓库导入子代理
 - MCP 服务新建 / 编辑 / 删除 / 本地扫描纳管与收藏仓库导入 MCP
+- Hook 新建 / 编辑 / 删除 / 导入预设 / 扫描收编 / 脚本变更与收藏仓库导入 Hook
 
 通过 Wails / daemon 事件流向前端推送进度事件：`backup.progress`、`backup.completed`、`backup.failed`。
 
@@ -454,6 +459,7 @@ UpdateStarredRepo(url) / UpdateStarredReposByKind(kind)
 | **规则目录** | 智能体规则目录路径。对于没有官方规则目录概念的内置智能体（如 Copilot、Pi、DeepSeek Harness），该字段默认留空 |
 | **子代理目录** | 智能体角色（persona）Markdown 目录路径 |
 | **MCP 配置文件** | 智能体全局 MCP 配置文件路径（内置默认：`~/.claude.json`、`~/.gemini/config/mcp_config.json`、`~/.codex/config.toml`、`~/.config/opencode/opencode.json`、`~/.copilot/mcp-config.json`、`~/.openclaw/openclaw.json`、`~/.pi/agent/mcp.json`；DeepSeek Harness 没有官方 MCP 配置文件，默认留空；自定义智能体填写后自动成为 MCP 分发目标） |
+| **Hooks 配置文件** | 智能体 Hooks 配置文件路径（`hooksConfigPath`；内置默认：`~/.claude/settings.json`、`~/.gemini/config/hooks.json`、`~/.codex/hooks.json`、`~/.config/opencode/opencode.json`、`~/.copilot/hooks/sf-managed.json`；OpenClaw、Pi 与 DeepSeek Harness 默认留空；自定义智能体填写后自动成为 Hooks 分发目标） |
 | **删除智能体**（仅自定义智能体） | 移除该自定义智能体条目 |
 
 **添加自定义智能体** 入口（虚线边框区域）：
@@ -464,7 +470,7 @@ UpdateStarredRepo(url) / UpdateStarredReposByKind(kind)
   - 初始 Skill 路径（`pushDir`）与可选额外扫描路径（`scanDirs`）
   - 记忆文件（`memoryPath`）与规则目录（`rulesDir`）
   - 可选子代理目录（`agentsDir`）
-  - 可选 MCP 配置文件（`mcpConfigPath`）
+  - 可选 MCP 配置文件（`mcpConfigPath`）与 Hooks 配置文件（`hooksConfigPath`）
 - 创建时会自动把初始 Skill 路径（及弹窗中额外添加的扫描路径）写入 `scanDirs`，后续也可在智能体卡片的 **Skill 路径** 分组里继续增删。
 - 弹窗只更新当前设置页内存草稿；真正落盘仍通过页面底部的 **保存设置**。
 
@@ -1081,19 +1087,51 @@ SkillFlow 提供统一的记忆管理工作台，支持在一处编写、组织�
 
 - **添加 / 编辑 / 本机隐藏远程主机**：可从 **我的智能体** 左侧边栏底部（`+ 添加远程主机`）或 **设置 → 智能体 → 远程主机** 打开两步向导；在设置页支持切换每台远程主机的 **隐藏 / 显示**（仅保存在本机 `hosts/hosts_local.json`，不同步到其他设备），隐藏后不会出现在当前设备的侧边栏与推送目标列表中。
   1. **SSH 连接与认证**：配置主机地址、端口、用户名、可选 `ProxyJump` 跳板机与认证方式：系统 SSH Agent（`ssh_agent`）、复用 `~/.ssh/config`（`ssh_config`）、控制端本地私钥文件（`local_key_file`）、私钥存入主密码加密库（`vault_key`）或密码存入加密库（`vault_password`）。敏感凭据通过 `core/platform/vault` 加密存储在 `<AppDataDir>/hosts/hosts_secrets.sfenc`，绝不明文落盘。
-  2. **自动探测与自定义智能体**：连接后自动识别远端操作系统、`$HOME` 与已安装的 8 类内置智能体目录（Claude Code、OpenCode、Codex、Antigravity、OpenClaw、Copilot、Pi、DeepSeek Harness），并支持**添加/删除自定义 Agent** 及完整配置各远端路径（`PushDir`、`ScanDirs`、`MemoryPath`、`RulesDir`、`AgentsDir`、`MCPConfigPath`）。
+  2. **自动探测与自定义智能体**：连接后自动识别远端操作系统、`$HOME` 与已安装的 8 类内置智能体目录（Claude Code、OpenCode、Codex、Antigravity、OpenClaw、Copilot、Pi、DeepSeek Harness），并支持**添加/删除自定义 Agent** 及完整配置各远端路径（`PushDir`、`ScanDirs`、`MemoryPath`、`RulesDir`、`AgentsDir`、`MCPConfigPath`、`HooksConfigPath`）。
 - **TOFU 公钥指纹校验**：首次连接必须由用户核对并信任远程主机 SSH 公钥指纹；若后续指纹变更将触发安全告警拦截。已信任指纹仅保存在本机 `hosts/hosts_local.json`。
 
 ### 五大能力全范围远程托管与多控制端状态一致
 
-- **远端单一状态真相源**：每台远程主机在 `<remoteHome>/.skillflow/managed_state.json` 保存不含密钥的托管元数据（Skill 安装记录与内容指纹、Memory 推送模式与哈希、Subagent 托管清单、MCP 托管键清单、远程 Persona 三方同步基准），写入采用原子重命名 + `revision` 乐观锁，使多台控制端管理同一远程主机时状态天然一致；控制端本地保留 `cache/remote_hosts/<hostId>.json` 只读缓存，离线时不阻塞本地界面。
+- **远端单一状态真相源**：每台远程主机在 `<remoteHome>/.skillflow/managed_state.json`（`0600`）保存不含密钥的托管元数据（Skill 安装记录与内容指纹、Memory 推送模式与哈希、Subagent 托管清单、MCP 托管键清单、Hooks 托管目标与签名 `hookStates`、远程 Persona 三方同步基准），写入采用原子重命名 + `revision` 乐观锁，使多台控制端管理同一远程主机时状态天然一致；控制端本地保留 `cache/remote_hosts/<hostId>.json` 只读缓存，离线时不阻塞本地界面。
 - **技能（Skills）**：远程安装固定采用 `copy` 模式（SFTP 暂存目录原子替换）。本机技能库更新后自动比对 `ContentHash` 标注 **待更新**，在侧边栏提供按主机一键 **同步 N 个待更新技能**；支持远程扫描、预览 `SKILL.md`、删除与拉取回本机库。
 - **记忆（Memory）**：远程智能体统一纳入 **我的记忆** 推送目标，支持无损 **合并**（保留 `<skillflow-managed>` 外手写内容与 Antigravity `trigger: always_on` frontmatter）、**覆盖** 以及在 **我的智能体 → 记忆** 实时预览。
 - **子代理（Subagents）**：安装弹窗按主机分组展示，支持向远程主机安装/卸载/预览/反向导入 Markdown 子代理卡片。
 - **MCP**：统一复用控制端就绪的 MCP 定义与本地密钥无损合并写入远端 JSON / JSON5 / Codex TOML 配置，修改前自动在本机 `runtime/mcp-backups/<hostId>/` 留存原配置备份。
+- **Hooks**：自动将配套脚本同步至 `<remoteHome>/.skillflow/hooks/<hookID>/scripts/`（自动清理已删除脚本并在 POSIX 远端设 `0755` 权限），编译合并远端智能体 Hook 配置（含 OpenCode 桥接伴生文件的上传与清空删除），并在远端 `managed_state.json` 的 `hookStates` 记录托管状态。
 - **数字分身（Personas 多宿主绑定）**：**扫描发现** 支持切换目标主机发现并纳管远端 Orca / OpenClaw / Hermes 分身；分身详情页展示 **宿主绑定（本机 + 远程主机）**，支持将同一分身同时绑定并双向同步到多台远程主机。敏感文件仅在控制端内存中经 Vault 加解密（Mirror 保持 `*.sfenc`，远端落明文且不存主密码），三方基准保存在远端 `managed_state.json`，多控制端交替同步无伪冲突。
 - **实时事件**：桌面端与 Web 端（`/events`）同构推送 `remote.host.status_changed`、`remote.op.progress`、`remote.op.completed`。
 
 ---
 
-*最后更新：2026-12-20*
+## 21. Hooks 管理
+
+在 **Windows 桌面端**、**macOS 桌面端** 与 **Linux 无头 Web 服务端（`-tags server`）** 上统一管理 AI Coding Agent 的确定性生命周期 Hook，覆盖本机智能体与 SSH/SFTP 远程主机。
+
+### 统一 Hook 库与开箱即用预设
+
+- **规范化模型**：使用统一生命周期事件（`session_start`、`session_end`、`user_prompt_submit`、`pre_tool_use`、`post_tool_use`、`permission_request`、`stop`、`error`）、语义工具能力标签（`shell`、`file_write`、`file_read`、`mcp`，编译时自动展开为各 Agent 原生工具正则）+ 可选原生正则、三类 Handler（`command`、`http`、`prompt`）以及页内可折叠的 **按 Agent 覆盖配置（`AgentOverrides`）** 定义规则。
+- **Bundle 配套脚本（`${HOOK_DIR}/scripts/`）**：每条 Hook 存放在 `<AppDataDir>/hooks/<id>/` 下，支持随云备份同步的 `scripts/` 目录（内置预设同时附带 `.sh` 与 `.ps1` 双脚本覆盖 POSIX 与 Windows）；可在界面直接新建、编辑、上传（≤ 512 KB 文本）、删除脚本。桌面端提供 **打开目录**，Linux Web 端提供 **复制服务端路径** 并在浏览器内完成脚本编辑与上传。
+- **内置安全与自动化预设**：一键导入 **Secret Guard**（`pre_tool_use`，检测到密钥泄漏以 `exit 2` 阻断）、**Dangerous Shell Guard**（`pre_tool_use`，拦截高危 Shell 命令并以 `exit 2` 阻断）、**Auto-Format on Write**（`post_tool_use`）、**Session Completion Log**（`stop`）与 **Auto Cross-Model Review Loop**（`stop`，在会话停止时自动拉起只读跨模型独立 Reviewer 进行 Claude ↔ Codex / OpenCode 交叉评审，支持通过 `SF_REVIEW_SKILL` 注入 SkillFlow Skill、diff 哈希缓存、轮次上限与工具异常 fail-open，存在缺陷时返回 `exit 2` 驱动自动修复直至 `LGTM`）。
+- **Hook 收藏仓库**：仓库收藏页内置 **Hooks** 分组（`kind: "hook"`），自动扫描仓库内的 `hook.json` Bundle（含同级 `scripts/`）及 `hooks.json` / `.claude/settings.json`，按 `git:<repo-source>#<subpath>` 规范逻辑键去重，点击卡片先弹出详情预览再确认导入。
+
+### Vault 密文加密与安全披露
+
+- **加密同步**：Hook 密文环境变量与密文 HTTP 请求头由共享主密码加密库（`core/platform/vault`）加密保存在 `<AppDataDir>/hooks/<id>/secrets.sfenc`，AAD 绑定相对路径 `hooks/<id>/secrets.sfenc`，支持跨设备还原；页内提供就地 **VaultDialog** 解锁/初始化入口，密文输入框默认掩码并提供“显示/隐藏密文”切换。
+- **明文落盘披露与控制**：推送含密文 Hook 时，解密后的值需写入目标 Agent 原生配置文件（位于同步目录之外，与 MCP/Personas 安全边界一致）。UI 显式提示本机与远程磁盘明文风险，每个目标提供 **允许推送密文** 开关（关闭时跳过并标 `secret_push_blocked`）；主密码锁定时保留既有托管密文 Hook 不卸载并标 `vault_locked`，不阻断非敏感 Hook 同步。
+
+### 条目级无损合并、Adopt 闭环与漂移检测
+
+- **零侵入签名合并**：按 Agent 隔离记录托管条目指纹于本机 `hooks_local.json` 或远程 `managed_state.json`，不向目标配置文件注入非标字段；完整保留用户手写 Hook 及非 `hooks` 顶层字段（如 Claude `settings.json` 其余字段、Antigravity `hooks.json` 自定义命名 Hook、`opencode.json` 中的 `mcp`），并通过共享 `configfile.WithPathLock` 与原子备份防止并发写冲突。
+- **Adopt 闭环收编**：扫描本机 Agent 配置中未纳管的原生 Hook（若命令引用用户主目录脚本会自动收编拷贝至 `${HOOK_DIR}/scripts/`），一键导入同时自动登记原条目指纹并勾选该目标，下次推送原位替换，彻底避免同一 Hook 重复执行。
+- **漂移冲突检测**：检测到用户手动修改托管条目时，保留用户修改、不重复写入，并在 UI 展示冲突明细与 **强制覆盖漂移** 确认按钮。
+- **多 Agent 适配器与成熟度标识**：已按官方规范核实并支持 **Claude Code**（`~/.claude/settings.json`）、**Antigravity**（`~/.gemini/config/hooks.json` 顶层命名 Hook 映射）、**Codex**（`~/.codex/hooks.json`）、**OpenCode**（自动发现 `plugins/skillflow-hooks.ts` + `sf-hooks-manifest.json` 桥接插件，经 `event` 分发并支持 `session.idle` 续跑）、**Copilot**（`~/.copilot/hooks/sf-managed.json` `version: 1` 平铺结构，双写 `bash`/`powershell` 与 `timeoutSec`）及 **自定义 Agent**（标准 JSON）；在 UI 中将 **OpenClaw / Pi / DeepSeek Harness** 标记为 **Unsupported** 且明确标示“无阻断保护”。
+- **推送触发与远程同步**：各本地与远程目标均支持 **自动推送** 与手动 **推送**（状态涵盖 `neverPushed` / `pendingPush` / `synced` / `error` / `unsupported`）及原生配置实时预览（**查看配置**）。新设备首次同步默认不自动勾选（opt-in）。远程推送通过 SFTP 镜像 `scripts/` 并自动清理过期脚本（POSIX 设可执行位、Windows 远端跳过），经 `managed_state.json`（`0600`）的 `revision` 乐观锁更新状态。
+
+### Dry-Run 沙箱试运行
+
+- `command` 类型在当前 SkillFlow 宿主机独立临时目录中执行，采用最小 OS 环境变量隔离（保留 Windows 系统变量）、硬超时上限（`min(timeoutSec, 30)s`）、频率限制与已解锁密文自动 `[REDACTED]` 脱敏。
+- `http` 类型默认仅做静态校验，支持显式勾选发送真实 HTTP 请求；`prompt` 类型执行静态校验并返回渲染预览（`simulated`）。
+
+---
+
+*最后更新：2026-12-31*

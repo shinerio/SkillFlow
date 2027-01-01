@@ -36,6 +36,7 @@ func DefaultRemoteAgentProfile(kind, remoteOS, remoteHome string) RemoteAgentPro
 		profile.RulesDir = join(".claude", "rules")
 		profile.AgentsDir = join(".claude", "agents")
 		profile.MCPConfigPath = join(".claude.json")
+		profile.HooksConfigPath = join(".claude", "settings.json")
 	case "opencode":
 		profile.PushDir = join(".config", "opencode", "skills")
 		profile.ScanDirs = []string{profile.PushDir, agentsSkillsDir}
@@ -43,12 +44,14 @@ func DefaultRemoteAgentProfile(kind, remoteOS, remoteHome string) RemoteAgentPro
 		profile.RulesDir = join(".config", "opencode", "rules")
 		profile.AgentsDir = join(".config", "opencode", "agents")
 		profile.MCPConfigPath = join(".config", "opencode", "opencode.json")
+		profile.HooksConfigPath = join(".config", "opencode", "opencode.json")
 	case "codex":
 		profile.PushDir = agentsSkillsDir
 		profile.ScanDirs = []string{agentsSkillsDir}
 		profile.MemoryPath = join(".codex", "AGENTS.md")
 		profile.RulesDir = join(".codex", "rules")
 		profile.MCPConfigPath = join(".codex", "config.toml")
+		profile.HooksConfigPath = join(".codex", "hooks.json")
 	case "antigravity":
 		profile.PushDir = join(".gemini", "config", "skills")
 		profile.ScanDirs = []string{profile.PushDir, join(".gemini", "skills"), agentsSkillsDir}
@@ -56,6 +59,7 @@ func DefaultRemoteAgentProfile(kind, remoteOS, remoteHome string) RemoteAgentPro
 		profile.RulesDir = join(".gemini", "config", "rules")
 		profile.AgentsDir = join(".gemini", "config", "agents")
 		profile.MCPConfigPath = join(".gemini", "config", "mcp_config.json")
+		profile.HooksConfigPath = join(".gemini", "config", "hooks.json")
 	case "openclaw":
 		profile.PushDir = join(".openclaw", "skills")
 		profile.ScanDirs = []string{profile.PushDir, join(".openclaw", "workspace", "skills")}
@@ -69,6 +73,7 @@ func DefaultRemoteAgentProfile(kind, remoteOS, remoteHome string) RemoteAgentPro
 		profile.RulesDir = join(".copilot", "rules")
 		profile.AgentsDir = join(".copilot", "agents")
 		profile.MCPConfigPath = join(".copilot", "mcp-config.json")
+		profile.HooksConfigPath = join(".copilot", "hooks", "sf-managed.json")
 	case "pi":
 		profile.PushDir = join(".pi", "agent", "skills")
 		profile.ScanDirs = []string{profile.PushDir, agentsSkillsDir}

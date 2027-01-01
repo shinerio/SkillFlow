@@ -266,6 +266,7 @@ export default function RemoteHostDialog({ open, hostId, onClose, onSaved }: Pro
           rulesDir: d.rulesDir ?? '',
           agentsDir: d.agentsDir ?? '',
           mcpConfigPath: d.mcpConfigPath ?? '',
+          hooksConfigPath: d.hooksConfigPath ?? '',
           enabled: d.existsOnHost,
           custom: false,
         }
@@ -773,6 +774,18 @@ export default function RemoteHostDialog({ open, hostId, onClose, onSaved }: Pro
                       className="input-base w-full rounded-lg px-2 py-1 font-mono"
                     />
                   </label>
+                  <label className="block space-y-1 sm:col-span-2">
+                    <span style={{ color: 'var(--text-secondary)' }}>{t('remoteHosts.pathHooksConfig')}</span>
+                    <input
+                      value={customDraft.hooksConfigPath}
+                      onChange={e => {
+                        setCustomAgentError('')
+                        setCustomDraft(prev => ({ ...prev, hooksConfigPath: e.target.value }))
+                      }}
+                      placeholder="~/.agent/hooks.json"
+                      className="input-base w-full rounded-lg px-2 py-1 font-mono"
+                    />
+                  </label>
                   <div className="space-y-1 sm:col-span-2">
                     <span style={{ color: 'var(--text-secondary)' }}>{t('remoteHosts.pathScanDirs')}</span>
                     {customDraft.scanDirs.map((dir, i) => (
@@ -989,6 +1002,19 @@ export default function RemoteHostDialog({ open, hostId, onClose, onSaved }: Pro
                             setAgents(next)
                           }}
                           placeholder="~/.agent/mcp.json"
+                          className="input-base w-full rounded-lg px-2 py-1 font-mono"
+                        />
+                      </label>
+                      <label className="block space-y-0.5 sm:col-span-2">
+                        <span style={{ color: 'var(--text-muted)' }}>{t('remoteHosts.pathHooksConfig')}</span>
+                        <input
+                          value={ag.hooksConfigPath ?? ''}
+                          onChange={e => {
+                            const next = [...agents]
+                            next[idx] = { ...ag, hooksConfigPath: e.target.value }
+                            setAgents(next)
+                          }}
+                          placeholder="~/.agent/hooks.json"
                           className="input-base w-full rounded-lg px-2 py-1 font-mono"
                         />
                       </label>

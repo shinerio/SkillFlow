@@ -11,9 +11,10 @@ type AgentProfile struct {
 	PushDir       string   `json:"pushDir"`
 	MemoryPath    string   `json:"memoryPath"`    // path to agent's main memory file
 	RulesDir      string   `json:"rulesDir"`      // path to agent's rules directory
-	AgentsDir     string   `json:"agentsDir"`     // path to agent's subagent/persona directory for markdown agent files
-	MCPConfigPath string   `json:"mcpConfigPath"` // path to agent's global MCP configuration file
-	Enabled       bool     `json:"enabled"`
+	AgentsDir       string   `json:"agentsDir"`       // path to agent's subagent/persona directory for markdown agent files
+	MCPConfigPath   string   `json:"mcpConfigPath"`   // path to agent's global MCP configuration file
+	HooksConfigPath string   `json:"hooksConfigPath"` // path to agent's global hooks configuration file
+	Enabled         bool     `json:"enabled"`
 	Custom        bool     `json:"custom"`
 }
 

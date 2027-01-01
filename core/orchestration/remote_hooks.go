@@ -1,0 +1,813 @@
+package orchestration
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	hookapp "github.com/shinerio/skillflow/core/hookcatalog/app"
+	hookgw "github.com/shinerio/skillflow/core/hookcatalog/app/port/gateway"
+	hookdomain "github.com/shinerio/skillflow/core/hookcatalog/domain"
+	"github.com/shinerio/skillflow/core/platform/configfile"
+	"github.com/shinerio/skillflow/core/platform/hostfs"
+	remotehostapp "github.com/shinerio/skillflow/core/remotehost/app"
+	remotehostdomain "github.com/shinerio/skillflow/core/remotehost/domain"
+	"github.com/shinerio/skillflow/core/shared/targetkey"
+)
+
+type RemoteHooksOps struct {
+	hosts     *remotehostapp.Service
+	backupDir string
+}
+
+func NewRemoteHooksOps(hosts *remotehostapp.Service, backupDir string) *RemoteHooksOps {
+	return &RemoteHooksOps{hosts: hosts, backupDir: backupDir}
+}
+
+func (r *RemoteHooksOps) ListTargetStatuses(svc *hookapp.Service) []*hookapp.TargetStatusView {
+	if r == nil || r.hosts == nil {
+		return nil
+	}
+	hosts, err := r.hosts.ListVisibleRawHosts()
+	if err != nil {
+		return nil
+	}
+	var out []*hookapp.TargetStatusView
+	for _, h := range hosts {
+		if !h.Enabled {
+			continue
+		}
+		hostState := string(r.hosts.RuntimeState(h.ID))
+		cached, _ := r.hosts.CachedManagedState(h.ID)
+		for _, ag := range h.Agents {
+			if !ag.Enabled {
+				continue
+			}
+			hooksPath := effectiveRemoteHooksPath(h, ag)
+			adapter := svc.AdapterFor(ag.Kind, ag.Custom)
+			capInfo := adapter.Capability()
+			var st remotehostdomain.RemoteHookState
+			if cached != nil {
+				st = cached.HookStates[ag.Name]
+			}
+			status := svc.EvaluateTargetStatus(
+				capInfo.SupportsHooks,
+				hooksPath,
+				st.SelectedHookIDs,
+				st.LastPushedAt,
+				st.LastPushedHash,
+				st.LastError,
+				st.SecretPushAllowed(),
+			)
+			lastPushed := ""
+			if !st.LastPushedAt.IsZero() {
+				lastPushed = st.LastPushedAt.UTC().Format(time.RFC3339)
+			}
+			out = append(out, &hookapp.TargetStatusView{
+				AgentName:         targetkey.Remote(h.ID, ag.Name).Key(),
+				DisplayName:       ag.Name,
+				AgentKind:         capInfo.AgentKind,
+				HostID:            h.ID,
+				HostName:          h.Name,
+				IsLocal:           false,
+				HostState:         hostState,
+				HooksConfigPath:   hooksPath,
+				Custom:            ag.Custom,
+				Maturity:          capInfo.Maturity,
+				SupportsHooks:     capInfo.SupportsHooks,
+				BlockingSemantics: capInfo.BlockingSemantics,
+				AutoPush:          st.AutoPush,
+				AllowSecretPush:   st.SecretPushAllowed(),
+				SelectedHookIDs:   append([]string(nil), st.SelectedHookIDs...),
+				Status:            status,
+				ManagedCount:      len(st.ManagedSignatures),
+				LastPushedAt:      lastPushed,
+				LastError:         st.LastError,
+				Warnings:          fromRemoteHookWarnings(st.Warnings),
+			})
+		}
+	}
+	return out
+}
+
+func (r *RemoteHooksOps) EnrichHookSummaries(summaries []*hookapp.HookSummary) {
+	if r == nil || r.hosts == nil || len(summaries) == 0 {
+		return
+	}
+	hosts, err := r.hosts.ListVisibleRawHosts()
+	if err != nil {
+		return
+	}
+	byID := make(map[string]*hookapp.HookSummary, len(summaries))
+	for _, s := range summaries {
+		byID[s.ID] = s
+	}
+	for _, h := range hosts {
+		if !h.Enabled {
+			continue
+		}
+		cached, _ := r.hosts.CachedManagedState(h.ID)
+		if cached == nil {
+			continue
+		}
+		for agName, st := range cached.HookStates {
+			tkey := targetkey.Remote(h.ID, agName).Key()
+			for _, hid := range st.SelectedHookIDs {
+				if sum, ok := byID[hid]; ok {
+					sum.SelectedAgents = mergeUniqueStrings(sum.SelectedAgents, []string{tkey})
+				}
+			}
+			for _, sig := range st.ManagedSignatures {
+				if sum, ok := byID[sig.HookID]; ok {
+					sum.PushedAgents = mergeUniqueStrings(sum.PushedAgents, []string{tkey})
+				}
+			}
+		}
+	}
+}
+
+func (r *RemoteHooksOps) SaveTargetConfig(
+	ctx context.Context,
+	svc *hookapp.Service,
+	targetKey string,
+	autoPush, allowSecretPush bool,
+	selectedHookIDs []string,
+) error {
+	ref := targetkey.Parse(targetKey)
+	host, ag, err := r.hosts.ResolveTarget(ref.Key())
+	if err != nil {
+		return err
+	}
+	canonKey := targetkey.Remote(host.ID, ag.Name).Key()
+	if _, err := r.hosts.UpdateManagedState(ctx, host.ID, func(st *remotehostdomain.RemoteManagedState) error {
+		cur := st.HookStates[ag.Name]
+		cur.AutoPush = autoPush
+		allow := allowSecretPush
+		cur.AllowSecretPush = &allow
+		if selectedHookIDs != nil {
+			cur.SelectedHookIDs = uniqueSortedStrings(selectedHookIDs)
+		}
+		st.HookStates[ag.Name] = cur
+		return nil
+	}); err != nil {
+		return err
+	}
+	if autoPush {
+		_, err := r.PushTarget(ctx, svc, canonKey, false)
+		return err
+	}
+	return nil
+}
+
+// SetHookTargets updates remote target selection for hookID in one batched
+// managed_state update per affected host. Offline hosts that are not explicitly
+// targeted are skipped rather than blocking or aborting online hosts.
+func (r *RemoteHooksOps) SetHookTargets(
+	ctx context.Context,
+	svc *hookapp.Service,
+	hookID string,
+	desiredRemoteKeys []string,
+) error {
+	if r == nil || r.hosts == nil {
+		return nil
+	}
+	hosts, err := r.hosts.ListVisibleRawHosts()
+	if err != nil {
+		return err
+	}
+	wantByHost := map[string]map[string]bool{}
+	for _, k := range desiredRemoteKeys {
+		ref := targetkey.Parse(k)
+		if ref.IsLocal() {
+			continue
+		}
+		if wantByHost[ref.HostID] == nil {
+			wantByHost[ref.HostID] = map[string]bool{}
+		}
+		wantByHost[ref.HostID][ref.AgentName] = true
+	}
+
+	var errs []error
+	for _, h := range hosts {
+		if !h.Enabled {
+			continue
+		}
+		_, _, isConnected := r.hosts.OpenHostFSIfConnected(h.ID)
+		cached, _ := r.hosts.CachedManagedState(h.ID)
+		explicitWant := len(wantByHost[h.ID]) > 0
+		cachedHasHook := false
+		if cached != nil {
+			for _, st := range cached.HookStates {
+				for _, id := range st.SelectedHookIDs {
+					if id == hookID {
+						cachedHasHook = true
+						break
+					}
+				}
+			}
+		}
+		// Skip offline hosts unless explicitly requested by caller.
+		if !isConnected && !explicitWant && !cachedHasHook {
+			continue
+		}
+		if !isConnected && !explicitWant {
+			// Offline host previously had hookID in cache; don't block other hosts.
+			continue
+		}
+
+		var autoPushTargets []string
+		changedAny := false
+		_, updErr := r.hosts.UpdateManagedState(ctx, h.ID, func(st *remotehostdomain.RemoteManagedState) error {
+			autoPushTargets = nil
+			changedAny = false
+			for _, ag := range h.Agents {
+				if !ag.Enabled {
+					continue
+				}
+				want := wantByHost[h.ID][ag.Name]
+				cur := st.HookStates[ag.Name]
+				had := false
+				for _, id := range cur.SelectedHookIDs {
+					if id == hookID {
+						had = true
+						break
+					}
+				}
+				if had == want {
+					continue
+				}
+				changedAny = true
+				if want {
+					cur.SelectedHookIDs = uniqueSortedStrings(append(cur.SelectedHookIDs, hookID))
+				} else {
+					next := make([]string, 0, len(cur.SelectedHookIDs))
+					for _, id := range cur.SelectedHookIDs {
+						if id != hookID {
+							next = append(next, id)
+						}
+					}
+					cur.SelectedHookIDs = next
+				}
+				st.HookStates[ag.Name] = cur
+				if cur.AutoPush {
+					autoPushTargets = append(autoPushTargets, targetkey.Remote(h.ID, ag.Name).Key())
+				}
+			}
+			return nil
+		})
+		if updErr != nil {
+			errs = append(errs, fmt.Errorf("host %s: %w", h.Name, updErr))
+			continue
+		}
+		if changedAny {
+			for _, tkey := range autoPushTargets {
+				if _, pErr := r.PushTarget(ctx, svc, tkey, false); pErr != nil {
+					errs = append(errs, fmt.Errorf("push %s: %w", tkey, pErr))
+				}
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// DeleteHook prunes a deleted hookID from all connected remote hosts' managed state,
+// reconciles their configs when removeFromAgents is true, and removes orphaned
+// remote bundle directories under <remoteHome>/.skillflow/hooks/<hookID>.
+func (r *RemoteHooksOps) DeleteHook(ctx context.Context, svc *hookapp.Service, hookID string, removeFromAgents bool) error {
+	if r == nil || r.hosts == nil {
+		return nil
+	}
+	hosts, err := r.hosts.ListVisibleRawHosts()
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, h := range hosts {
+		if !h.Enabled {
+			continue
+		}
+		rfs, _, connected := r.hosts.OpenHostFSIfConnected(h.ID)
+		if !connected {
+			continue
+		}
+		var affectedAgents []string
+		_, updErr := r.hosts.UpdateManagedState(ctx, h.ID, func(st *remotehostdomain.RemoteManagedState) error {
+			affectedAgents = nil
+			for agName, cur := range st.HookStates {
+				changed := false
+				nextSel := make([]string, 0, len(cur.SelectedHookIDs))
+				for _, id := range cur.SelectedHookIDs {
+					if id == hookID {
+						changed = true
+						continue
+					}
+					nextSel = append(nextSel, id)
+				}
+				hasSig := false
+				for _, sig := range cur.ManagedSignatures {
+					if sig.HookID == hookID {
+						hasSig = true
+						break
+					}
+				}
+				if changed || hasSig {
+					cur.SelectedHookIDs = nextSel
+					st.HookStates[agName] = cur
+					affectedAgents = append(affectedAgents, agName)
+				}
+			}
+			return nil
+		})
+		if updErr != nil {
+			errs = append(errs, fmt.Errorf("host %s: %w", h.Name, updErr))
+			continue
+		}
+		if removeFromAgents {
+			for _, agName := range affectedAgents {
+				tkey := targetkey.Remote(h.ID, agName).Key()
+				if _, pErr := r.PushTarget(ctx, svc, tkey, false); pErr != nil {
+					errs = append(errs, fmt.Errorf("remove hook on %s: %w", tkey, pErr))
+				}
+			}
+		}
+		// Clean up remote bundle directory once removed from state.
+		remoteHookDir := hostfs.JoinForOS(rfs.RemoteOS(), rfs.HomeDir(), ".skillflow", "hooks", hookID)
+		_ = rfs.RemoveAll(ctx, remoteHookDir)
+	}
+	return errors.Join(errs...)
+}
+
+// RenameHook propagates a hook ID rename to connected remote hosts' managed_state.json.
+func (r *RemoteHooksOps) RenameHook(ctx context.Context, oldID, newID string) error {
+	if r == nil || r.hosts == nil || oldID == "" || newID == "" || oldID == newID {
+		return nil
+	}
+	hosts, err := r.hosts.ListVisibleRawHosts()
+	if err != nil {
+		return nil
+	}
+	var errs []error
+	for _, h := range hosts {
+		if !h.Enabled {
+			continue
+		}
+		if _, _, connected := r.hosts.OpenHostFSIfConnected(h.ID); !connected {
+			continue
+		}
+		_, updErr := r.hosts.UpdateManagedState(ctx, h.ID, func(st *remotehostdomain.RemoteManagedState) error {
+			for agName, cur := range st.HookStates {
+				for i, id := range cur.SelectedHookIDs {
+					if id == oldID {
+						cur.SelectedHookIDs[i] = newID
+					}
+				}
+				cur.SelectedHookIDs = uniqueSortedStrings(cur.SelectedHookIDs)
+				for i, sig := range cur.ManagedSignatures {
+					if sig.HookID == oldID {
+						cur.ManagedSignatures[i].HookID = newID
+					}
+				}
+				st.HookStates[agName] = cur
+			}
+			return nil
+		})
+		if updErr != nil {
+			errs = append(errs, fmt.Errorf("host %s: %w", h.Name, updErr))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// SyncConnectedAutoPushTargets reconciles hooks on currently connected remote
+// hosts whose agents have AutoPush enabled (never dials offline hosts).
+func (r *RemoteHooksOps) SyncConnectedAutoPushTargets(ctx context.Context, svc *hookapp.Service) []*hookapp.PushTargetResult {
+	if r == nil || r.hosts == nil {
+		return nil
+	}
+	hosts, err := r.hosts.ListVisibleRawHosts()
+	if err != nil {
+		return nil
+	}
+	var results []*hookapp.PushTargetResult
+	for _, h := range hosts {
+		if !h.Enabled {
+			continue
+		}
+		if _, _, connected := r.hosts.OpenHostFSIfConnected(h.ID); !connected {
+			continue
+		}
+		cached, _ := r.hosts.CachedManagedState(h.ID)
+		if cached == nil {
+			continue
+		}
+		for _, ag := range h.Agents {
+			if !ag.Enabled {
+				continue
+			}
+			st, ok := cached.HookStates[ag.Name]
+			if !ok || !st.AutoPush {
+				continue
+			}
+			tkey := targetkey.Remote(h.ID, ag.Name).Key()
+			res, _ := r.PushTarget(ctx, svc, tkey, false)
+			if res != nil {
+				results = append(results, res)
+			}
+		}
+	}
+	return results
+}
+
+func (r *RemoteHooksOps) PreviewPushTarget(ctx context.Context, svc *hookapp.Service, targetKey string) (*hookapp.PushTargetResult, error) {
+	return r.applyRemoteTarget(ctx, svc, targetKey, false, true)
+}
+
+func (r *RemoteHooksOps) PushTarget(ctx context.Context, svc *hookapp.Service, targetKey string, forceOverwrite bool) (*hookapp.PushTargetResult, error) {
+	return r.applyRemoteTarget(ctx, svc, targetKey, forceOverwrite, false)
+}
+
+func (r *RemoteHooksOps) applyRemoteTarget(
+	ctx context.Context,
+	svc *hookapp.Service,
+	targetKey string,
+	forceOverwrite bool,
+	dryRun bool,
+) (*hookapp.PushTargetResult, error) {
+	ref := targetkey.Parse(targetKey)
+	rfs, host, err := r.hosts.OpenHostFS(ctx, ref.HostID)
+	if err != nil {
+		return &hookapp.PushTargetResult{AgentName: targetKey, Success: false, Error: err.Error()}, err
+	}
+	ag, err := findRemoteAgent(host, ref.AgentName)
+	if err != nil {
+		return &hookapp.PushTargetResult{AgentName: targetKey, Success: false, Error: err.Error()}, err
+	}
+	adapter := svc.AdapterFor(ag.Kind, ag.Custom)
+	capInfo := adapter.Capability()
+	if !capInfo.SupportsHooks {
+		return &hookapp.PushTargetResult{AgentName: targetKey, Success: false, Error: hookdomain.ErrUnsupportedAgent.Error()}, hookdomain.ErrUnsupportedAgent
+	}
+	hooksPath := effectiveRemoteHooksPath(*host, *ag)
+	if strings.TrimSpace(hooksPath) == "" {
+		err := fmt.Errorf("agent %s has no hooksConfigPath on host %s", ag.Name, host.Name)
+		return &hookapp.PushTargetResult{AgentName: targetKey, Success: false, Error: err.Error()}, err
+	}
+
+	remoteConfigPath := rfs.ExpandPath(hooksPath)
+	lockKey := "remote-host:" + ref.HostID + ":" + remoteConfigPath
+
+	var finalRes *hookapp.PushTargetResult
+	lockErr := configfile.WithPathLock(lockKey, func() error {
+		st, err := r.hosts.LoadManagedState(ctx, ref.HostID)
+		if err != nil {
+			finalRes = &hookapp.PushTargetResult{AgentName: targetKey, Success: false, Error: err.Error()}
+			return err
+		}
+		curState := st.HookStates[ag.Name]
+
+		remoteHookDirFn := func(hookID string) string {
+			return hostfs.JoinForOS(rfs.RemoteOS(), rfs.HomeDir(), ".skillflow", "hooks", hookID)
+		}
+		resolved, vaultLockedIDs, vaultWarnings, err := svc.ResolveHooksForPush(curState.SelectedHookIDs, remoteHookDirFn)
+		if err != nil {
+			finalRes = &hookapp.PushTargetResult{AgentName: targetKey, Success: false, Error: err.Error(), Warnings: vaultWarnings}
+			return err
+		}
+
+		// Mirror bundle scripts to <remoteHome>/.skillflow/hooks/<id>/scripts/ with stale-file pruning.
+		if !dryRun {
+			isWindowsRemote := strings.EqualFold(strings.TrimSpace(rfs.RemoteOS()), "windows")
+			for _, rh := range resolved {
+				remoteScriptsDir := hostfs.JoinForOS(rfs.RemoteOS(), rh.HookDir, "scripts")
+				if len(rh.Scripts) == 0 {
+					_ = rfs.RemoveAll(ctx, remoteScriptsDir)
+					continue
+				}
+				perm := os.FileMode(0o755)
+				if isWindowsRemote {
+					perm = 0o644
+				}
+				desiredNames := make(map[string]bool, len(rh.Scripts))
+				for _, scriptName := range rh.Scripts {
+					desiredNames[scriptName] = true
+					content, readErr := svc.ReadScript(rh.Hook.ID, scriptName)
+					if readErr != nil {
+						finalRes = &hookapp.PushTargetResult{AgentName: targetKey, Success: false, Error: readErr.Error()}
+						return readErr
+					}
+					remoteFile := hostfs.JoinForOS(rfs.RemoteOS(), remoteScriptsDir, scriptName)
+					if writeErr := rfs.WriteFileAtomic(ctx, remoteFile, []byte(content), perm); writeErr != nil {
+						finalRes = &hookapp.PushTargetResult{AgentName: targetKey, Success: false, Error: writeErr.Error()}
+						return writeErr
+					}
+				}
+				// Prune stale scripts no longer present in local bundle.
+				if existingEntries, rdErr := rfs.ReadDir(ctx, remoteScriptsDir); rdErr == nil {
+					for _, e := range existingEntries {
+						if !e.IsDir && !desiredNames[e.Name] {
+							_ = rfs.Remove(ctx, hostfs.JoinForOS(rfs.RemoteOS(), remoteScriptsDir, e.Name))
+						}
+					}
+				}
+			}
+		}
+
+		tmpDir, err := os.MkdirTemp("", "sf-remote-hooks-apply-*")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(tmpDir)
+
+		stagedPath := filepath.Join(tmpDir, rfs.Base(remoteConfigPath))
+		if data, readErr := rfs.ReadFile(ctx, remoteConfigPath); readErr == nil {
+			if err := os.WriteFile(stagedPath, data, 0o600); err != nil {
+				return err
+			}
+		} else if !hostfs.IsNotExist(readErr) {
+			return readErr
+		}
+		// For OpenCode remote targets, stage existing manifest so PreserveHookIDs and diffing work accurately.
+		if strings.EqualFold(ag.Kind, "opencode") && !ag.Custom {
+			remoteManifest := hostfs.JoinForOS(rfs.RemoteOS(), rfs.Dir(remoteConfigPath), "plugins", "sf-hooks-manifest.json")
+			if mData, mErr := rfs.ReadFile(ctx, remoteManifest); mErr == nil {
+				_ = os.MkdirAll(filepath.Join(tmpDir, "plugins"), 0o755)
+				_ = os.WriteFile(filepath.Join(tmpDir, "plugins", "sf-hooks-manifest.json"), mData, 0o600)
+			}
+		}
+
+		hostBackupDir := filepath.Join(r.backupDir, ref.HostID)
+		applyRes, applyErr := adapter.ApplyHooks(hookgw.ApplyRequest{
+			ConfigPath:      stagedPath,
+			BackupDir:       hostBackupDir,
+			AgentName:       ag.Name, // Clean agent name (never targetKey containing ':') for Windows-safe backups
+			TargetOS:        rfs.RemoteOS(),
+			Desired:         resolved,
+			PrevManaged:     fromRemoteHookSignatures(curState.ManagedSignatures),
+			PreserveHookIDs: vaultLockedIDs,
+			ForceOverwrite:  forceOverwrite,
+			DryRun:          dryRun,
+			AllowSecretPush: curState.SecretPushAllowed(),
+		})
+		if applyErr != nil {
+			if !dryRun {
+				_, _ = r.hosts.UpdateManagedState(ctx, ref.HostID, func(st *remotehostdomain.RemoteManagedState) error {
+					cur := st.HookStates[ag.Name]
+					cur.LastError = applyErr.Error()
+					cur.Warnings = toRemoteHookWarnings(vaultWarnings)
+					st.HookStates[ag.Name] = cur
+					return nil
+				})
+			}
+			finalRes = &hookapp.PushTargetResult{
+				AgentName: targetKey,
+				Success:   false,
+				Error:     applyErr.Error(),
+				Warnings:  vaultWarnings,
+			}
+			return applyErr
+		}
+
+		allWarnings := append(vaultWarnings, applyRes.Warnings...)
+		if dryRun {
+			finalRes = &hookapp.PushTargetResult{
+				AgentName:    targetKey,
+				Success:      len(applyRes.Conflicts) == 0,
+				Conflicts:    applyRes.Conflicts,
+				Warnings:     allWarnings,
+				ManagedCount: len(applyRes.ManagedSignatures),
+			}
+			return nil
+		}
+
+		// Only upload remote config when changes occurred.
+		if applyRes.HasFileChanges {
+			if updatedBytes, readErr := os.ReadFile(stagedPath); readErr == nil {
+				if err := rfs.WriteFileAtomic(ctx, remoteConfigPath, updatedBytes, 0o600); err != nil {
+					finalRes = &hookapp.PushTargetResult{AgentName: targetKey, Success: false, Error: err.Error()}
+					return err
+				}
+			}
+		}
+
+		remoteConfigDir := rfs.Dir(remoteConfigPath)
+		for relPath, content := range applyRes.SidecarFiles {
+			parts := append([]string{remoteConfigDir}, strings.Split(filepath.ToSlash(relPath), "/")...)
+			dest := hostfs.JoinForOS(rfs.RemoteOS(), parts...)
+			perm := os.FileMode(0o644)
+			if strings.HasSuffix(relPath, ".json") {
+				perm = 0o600
+			}
+			if err := rfs.WriteFileAtomic(ctx, dest, content, perm); err != nil {
+				finalRes = &hookapp.PushTargetResult{AgentName: targetKey, Success: false, Error: err.Error()}
+				return err
+			}
+		}
+		for _, relPath := range applyRes.SidecarDeletes {
+			parts := append([]string{remoteConfigDir}, strings.Split(filepath.ToSlash(relPath), "/")...)
+			dest := hostfs.JoinForOS(rfs.RemoteOS(), parts...)
+			_ = rfs.Remove(ctx, dest)
+		}
+
+		desiredHash, _ := svc.ComputeDesiredHash(curState.SelectedHookIDs, curState.SecretPushAllowed())
+		pushedHash := desiredHash
+		if len(applyRes.Conflicts) > 0 || len(vaultLockedIDs) > 0 {
+			pushedHash = "incomplete:" + desiredHash
+		}
+		_, err = r.hosts.UpdateManagedState(ctx, ref.HostID, func(st *remotehostdomain.RemoteManagedState) error {
+			cur := st.HookStates[ag.Name]
+			cur.ManagedSignatures = toRemoteHookSignatures(applyRes.ManagedSignatures)
+			cur.LastPushedAt = time.Now().UTC()
+			cur.LastPushedHash = pushedHash
+			cur.LastError = ""
+			cur.Warnings = toRemoteHookWarnings(allWarnings)
+			st.HookStates[ag.Name] = cur
+			return nil
+		})
+		if err != nil {
+			finalRes = &hookapp.PushTargetResult{AgentName: targetKey, Success: false, Error: err.Error()}
+			return err
+		}
+
+		finalRes = &hookapp.PushTargetResult{
+			AgentName:    targetKey,
+			Success:      len(applyRes.Conflicts) == 0,
+			Conflicts:    applyRes.Conflicts,
+			Warnings:     allWarnings,
+			ManagedCount: len(applyRes.ManagedSignatures),
+		}
+		return nil
+	})
+	return finalRes, lockErr
+}
+
+func (r *RemoteHooksOps) GetAgentPreview(ctx context.Context, svc *hookapp.Service, targetKey string) (*hookapp.AgentHooksPreview, error) {
+	ref := targetkey.Parse(targetKey)
+	rfs, host, err := r.hosts.OpenHostFS(ctx, ref.HostID)
+	if err != nil {
+		return nil, err
+	}
+	ag, err := findRemoteAgent(host, ref.AgentName)
+	if err != nil {
+		return nil, err
+	}
+	adapter := svc.AdapterFor(ag.Kind, ag.Custom)
+	capInfo := adapter.Capability()
+	hooksPath := effectiveRemoteHooksPath(*host, *ag)
+	if !capInfo.SupportsHooks || strings.TrimSpace(hooksPath) == "" {
+		return svc.BuildAgentPreviewFromObserved(ref.Key(), hooksPath, false, capInfo, nil, nil, ""), nil
+	}
+
+	remotePath := rfs.ExpandPath(hooksPath)
+	readRemotePath := remotePath
+	if strings.EqualFold(ag.Kind, "opencode") && !ag.Custom {
+		readRemotePath = hostfs.JoinForOS(rfs.RemoteOS(), rfs.Dir(remotePath), "plugins", "sf-hooks-manifest.json")
+	}
+	data, readErr := rfs.ReadFile(ctx, readRemotePath)
+	if readErr != nil {
+		if hostfs.IsNotExist(readErr) {
+			return svc.BuildAgentPreviewFromObserved(ref.Key(), remotePath, false, capInfo, nil, nil, ""), nil
+		}
+		return nil, readErr
+	}
+
+	tmpDir, err := os.MkdirTemp("", "sf-remote-hooks-preview-*")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(tmpDir)
+
+	var stagedReadTarget string
+	if strings.EqualFold(ag.Kind, "opencode") && !ag.Custom {
+		pluginsDir := filepath.Join(tmpDir, "plugins")
+		if err := os.MkdirAll(pluginsDir, 0o755); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(filepath.Join(pluginsDir, "sf-hooks-manifest.json"), data, 0o600); err != nil {
+			return nil, err
+		}
+		stagedReadTarget = filepath.Join(tmpDir, "opencode.json")
+	} else {
+		stagedReadTarget = filepath.Join(tmpDir, rfs.Base(remotePath))
+		if err := os.WriteFile(stagedReadTarget, data, 0o600); err != nil {
+			return nil, err
+		}
+	}
+
+	observed, parseErr := adapter.ReadHooks(stagedReadTarget)
+	parseErrStr := ""
+	if parseErr != nil {
+		parseErrStr = parseErr.Error()
+	}
+
+	managedBySig := map[string]string{}
+	if st, stErr := r.hosts.LoadManagedState(ctx, ref.HostID); stErr == nil && st != nil {
+		for _, sig := range st.HookStates[ag.Name].ManagedSignatures {
+			managedBySig[sig.Signature] = sig.HookID
+		}
+	}
+	return svc.BuildAgentPreviewFromObserved(ref.Key(), remotePath, true, capInfo, observed, managedBySig, parseErrStr), nil
+}
+
+func effectiveRemoteHooksPath(h remotehostdomain.RemoteHost, ag remotehostdomain.RemoteAgentProfile) string {
+	if p := strings.TrimSpace(ag.HooksConfigPath); p != "" {
+		return p
+	}
+	if ag.Custom {
+		return ""
+	}
+	return remotehostdomain.DefaultRemoteAgentProfile(ag.Kind, h.RemoteOS, h.RemoteHome).HooksConfigPath
+}
+
+func toRemoteHookSignatures(in []hookdomain.ManagedSignature) []remotehostdomain.RemoteHookSignature {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]remotehostdomain.RemoteHookSignature, 0, len(in))
+	for _, s := range in {
+		out = append(out, remotehostdomain.RemoteHookSignature{
+			HookID:      s.HookID,
+			NativeEvent: s.NativeEvent,
+			Matcher:     s.Matcher,
+			HandlerType: s.HandlerType,
+			Target:      s.Target,
+			Signature:   s.Signature,
+		})
+	}
+	return out
+}
+
+func fromRemoteHookSignatures(in []remotehostdomain.RemoteHookSignature) []hookdomain.ManagedSignature {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]hookdomain.ManagedSignature, 0, len(in))
+	for _, s := range in {
+		out = append(out, hookdomain.ManagedSignature{
+			HookID:      s.HookID,
+			NativeEvent: s.NativeEvent,
+			Matcher:     s.Matcher,
+			HandlerType: s.HandlerType,
+			Target:      s.Target,
+			Signature:   s.Signature,
+		})
+	}
+	return out
+}
+
+func toRemoteHookWarnings(in []hookdomain.CompatibilityWarning) []remotehostdomain.RemoteHookWarning {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]remotehostdomain.RemoteHookWarning, 0, len(in))
+	for _, w := range in {
+		out = append(out, remotehostdomain.RemoteHookWarning{
+			HookID:   w.HookID,
+			HookName: w.HookName,
+			Code:     w.Code,
+			Message:  w.Message,
+		})
+	}
+	return out
+}
+
+func fromRemoteHookWarnings(in []remotehostdomain.RemoteHookWarning) []hookdomain.CompatibilityWarning {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]hookdomain.CompatibilityWarning, 0, len(in))
+	for _, w := range in {
+		out = append(out, hookdomain.CompatibilityWarning{
+			HookID:   w.HookID,
+			HookName: w.HookName,
+			Code:     w.Code,
+			Message:  w.Message,
+		})
+	}
+	return out
+}
+
+func uniqueSortedStrings(items []string) []string {
+	if len(items) == 0 {
+		return nil
+	}
+	seen := map[string]struct{}{}
+	out := make([]string, 0, len(items))
+	for _, s := range items {
+		v := strings.TrimSpace(s)
+		if v == "" {
+			continue
+		}
+		if _, dup := seen[v]; dup {
+			continue
+		}
+		seen[v] = struct{}{}
+		out = append(out, v)
+	}
+	sort.Strings(out)
+	return out
+}

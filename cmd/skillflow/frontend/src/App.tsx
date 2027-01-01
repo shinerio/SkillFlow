@@ -19,6 +19,7 @@ import {
   Star,
   TerminalSquare,
   UserRoundCog,
+  Webhook,
 } from 'lucide-react'
 import wordmarkIcon from './assets/branding/skillflow-wordmark-icon.png'
 import { isWeb, register, shell } from './lib/shell'
@@ -60,6 +61,7 @@ const pageImporters = {
   subagents: () => import('./pages/Subagents'),
   personas: () => import('./pages/Personas'),
   mcp: () => import('./pages/MCP'),
+  hooks: () => import('./pages/Hooks'),
 }
 type PageKey = keyof typeof pageImporters
 
@@ -73,6 +75,7 @@ const Memory = lazy(pageImporters.memory)
 const Subagents = lazy(pageImporters.subagents)
 const Personas = lazy(pageImporters.personas)
 const MCP = lazy(pageImporters.mcp)
+const Hooks = lazy(pageImporters.hooks)
 
 const prefetchedPages = new Set<PageKey>()
 function prefetchPage(key: PageKey) {
@@ -394,6 +397,7 @@ function AppContent() {
           <NavItem to="/" icon={<Layers size={16} strokeWidth={1.75} />} label={t('nav.mySkills')} pageKey="dashboard" />
           <NavItem to="/memory" icon={<BrainCircuit size={16} strokeWidth={1.75} />} label={t('nav.myMemory')} pageKey="memory" />
           <NavItem to="/mcp" icon={<PlugZap size={16} strokeWidth={1.75} />} label={t('nav.myMCP')} end={false} pageKey="mcp" />
+          <NavItem to="/hooks" icon={<Webhook size={16} strokeWidth={1.75} />} label={t('nav.myHooks')} end={false} pageKey="hooks" />
           <NavItem to="/subagents" icon={<Bot size={16} strokeWidth={1.75} />} label={t('nav.mySubagents')} end={false} pageKey="subagents" />
           <NavItem to="/personas" icon={<UserRoundCog size={16} strokeWidth={1.75} />} label={t('nav.myPersonas')} end={false} pageKey="personas" />
           <NavItem to="/prompts" icon={<TerminalSquare size={16} strokeWidth={1.75} />} label={t('nav.myPrompts')} pageKey="prompts" />
@@ -475,6 +479,7 @@ function AnimatedRoutes() {
             <Route path="/subagents" element={<Subagents />} />
             <Route path="/personas" element={<Personas />} />
             <Route path="/mcp" element={<MCP />} />
+            <Route path="/hooks" element={<Hooks />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>

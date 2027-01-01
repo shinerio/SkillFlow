@@ -27,6 +27,7 @@ func ProbeAgents(ctx context.Context, rfs hostfs.FS, configured []domain.RemoteA
 			rfs.Dir(def.MemoryPath),
 			def.AgentsDir,
 			def.MCPConfigPath,
+			def.HooksConfigPath,
 		})
 		out = append(out, domain.DiscoveredRemoteAgent{
 			Kind:              def.Kind,
@@ -37,6 +38,7 @@ func ProbeAgents(ctx context.Context, rfs hostfs.FS, configured []domain.RemoteA
 			RulesDir:          def.RulesDir,
 			AgentsDir:         def.AgentsDir,
 			MCPConfigPath:     def.MCPConfigPath,
+			HooksConfigPath:   def.HooksConfigPath,
 			ExistsOnHost:      exists,
 			AlreadyConfigured: configuredKinds[strings.ToLower(kind)],
 		})

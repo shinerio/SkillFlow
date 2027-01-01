@@ -1127,6 +1127,25 @@ export default function SettingsPage() {
                       </button>
                     </div>
                   </div>
+
+                  <div className="mt-3">
+                    <p className="text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>{t('settings.agentHooksConfigPath')}</p>
+                    <div className="flex gap-2">
+                      <input
+                        value={agent.hooksConfigPath ?? ''}
+                        onChange={e => updateAgent(agent.name, 'hooksConfigPath', e.target.value)}
+                        placeholder={t('settings.agentHooksConfigPathPlaceholder')}
+                        className="input-base flex-1 font-mono"
+                      />
+                      <button
+                        onClick={() => pickDir(dir => updateAgent(agent.name, 'hooksConfigPath', dir), agent.hooksConfigPath ?? '')}
+                        className="btn-secondary px-2.5 rounded-lg"
+                        title={t('settings.selectDir')}
+                      >
+                        <FolderOpen size={14} />
+                      </button>
+                    </div>
+                  </div>
                 </section>
               </div>
 
@@ -1403,6 +1422,22 @@ export default function SettingsPage() {
                         setCustomAgentDraft(prev => ({ ...prev, mcpConfigPath: value }))
                       }}
                       placeholder={t('settings.agentMcpConfigPathPlaceholder')}
+                      clearLabel={t('common.clear')}
+                      className="w-full"
+                      inputClassName="font-mono"
+                    />
+                  </div>
+
+                  <div className="mt-3">
+                    <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>{t('settings.agentHooksConfigPath')}</p>
+                    <GlassInput
+                      size="md"
+                      value={customAgentDraft.hooksConfigPath}
+                      onValueChange={value => {
+                        setCustomAgentError('')
+                        setCustomAgentDraft(prev => ({ ...prev, hooksConfigPath: value }))
+                      }}
+                      placeholder={t('settings.agentHooksConfigPathPlaceholder')}
                       clearLabel={t('common.clear')}
                       className="w-full"
                       inputClassName="font-mono"

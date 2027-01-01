@@ -147,6 +147,30 @@ The main rule is:
 - `mcp/servers.json` stores sync-safe server definitions; `mcp/mcp_local.json` stores local secrets, per-agent push modes (`merge` | `takeover`), and `managedServers` tracking
 - servers with missing required local secrets are gated (`IsReadyToPush == false`) before pushing to any agent config file
 
+## `hookcatalog`
+
+### Commands
+
+- `SaveHook` / `DeleteHook` / `SetHookEnabled`
+- `ImportPreset` / `ImportHookBundle`
+- `SaveScript` / `DeleteScript`
+- `SaveTargetConfig` / `SetHookTargets`
+- `PushTarget` / `SyncAutoPushTargets`
+- `AdoptAgentHooks`
+- `DryRunHook`
+
+### Queries
+
+- `ListHooks` / `GetHookDetail` / `ListPresets` / `ListCapabilities`
+- `ListScripts` / `ReadScript` / `GetHookDir`
+- `ListTargetStatuses` / `PreviewPushTarget`
+- `ScanAllAgents` / `GetAgentPreview`
+
+### Notes
+
+- `hooks/` stores sync-safe definitions, bundle scripts, and Vault-encrypted `secrets.sfenc` payloads; `hooks_local.json` stores local per-agent inclusion, `autoPush`, `allowSecretPush`, and `managedSignatures`
+- remote SSH/SFTP hook distribution, script mirroring with stale pruning, and `managed_state.json` coordination go through `core/orchestration/remote_hooks.go`
+
 ## `agentintegration`
 
 ### Commands
@@ -204,12 +228,13 @@ The main rule is:
 - `ListSourceSkillCandidates`
 - `ListSourceSubagentCandidates`
 - `ListSourceMCPServerCandidates`
+- `ListSourceHookCandidates`
 
 ### Notes
 
-- `StarRepo` is the repository-level model (parameterized by `Kind`: `skill` | `subagent` | `mcp`)
+- `StarRepo` is the repository-level model (parameterized by `Kind`: `skill` | `subagent` | `mcp` | `hook`)
 - `SkillSource` is the conceptual per-skill source model identified by `repo + subpath`
-- starred-repo imports (`ImportStarSkills`, `ImportStarSubagents`, `ImportStarMCPServers`) import only into their corresponding library contexts, never directly to agents
+- starred-repo imports (`ImportStarSkills`, `ImportStarSubagents`, `ImportStarMCPServers`, `ImportStarHooks`) import only into their corresponding library contexts, never directly to agents
 - installed/imported flags for source candidates should be derived by combining `skillsource` data with `skillcatalog` and `agentintegration` published language, usually in read models
 
 ## `backup`
@@ -408,6 +433,7 @@ Examples:
 - `SaveMainMemory` / `BatchPushMemories` -> `memorycatalog/app`
 - `InstallSubagentsToAgents` / `SyncBuiltinSubagents` -> `subagentcatalog/app`
 - `CreateMCPServer` / `PushMCPToAgent` -> `mcpcatalog/app`
+- `SaveHook` / `PushHooksTarget` / `AdoptAgentHooks` / `DryRunHook` -> `hookcatalog/app` (+ `orchestration.RemoteHooksOps` for remote hosts)
 - `CheckAppUpdateAndNotify` -> shell/platform update service
 - `GetWebAccessSettings` / `SetWebAccessToken` / `ListServerDirectory` (`app_web.go`) -> server-only web bridge methods
 
@@ -418,4 +444,4 @@ Examples:
 - cross-context writes must remain explicit
 - UI labels such as `imported` may differ from internal semantics such as `installed`, but the mapping belongs outside the domain layer
 
-*Last updated: 2026-12-13*
+*Last updated: 2026-12-31*

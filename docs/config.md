@@ -35,13 +35,18 @@ All synced app content now lives under `<AppDataDir>`. Only the heavyweight star
 | `memory/memory_local.json` | Local-only memory auto-sync, module enablement, and push state | No |
 | `mcp/servers.json` | Sync-safe MCP server definitions and secret key declarations (no secret values) | Yes |
 | `mcp/mcp_local.json` | Local-only MCP secret values, auto-sync settings, and managed-server tracking | No |
+| `hooks/index.json` | Sync-safe hook metadata index (relative IDs/slugs only) | Yes |
+| `hooks/<hook-id>/hook.json` | Sync-safe canonical hook definition (`${HOOK_DIR}/scripts/...` script references, no secret values) | Yes |
+| `hooks/<hook-id>/secrets.sfenc` | Vault-encrypted hook secret env vars & HTTP headers (AAD = `hooks/<hook-id>/secrets.sfenc`) | Yes |
+| `hooks/<hook-id>/scripts/*` | Companion bundle scripts synced alongside the hook | Yes |
+| `hooks_local.json` | Local-only per-agent hook selection, `autoPush`, `allowSecretPush`, and `managedSignatures` | No |
 | `vault.json` | Sync-safe Master Password Vault metadata (Argon2id salt + KEK-wrapped DEK; never stores the master password) | Yes |
 | `personas/<id>/persona.json` | Sync-safe Persona metadata (platform, slug, name, agent, avatar, optional sync rules; no absolute paths) | Yes |
 | `personas/<id>/files/**` | Two-way synced Persona mirror files (`AGENTS.md`, `SOUL.md`, `MEMORY.md`, `memory/**`, `skills/**`, and encrypted `*.sfenc` sensitive configs) | Yes |
 | `personas/<id>/sync_state_local.json` | Local-only per-persona three-way sync base hashes and pending conflict records | No |
 | `personas_local.json` | Local-only platform discovery roots and `personaId -> localPath` bindings | No |
 | `cache/viewstate/*.json`, `cache/backup_snapshot.json` | Local derived UI/cache snapshots and backup diff baseline | No |
-| `runtime/*.json`, `runtime/helper.lock`, `runtime/mcp-backups/`, `runtime/uploads/` | Local daemon/UI coordination state, MCP pre-write backups, and server upload staging | No |
+| `runtime/*.json`, `runtime/helper.lock`, `runtime/mcp-backups/`, `runtime/hooks-backups/`, `runtime/uploads/` | Local daemon/UI coordination state, MCP/Hooks pre-write backups, and server upload staging | No |
 | `logs/skillflow.log`, `logs/skillflow.log.1` | Bounded rotating backend log files (max 1 MB each) | No |
 
 The table describes file roles. Synced content trees stay under `<AppDataDir>`, while starred-repo clone data may live under a separate local-only `<RepoCacheDir>`.
@@ -256,6 +261,7 @@ The same startup cutover also rewrites legacy `tools` to `agents` and deletes th
 | `agents[].rulesDir` | string | Local path to the agent's rules directory used by memory module push and preview. This may be empty for built-in agents that do not expose a first-party rules directory, such as Copilot, Pi, and DeepSeek Harness. |
 | `agents[].agentsDir` | string | Local path to the agent's subagent/persona directory used by **Subagents** install and **Agents → Subagents** inspection. Empty falls back to the built-in default (`~/.claude/agents`, `~/.gemini/config/agents` for Antigravity, `~/.config/opencode/agents`, `~/.copilot/agents`); custom agents with an empty value are not offered as subagent install targets. |
 | `agents[].mcpConfigPath` | string | Local path to the agent's global MCP config file used by **MCP** distribution/scanning and **Agents → MCP** preview. Built-in agents fall back to their default file (`~/.claude.json`, `~/.gemini/config/mcp_config.json`, `~/.codex/config.toml`, `~/.config/opencode/opencode.json`, `~/.copilot/mcp-config.json`, `~/.openclaw/openclaw.json`, `~/.pi/agent/mcp.json`) when empty; custom agents with an empty path are excluded from MCP distribution. DeepSeek Harness has no first-party MCP config file (it uses Cordis YAML overlays), so its default is empty and it is excluded from MCP distribution unless a path is configured. |
+| `agents[].hooksConfigPath` | string | Local path to the agent's global hooks config file used by **Hooks** distribution, scanning, and preview. Built-in agents fall back to their defaults (`~/.claude/settings.json`, `~/.gemini/config/hooks.json`, `~/.codex/hooks.json`, `~/.config/opencode/opencode.json`, `~/.copilot/hooks/sf-managed.json`) when empty; OpenClaw, Pi, and DeepSeek Harness default to empty (unsupported). Custom agents with a non-empty path use the Claude-compatible Standard JSON adapter. |
 | `agents[].custom` | boolean | `true` for user-created custom agents, `false` for built-in agents. |
 | `agents[].enabled` | boolean | Stored for every agent, but only meaningful for custom agents in `config_local.json`; built-in enable state comes from `config.json`. |
 | `cloudCredentialsByProvider` | object | Sensitive provider credentials keyed by provider name. |
@@ -306,6 +312,10 @@ Legacy top-level JSON array payloads (`[...]`) are automatically upgraded in pla
       "builtin": true
     },
     {
+      "id": "hook",
+      "builtin": true
+    },
+    {
       "id": "custom-a1b2c3d4",
       "name": "OSS Projects",
       "builtin": false,
@@ -349,20 +359,20 @@ Legacy top-level JSON array payloads (`[...]`) are automatically upgraded in pla
 
 | Key | Type | Meaning |
 |-----|------|---------|
-| `groups` | array | Ordered list of top-level starred repository groups. Built-in groups (`"skill"`, `"subagent"`, `"mcp"`) always appear first, followed by user custom groups. |
-| `groups[].id` | string | Stable group identifier: `"skill"`, `"subagent"`, `"mcp"`, or a generated custom group ID (e.g. `"custom-a1b2c3d4"`). |
+| `groups` | array | Ordered list of top-level starred repository groups. Built-in groups (`"skill"`, `"subagent"`, `"mcp"`, `"hook"`) always appear first, followed by user custom groups. |
+| `groups[].id` | string | Stable group identifier: `"skill"`, `"subagent"`, `"mcp"`, `"hook"`, or a generated custom group ID (e.g. `"custom-a1b2c3d4"`). |
 | `groups[].name` | string | User-defined display name for custom groups. Omitted for built-in groups (localized by the UI). |
 | `groups[].builtin` | boolean | Whether the group is built-in (`true`) or user-created (`false`). Built-in groups cannot be renamed or deleted. |
 | `groups[].subGroups` | string[] | Optional ordered list of level-2 subgroup names belonging to this top-level group. |
 | `repos` | array | Synced starred repository entries across all groups. |
-| `repos[].kind` | string | Top-level group ID (`"skill"`, `"subagent"`, `"mcp"`, or a custom group ID). |
+| `repos[].kind` | string | Top-level group ID (`"skill"`, `"subagent"`, `"mcp"`, `"hook"`, or a custom group ID). |
 | `repos[].subGroup` | string | Optional level-2 subgroup name within `kind`. Empty/omitted means uncategorized. |
 | `repos[].note` | string | Optional Markdown introduction / note attached to the repository. Omitted when empty. |
 | `repos[].url` | string | Original repository URL entered or seeded for the repository. |
 | `repos[].name` | string | Human-friendly repo name, usually `<owner>/<repo>` or `<group>/<subgroup>/<repo>`. |
 | `repos[].source` | string | Canonical repo source key used for matching across modules, usually `<host>/<repo-path>`. |
 
-Runtime `StarRepo.LocalDir` is re-derived from `config_local.json.repoCacheDir` plus the repo URL for built-in groups (`skill`, `subagent`, `mcp`). Custom-group repositories are lightweight bookmarks with Markdown notes and do not clone locally (`localDir` stays empty). `localDir` is never persisted in synced `star_repos.json`.
+Runtime `StarRepo.LocalDir` is re-derived from `config_local.json.repoCacheDir` plus the repo URL for built-in groups (`skill`, `subagent`, `mcp`, `hook`). Custom-group repositories are lightweight bookmarks with Markdown notes and do not clone locally (`localDir` stays empty). `localDir` is never persisted in synced `star_repos.json`.
 
 ## `star_repos_local.json`
 
@@ -782,4 +792,25 @@ Single source of truth for SkillFlow's managed state on a remote host, written a
 - `memoryStates`: `agentName -> { mode, autoPush, lastPushedAt, lastPushedHash }`
 - `subagentInstalls`: `agentName -> string[]` (managed subagent slugs)
 - `mcpStates`: `agentName -> { mode, autoPush, managedServers, lastPushedAt, lastPushedHash }` (server names and hashes only — never stores MCP secrets)
+- `hookStates`: `agentName -> { autoPush, allowSecretPush, selectedHookIds, managedSignatures, lastPushedAt, lastPushedHash, lastError, warnings }` (managed hook signatures and non-sensitive diagnostics only — never stores plaintext secrets; file written with mode `0600`)
 - `personaStates`: `<personaId>@<remotePath> -> { personaId, remotePath, lastSyncedAt, lastSyncError, files, conflicts }` (shared three-way sync base hashes across all controllers)
+
+## `hooks/` and `hooks_local.json`
+
+Locations:
+- `<AppDataDir>/hooks/index.json` (synced — relative hook IDs/metadata only, no absolute paths)
+- `<AppDataDir>/hooks/<hook-id>/hook.json` (synced — canonical hook definition; bundle script references must use `${HOOK_DIR}/scripts/...`, never machine-specific user home paths)
+- `<AppDataDir>/hooks/<hook-id>/secrets.sfenc` (synced — Vault AES-256-GCM encrypted `SecretEnv`/`SecretHeaders` payload with relative-path AAD `hooks/<hook-id>/secrets.sfenc`)
+- `<AppDataDir>/hooks/<hook-id>/scripts/*` (synced — companion scripts bundled with the hook)
+- `<AppDataDir>/hooks_local.json` (local-only — matches `*local.json`, excluded from cloud backup and Git sync)
+
+`hooks_local.json` stores per-agent local distribution state under `targets.<agentName>`:
+- `autoPush`: whether mutations automatically reconcile to this local agent (default `false`)
+- `allowSecretPush`: whether hooks containing secrets may write decrypted values to this agent's native config (default `true`)
+- `selectedHookIds`: hook IDs enabled for this local agent (defaults to empty / opt-in on new devices)
+- `managedSignatures`: per-agent fingerprints (`hookId`, `nativeEvent`, `matcher`, `handlerType`, `target`, `signature`) enabling zero-intrusion surgical merge, closed-loop adoption, and drift conflict detection
+- `lastPushedAt`, `lastPushedHash`, `lastError`, `warnings`: push status and non-blocking diagnostics (`unsupported_event`, `unsupported_handler`, `vault_locked`, `secret_push_blocked`, `experimental_adapter`)
+
+Additionally:
+- `config_local.json` (`agents[].hooksConfigPath`) stores each local agent's global hooks configuration file path (local-only).
+- `star_repos.json` supports built-in group/kind `"hook"` alongside `"skill"`, `"subagent"`, and `"mcp"`.

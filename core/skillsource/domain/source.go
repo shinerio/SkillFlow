@@ -13,6 +13,7 @@ const (
 	StarRepoKindSkill    StarRepoKind = "skill"
 	StarRepoKindSubagent StarRepoKind = "subagent"
 	StarRepoKindMCP      StarRepoKind = "mcp"
+	StarRepoKindHook     StarRepoKind = "hook"
 )
 
 func BuiltinStarRepoKinds() []StarRepoKind {
@@ -20,12 +21,13 @@ func BuiltinStarRepoKinds() []StarRepoKind {
 		StarRepoKindSkill,
 		StarRepoKindSubagent,
 		StarRepoKindMCP,
+		StarRepoKindHook,
 	}
 }
 
 func (k StarRepoKind) IsBuiltin() bool {
 	switch k {
-	case StarRepoKindSkill, StarRepoKindSubagent, StarRepoKindMCP:
+	case StarRepoKindSkill, StarRepoKindSubagent, StarRepoKindMCP, StarRepoKindHook:
 		return true
 	default:
 		return false
@@ -41,6 +43,7 @@ func DefaultStarRepoGroups() []StarRepoGroup {
 		{ID: StarRepoKindSkill, Builtin: true},
 		{ID: StarRepoKindSubagent, Builtin: true},
 		{ID: StarRepoKindMCP, Builtin: true},
+		{ID: StarRepoKindHook, Builtin: true},
 	}
 }
 
@@ -53,6 +56,8 @@ func ParseStarRepoKind(raw string) (StarRepoKind, error) {
 		return StarRepoKindSubagent, nil
 	case string(StarRepoKindMCP):
 		return StarRepoKindMCP, nil
+	case string(StarRepoKindHook):
+		return StarRepoKindHook, nil
 	case "all":
 		return "", fmt.Errorf("invalid starred repo kind: %q", raw)
 	}

@@ -14,6 +14,10 @@ export function AddStarredRepoWithCredentialsByKind(arg1, arg2, arg3, arg4, arg5
   return window['go']['main']['App']['AddStarredRepoWithCredentialsByKind'](arg1, arg2, arg3, arg4, arg5, arg6);
 }
 
+export function AdoptAgentHooks(arg1) {
+  return window['go']['main']['App']['AdoptAgentHooks'](arg1);
+}
+
 export function AdoptPersona(arg1) {
   return window['go']['main']['App']['AdoptPersona'](arg1);
 }
@@ -94,6 +98,14 @@ export function DeleteCategory(arg1) {
   return window['go']['main']['App']['DeleteCategory'](arg1);
 }
 
+export function DeleteHook(arg1, arg2) {
+  return window['go']['main']['App']['DeleteHook'](arg1, arg2);
+}
+
+export function DeleteHookScript(arg1, arg2) {
+  return window['go']['main']['App']['DeleteHookScript'](arg1, arg2);
+}
+
 export function DeleteMCPServer(arg1, arg2) {
   return window['go']['main']['App']['DeleteMCPServer'](arg1, arg2);
 }
@@ -154,8 +166,16 @@ export function DownloadAppUpdate(arg1) {
   return window['go']['main']['App']['DownloadAppUpdate'](arg1);
 }
 
+export function DryRunHook(arg1) {
+  return window['go']['main']['App']['DryRunHook'](arg1);
+}
+
 export function ExportPromptsByNames(arg1) {
   return window['go']['main']['App']['ExportPromptsByNames'](arg1);
+}
+
+export function GetAgentHooksPreview(arg1) {
+  return window['go']['main']['App']['GetAgentHooksPreview'](arg1);
 }
 
 export function GetAgentMCPPreview(arg1) {
@@ -200,6 +220,14 @@ export function GetEnabledAgents() {
 
 export function GetGitConflictPending() {
   return window['go']['main']['App']['GetGitConflictPending']();
+}
+
+export function GetHookDetail(arg1) {
+  return window['go']['main']['App']['GetHookDetail'](arg1);
+}
+
+export function GetHookDir(arg1) {
+  return window['go']['main']['App']['GetHookDir'](arg1);
 }
 
 export function GetLastBackupChanges() {
@@ -274,12 +302,20 @@ export function ImportAgentSubagent(arg1, arg2) {
   return window['go']['main']['App']['ImportAgentSubagent'](arg1, arg2);
 }
 
+export function ImportHookPreset(arg1, arg2) {
+  return window['go']['main']['App']['ImportHookPreset'](arg1, arg2);
+}
+
 export function ImportLocal(arg1, arg2) {
   return window['go']['main']['App']['ImportLocal'](arg1, arg2);
 }
 
 export function ImportMCPFromAgents(arg1) {
   return window['go']['main']['App']['ImportMCPFromAgents'](arg1);
+}
+
+export function ImportStarHooks(arg1, arg2) {
+  return window['go']['main']['App']['ImportStarHooks'](arg1, arg2);
 }
 
 export function ImportStarMCPServers(arg1, arg2) {
@@ -314,6 +350,10 @@ export function ListAgentSkills(arg1) {
   return window['go']['main']['App']['ListAgentSkills'](arg1);
 }
 
+export function ListAllStarHooks() {
+  return window['go']['main']['App']['ListAllStarHooks']();
+}
+
 export function ListAllStarMCPServers() {
   return window['go']['main']['App']['ListAllStarMCPServers']();
 }
@@ -332,6 +372,26 @@ export function ListCategories() {
 
 export function ListCloudProviders() {
   return window['go']['main']['App']['ListCloudProviders']();
+}
+
+export function ListHookCapabilities() {
+  return window['go']['main']['App']['ListHookCapabilities']();
+}
+
+export function ListHookPresets() {
+  return window['go']['main']['App']['ListHookPresets']();
+}
+
+export function ListHookPushTargets() {
+  return window['go']['main']['App']['ListHookPushTargets']();
+}
+
+export function ListHookScripts(arg1) {
+  return window['go']['main']['App']['ListHookScripts'](arg1);
+}
+
+export function ListHooks() {
+  return window['go']['main']['App']['ListHooks']();
 }
 
 export function ListMCPPushTargets() {
@@ -360,6 +420,10 @@ export function ListPrompts() {
 
 export function ListRemoteHosts() {
   return window['go']['main']['App']['ListRemoteHosts']();
+}
+
+export function ListRepoStarHooks(arg1) {
+  return window['go']['main']['App']['ListRepoStarHooks'](arg1);
 }
 
 export function ListRepoStarMCPServers(arg1) {
@@ -454,6 +518,10 @@ export function PrepareImportPrompts() {
   return window['go']['main']['App']['PrepareImportPrompts']();
 }
 
+export function PreviewPushHooksTarget(arg1) {
+  return window['go']['main']['App']['PreviewPushHooksTarget'](arg1);
+}
+
 export function PreviewPushMCPServers(arg1) {
   return window['go']['main']['App']['PreviewPushMCPServers'](arg1);
 }
@@ -470,6 +538,10 @@ export function PullFromAgentForce(arg1, arg2, arg3) {
   return window['go']['main']['App']['PullFromAgentForce'](arg1, arg2, arg3);
 }
 
+export function PushHooksTarget(arg1, arg2) {
+  return window['go']['main']['App']['PushHooksTarget'](arg1, arg2);
+}
+
 export function PushMCPServers(arg1) {
   return window['go']['main']['App']['PushMCPServers'](arg1);
 }
@@ -480,6 +552,10 @@ export function PushSelectedMemory(arg1, arg2, arg3) {
 
 export function ReadAgentSkillFile(arg1, arg2) {
   return window['go']['main']['App']['ReadAgentSkillFile'](arg1, arg2);
+}
+
+export function ReadHookScript(arg1, arg2) {
+  return window['go']['main']['App']['ReadHookScript'](arg1, arg2);
 }
 
 export function ReadPersonaFile(arg1, arg2) {
@@ -554,6 +630,18 @@ export function SaveConfig(arg1) {
   return window['go']['main']['App']['SaveConfig'](arg1);
 }
 
+export function SaveHook(arg1) {
+  return window['go']['main']['App']['SaveHook'](arg1);
+}
+
+export function SaveHookScript(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SaveHookScript'](arg1, arg2, arg3);
+}
+
+export function SaveHookTargetConfig(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['SaveHookTargetConfig'](arg1, arg2, arg3, arg4);
+}
+
 export function SaveMCPPushConfig(arg1, arg2, arg3) {
   return window['go']['main']['App']['SaveMCPPushConfig'](arg1, arg2, arg3);
 }
@@ -598,8 +686,20 @@ export function ScanAgentSkills(arg1) {
   return window['go']['main']['App']['ScanAgentSkills'](arg1);
 }
 
+export function ScanAllAgentHooks() {
+  return window['go']['main']['App']['ScanAllAgentHooks']();
+}
+
 export function ScanAllAgentMCPServers() {
   return window['go']['main']['App']['ScanAllAgentMCPServers']();
+}
+
+export function SetHookEnabled(arg1, arg2) {
+  return window['go']['main']['App']['SetHookEnabled'](arg1, arg2);
+}
+
+export function SetHookTargets(arg1, arg2) {
+  return window['go']['main']['App']['SetHookTargets'](arg1, arg2);
 }
 
 export function SetMCPServerEnabled(arg1, arg2) {

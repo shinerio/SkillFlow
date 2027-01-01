@@ -1011,9 +1011,10 @@ func normalizeRemoteAgents(agents []domain.RemoteAgentProfile) []domain.RemoteAg
 			PushDir:       pushDir,
 			MemoryPath:    strings.TrimSpace(a.MemoryPath),
 			RulesDir:      strings.TrimSpace(a.RulesDir),
-			AgentsDir:     strings.TrimSpace(a.AgentsDir),
-			MCPConfigPath: strings.TrimSpace(a.MCPConfigPath),
-			Enabled:       a.Enabled,
+			AgentsDir:       strings.TrimSpace(a.AgentsDir),
+			MCPConfigPath:   strings.TrimSpace(a.MCPConfigPath),
+			HooksConfigPath: strings.TrimSpace(a.HooksConfigPath),
+			Enabled:         a.Enabled,
 			Custom:        a.Custom,
 		})
 	}

@@ -23,6 +23,7 @@ func DefaultProfile(agentName string) AgentProfile {
 	profile.MemoryPath, profile.RulesDir = defaultMemoryPaths(agentName)
 	profile.AgentsDir = defaultAgentsDir(agentName)
 	profile.MCPConfigPath = defaultMCPConfigPath(agentName)
+	profile.HooksConfigPath = defaultHooksConfigPath(agentName)
 	return profile
 }
 
@@ -39,6 +40,20 @@ func defaultMCPConfigPath(agentName string) string {
 		// deepseek-harness has no first-party MCP config file: servers are
 		// configured through Cordis YAML overlays ($DSH_HOME/cordis.patch.yml)
 		// or its settings UI, so the default path stays empty.
+	}
+	return paths[agentName]
+}
+
+func defaultHooksConfigPath(agentName string) string {
+	home, _ := os.UserHomeDir()
+	paths := map[string]string{
+		"claude-code": filepath.Join(home, ".claude", "settings.json"),
+		"antigravity": filepath.Join(home, ".gemini", "config", "hooks.json"),
+		"codex":       filepath.Join(home, ".codex", "hooks.json"),
+		"opencode":    filepath.Join(home, ".config", "opencode", "opencode.json"),
+		"copilot":     filepath.Join(home, ".copilot", "hooks", "sf-managed.json"),
+		// openclaw (Gateway JS/TS internal hooks), pi (TS extensions), and deepseek-harness
+		// have no general declarative tool-hooks config file.
 	}
 	return paths[agentName]
 }

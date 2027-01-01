@@ -91,9 +91,10 @@ type RemoteAgentProfile struct {
 	PushDir       string   `json:"pushDir"`
 	MemoryPath    string   `json:"memoryPath"`
 	RulesDir      string   `json:"rulesDir"`
-	AgentsDir     string   `json:"agentsDir"`
-	MCPConfigPath string   `json:"mcpConfigPath"`
-	Enabled       bool     `json:"enabled"`
+	AgentsDir       string   `json:"agentsDir"`
+	MCPConfigPath   string   `json:"mcpConfigPath"`
+	HooksConfigPath string   `json:"hooksConfigPath,omitempty"`
+	Enabled         bool     `json:"enabled"`
 	Custom        bool     `json:"custom"`
 }
 
@@ -146,6 +147,7 @@ type RemoteManagedState struct {
 	MemoryStates     map[string]RemoteMemoryState             `json:"memoryStates,omitempty"`
 	SubagentInstalls map[string][]string                      `json:"subagentInstalls,omitempty"`
 	MCPStates        map[string]RemoteMCPState                `json:"mcpStates,omitempty"`
+	HookStates       map[string]RemoteHookState               `json:"hookStates,omitempty"`
 	PersonaStates    map[string]RemotePersonaSyncState        `json:"personaStates,omitempty"`
 }
 
@@ -156,6 +158,7 @@ func NewEmptyManagedState() *RemoteManagedState {
 		MemoryStates:     map[string]RemoteMemoryState{},
 		SubagentInstalls: map[string][]string{},
 		MCPStates:        map[string]RemoteMCPState{},
+		HookStates:       map[string]RemoteHookState{},
 		PersonaStates:    map[string]RemotePersonaSyncState{},
 	}
 }
@@ -175,6 +178,9 @@ func (s *RemoteManagedState) EnsureMaps() {
 	}
 	if s.MCPStates == nil {
 		s.MCPStates = map[string]RemoteMCPState{}
+	}
+	if s.HookStates == nil {
+		s.HookStates = map[string]RemoteHookState{}
 	}
 	if s.PersonaStates == nil {
 		s.PersonaStates = map[string]RemotePersonaSyncState{}
@@ -201,6 +207,40 @@ type RemoteMCPState struct {
 	ManagedServers []string  `json:"managedServers,omitempty"`
 	LastPushedAt   time.Time `json:"lastPushedAt,omitempty"`
 	LastPushedHash string    `json:"lastPushedHash,omitempty"`
+}
+
+type RemoteHookSignature struct {
+	HookID      string `json:"hookId"`
+	NativeEvent string `json:"nativeEvent"`
+	Matcher     string `json:"matcher,omitempty"`
+	HandlerType string `json:"handlerType"`
+	Target      string `json:"target"`
+	Signature   string `json:"signature"`
+}
+
+type RemoteHookWarning struct {
+	HookID   string `json:"hookId,omitempty"`
+	HookName string `json:"hookName,omitempty"`
+	Code     string `json:"code"`
+	Message  string `json:"message"`
+}
+
+type RemoteHookState struct {
+	AutoPush          bool                  `json:"autoPush"`
+	AllowSecretPush   *bool                 `json:"allowSecretPush,omitempty"`
+	SelectedHookIDs   []string              `json:"selectedHookIds,omitempty"`
+	ManagedSignatures []RemoteHookSignature `json:"managedSignatures,omitempty"`
+	LastPushedAt      time.Time             `json:"lastPushedAt,omitempty"`
+	LastPushedHash    string                `json:"lastPushedHash,omitempty"`
+	LastError         string                `json:"lastError,omitempty"`
+	Warnings          []RemoteHookWarning   `json:"warnings,omitempty"`
+}
+
+func (s RemoteHookState) SecretPushAllowed() bool {
+	if s.AllowSecretPush == nil {
+		return true
+	}
+	return *s.AllowSecretPush
 }
 
 type PersonaFileBaseRecord struct {
@@ -325,6 +365,7 @@ type DiscoveredRemoteAgent struct {
 	RulesDir          string   `json:"rulesDir"`
 	AgentsDir         string   `json:"agentsDir"`
 	MCPConfigPath     string   `json:"mcpConfigPath"`
+	HooksConfigPath   string   `json:"hooksConfigPath,omitempty"`
 	ExistsOnHost      bool     `json:"existsOnHost"`
 	AlreadyConfigured bool     `json:"alreadyConfigured"`
 }

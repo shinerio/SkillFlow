@@ -56,6 +56,8 @@ type App struct {
 	vaultMu            sync.Mutex
 	remoteHosts        *remotehostapp.Service
 	remoteHostsMu      sync.Mutex
+	hookDryRunMu       sync.Mutex
+	hookLastDryRunAt   time.Time
 
 	// Git sync state
 	gitConflictMu      sync.Mutex

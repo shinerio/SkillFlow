@@ -1,5 +1,23 @@
 export namespace app {
 	
+	export class AdoptHookItem {
+	    agentName: string;
+	    signature: string;
+	    name?: string;
+	    category?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AdoptHookItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.agentName = source["agentName"];
+	        this.signature = source["signature"];
+	        this.name = source["name"];
+	        this.category = source["category"];
+	    }
+	}
 	export class AdoptPersonaCommand {
 	    platform: string;
 	    localPath: string;
@@ -17,6 +35,66 @@ export namespace app {
 	        this.name = source["name"];
 	        this.slug = source["slug"];
 	    }
+	}
+	export class AdoptResult {
+	    imported: number;
+	    skipped: number;
+	    hookIds?: string[];
+	    errors?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new AdoptResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.imported = source["imported"];
+	        this.skipped = source["skipped"];
+	        this.hookIds = source["hookIds"];
+	        this.errors = source["errors"];
+	    }
+	}
+	export class AgentHooksPreview {
+	    agentName: string;
+	    hooksConfigPath: string;
+	    fileExists: boolean;
+	    supportsHooks: boolean;
+	    maturity: string;
+	    parseError?: string;
+	    hooks: domain.ObservedNativeHook[];
+	
+	    static createFrom(source: any = {}) {
+	        return new AgentHooksPreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.agentName = source["agentName"];
+	        this.hooksConfigPath = source["hooksConfigPath"];
+	        this.fileExists = source["fileExists"];
+	        this.supportsHooks = source["supportsHooks"];
+	        this.maturity = source["maturity"];
+	        this.parseError = source["parseError"];
+	        this.hooks = this.convertValues(source["hooks"], domain.ObservedNativeHook);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class ObservedKeyInfo {
 	    key: string;
@@ -235,6 +313,96 @@ export namespace app {
 	        this.bucketName = source["bucketName"];
 	        this.remotePath = source["remotePath"];
 	        this.credentials = source["credentials"];
+	    }
+	}
+	export class HookDetail {
+	    hook: domain.Hook;
+	    scripts: string[];
+	    hookDir: string;
+	    hasSecrets: boolean;
+	    vaultLocked: boolean;
+	    secretEnv?: Record<string, string>;
+	    secretHeaders?: Record<string, string>;
+	
+	    static createFrom(source: any = {}) {
+	        return new HookDetail(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.hook = this.convertValues(source["hook"], domain.Hook);
+	        this.scripts = source["scripts"];
+	        this.hookDir = source["hookDir"];
+	        this.hasSecrets = source["hasSecrets"];
+	        this.vaultLocked = source["vaultLocked"];
+	        this.secretEnv = source["secretEnv"];
+	        this.secretHeaders = source["secretHeaders"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class HookSummary {
+	    id: string;
+	    name: string;
+	    description?: string;
+	    category: string;
+	    enabled: boolean;
+	    event: string;
+	    handlerType: string;
+	    capabilities?: string[];
+	    pattern?: string;
+	    hasSecrets: boolean;
+	    secretEnvKeys?: string[];
+	    secretHeaderKeys?: string[];
+	    scriptCount: number;
+	    logicalKey?: string;
+	    sourceRepoUrl?: string;
+	    tags?: string[];
+	    selectedAgents?: string[];
+	    pushedAgents?: string[];
+	    updatedAt?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HookSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.category = source["category"];
+	        this.enabled = source["enabled"];
+	        this.event = source["event"];
+	        this.handlerType = source["handlerType"];
+	        this.capabilities = source["capabilities"];
+	        this.pattern = source["pattern"];
+	        this.hasSecrets = source["hasSecrets"];
+	        this.secretEnvKeys = source["secretEnvKeys"];
+	        this.secretHeaderKeys = source["secretHeaderKeys"];
+	        this.scriptCount = source["scriptCount"];
+	        this.logicalKey = source["logicalKey"];
+	        this.sourceRepoUrl = source["sourceRepoUrl"];
+	        this.tags = source["tags"];
+	        this.selectedAgents = source["selectedAgents"];
+	        this.pushedAgents = source["pushedAgents"];
+	        this.updatedAt = source["updatedAt"];
 	    }
 	}
 	export class ImportFilesResult {
@@ -553,6 +721,46 @@ export namespace app {
 		    return a;
 		}
 	}
+	export class PushTargetResult {
+	    agentName: string;
+	    success: boolean;
+	    error?: string;
+	    conflicts?: domain.DriftConflict[];
+	    warnings?: domain.CompatibilityWarning[];
+	    managedCount: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new PushTargetResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.agentName = source["agentName"];
+	        this.success = source["success"];
+	        this.error = source["error"];
+	        this.conflicts = this.convertValues(source["conflicts"], domain.DriftConflict);
+	        this.warnings = this.convertValues(source["warnings"], domain.CompatibilityWarning);
+	        this.managedCount = source["managedCount"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class ResolveConflictCommand {
 	    personaId: string;
 	    relPath: string;
@@ -570,6 +778,46 @@ export namespace app {
 	        this.resolution = source["resolution"];
 	        this.mergedContent = source["mergedContent"];
 	    }
+	}
+	export class SaveHookCommand {
+	    originalId?: string;
+	    hook: domain.Hook;
+	    secretEnv?: Record<string, string>;
+	    secretHeaders?: Record<string, string>;
+	    updateSecrets: boolean;
+	    allowOverwrite: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SaveHookCommand(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.originalId = source["originalId"];
+	        this.hook = this.convertValues(source["hook"], domain.Hook);
+	        this.secretEnv = source["secretEnv"];
+	        this.secretHeaders = source["secretHeaders"];
+	        this.updateSecrets = source["updateSecrets"];
+	        this.allowOverwrite = source["allowOverwrite"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class SaveServerCommand {
 	    originalName: string;
@@ -760,19 +1008,25 @@ export namespace app {
 	}
 	export class TargetStatusView {
 	    agentName: string;
-	    displayName?: string;
-	    agentKind?: string;
+	    displayName: string;
+	    agentKind: string;
 	    hostId?: string;
 	    hostName?: string;
 	    isLocal: boolean;
 	    hostState?: string;
-	    mcpConfigPath: string;
+	    hooksConfigPath: string;
 	    custom: boolean;
-	    mode: string;
+	    maturity: string;
+	    supportsHooks: boolean;
+	    blockingSemantics: string;
 	    autoPush: boolean;
+	    allowSecretPush: boolean;
+	    selectedHookIds: string[];
 	    status: string;
 	    managedCount: number;
 	    lastPushedAt?: string;
+	    lastError?: string;
+	    warnings?: domain.CompatibilityWarning[];
 	
 	    static createFrom(source: any = {}) {
 	        return new TargetStatusView(source);
@@ -787,14 +1041,38 @@ export namespace app {
 	        this.hostName = source["hostName"];
 	        this.isLocal = source["isLocal"];
 	        this.hostState = source["hostState"];
-	        this.mcpConfigPath = source["mcpConfigPath"];
+	        this.hooksConfigPath = source["hooksConfigPath"];
 	        this.custom = source["custom"];
-	        this.mode = source["mode"];
+	        this.maturity = source["maturity"];
+	        this.supportsHooks = source["supportsHooks"];
+	        this.blockingSemantics = source["blockingSemantics"];
 	        this.autoPush = source["autoPush"];
+	        this.allowSecretPush = source["allowSecretPush"];
+	        this.selectedHookIds = source["selectedHookIds"];
 	        this.status = source["status"];
 	        this.managedCount = source["managedCount"];
 	        this.lastPushedAt = source["lastPushedAt"];
+	        this.lastError = source["lastError"];
+	        this.warnings = this.convertValues(source["warnings"], domain.CompatibilityWarning);
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 
 }
@@ -858,6 +1136,80 @@ export namespace config {
 
 export namespace domain {
 	
+	export class AgentCapability {
+	    agentKind: string;
+	    maturity: string;
+	    supportsHooks: boolean;
+	    supportedEvents: string[];
+	    supportedHandlers: string[];
+	    blockingSemantics: string;
+	    notes?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AgentCapability(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.agentKind = source["agentKind"];
+	        this.maturity = source["maturity"];
+	        this.supportsHooks = source["supportsHooks"];
+	        this.supportedEvents = source["supportedEvents"];
+	        this.supportedHandlers = source["supportedHandlers"];
+	        this.blockingSemantics = source["blockingSemantics"];
+	        this.notes = source["notes"];
+	    }
+	}
+	export class HookMatcher {
+	    capabilities?: string[];
+	    pattern?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HookMatcher(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.capabilities = source["capabilities"];
+	        this.pattern = source["pattern"];
+	    }
+	}
+	export class AgentHookOverride {
+	    event?: string;
+	    matcher?: HookMatcher;
+	    command?: string;
+	    enabled?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new AgentHookOverride(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.event = source["event"];
+	        this.matcher = this.convertValues(source["matcher"], HookMatcher);
+	        this.command = source["command"];
+	        this.enabled = source["enabled"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class AgentProfile {
 	    name: string;
 	    scanDirs: string[];
@@ -866,6 +1218,7 @@ export namespace domain {
 	    rulesDir: string;
 	    agentsDir: string;
 	    mcpConfigPath: string;
+	    hooksConfigPath: string;
 	    enabled: boolean;
 	    custom: boolean;
 	
@@ -882,6 +1235,7 @@ export namespace domain {
 	        this.rulesDir = source["rulesDir"];
 	        this.agentsDir = source["agentsDir"];
 	        this.mcpConfigPath = source["mcpConfigPath"];
+	        this.hooksConfigPath = source["hooksConfigPath"];
 	        this.enabled = source["enabled"];
 	        this.custom = source["custom"];
 	    }
@@ -966,6 +1320,24 @@ export namespace domain {
 	        this.errorMessage = source["errorMessage"];
 	    }
 	}
+	export class CompatibilityWarning {
+	    hookId?: string;
+	    hookName?: string;
+	    code: string;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CompatibilityWarning(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.hookId = source["hookId"];
+	        this.hookName = source["hookName"];
+	        this.code = source["code"];
+	        this.message = source["message"];
+	    }
+	}
 	export class ConflictView {
 	    relPath: string;
 	    kind: string;
@@ -1035,6 +1407,7 @@ export namespace domain {
 	    rulesDir: string;
 	    agentsDir: string;
 	    mcpConfigPath: string;
+	    hooksConfigPath?: string;
 	    existsOnHost: boolean;
 	    alreadyConfigured: boolean;
 	
@@ -1052,9 +1425,212 @@ export namespace domain {
 	        this.rulesDir = source["rulesDir"];
 	        this.agentsDir = source["agentsDir"];
 	        this.mcpConfigPath = source["mcpConfigPath"];
+	        this.hooksConfigPath = source["hooksConfigPath"];
 	        this.existsOnHost = source["existsOnHost"];
 	        this.alreadyConfigured = source["alreadyConfigured"];
 	    }
+	}
+	export class DriftConflict {
+	    agentName: string;
+	    hookId: string;
+	    hookName: string;
+	    nativeEvent: string;
+	    existingSummary: string;
+	    reason: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DriftConflict(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.agentName = source["agentName"];
+	        this.hookId = source["hookId"];
+	        this.hookName = source["hookName"];
+	        this.nativeEvent = source["nativeEvent"];
+	        this.existingSummary = source["existingSummary"];
+	        this.reason = source["reason"];
+	    }
+	}
+	export class DryRunRequest {
+	    hookId: string;
+	    stdinJson: string;
+	    executeHttp: boolean;
+	    timeoutSec: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new DryRunRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.hookId = source["hookId"];
+	        this.stdinJson = source["stdinJson"];
+	        this.executeHttp = source["executeHttp"];
+	        this.timeoutSec = source["timeoutSec"];
+	    }
+	}
+	export class DryRunResult {
+	    exitCode: number;
+	    stdout: string;
+	    stderr: string;
+	    durationMs: number;
+	    simulated: boolean;
+	    httpStatus?: number;
+	    maskedSecretsCount?: number;
+	    blocked: boolean;
+	    notes?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DryRunResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.exitCode = source["exitCode"];
+	        this.stdout = source["stdout"];
+	        this.stderr = source["stderr"];
+	        this.durationMs = source["durationMs"];
+	        this.simulated = source["simulated"];
+	        this.httpStatus = source["httpStatus"];
+	        this.maskedSecretsCount = source["maskedSecretsCount"];
+	        this.blocked = source["blocked"];
+	        this.notes = source["notes"];
+	    }
+	}
+	export class HookHandler {
+	    type: string;
+	    command?: string;
+	    url?: string;
+	    headers?: Record<string, string>;
+	    prompt?: string;
+	    timeoutSec?: number;
+	    failClosed?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new HookHandler(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.type = source["type"];
+	        this.command = source["command"];
+	        this.url = source["url"];
+	        this.headers = source["headers"];
+	        this.prompt = source["prompt"];
+	        this.timeoutSec = source["timeoutSec"];
+	        this.failClosed = source["failClosed"];
+	    }
+	}
+	export class Hook {
+	    id: string;
+	    name: string;
+	    description?: string;
+	    category?: string;
+	    enabled: boolean;
+	    event: string;
+	    matcher?: HookMatcher;
+	    handler: HookHandler;
+	    env?: Record<string, string>;
+	    secretEnvKeys?: string[];
+	    secretHeaderKeys?: string[];
+	    agentOverrides?: Record<string, AgentHookOverride>;
+	    sourceRepoUrl?: string;
+	    sourceSubPath?: string;
+	    logicalKey?: string;
+	    tags?: string[];
+	    // Go type: time
+	    createdAt: any;
+	    // Go type: time
+	    updatedAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new Hook(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.category = source["category"];
+	        this.enabled = source["enabled"];
+	        this.event = source["event"];
+	        this.matcher = this.convertValues(source["matcher"], HookMatcher);
+	        this.handler = this.convertValues(source["handler"], HookHandler);
+	        this.env = source["env"];
+	        this.secretEnvKeys = source["secretEnvKeys"];
+	        this.secretHeaderKeys = source["secretHeaderKeys"];
+	        this.agentOverrides = this.convertValues(source["agentOverrides"], AgentHookOverride, true);
+	        this.sourceRepoUrl = source["sourceRepoUrl"];
+	        this.sourceSubPath = source["sourceSubPath"];
+	        this.logicalKey = source["logicalKey"];
+	        this.tags = source["tags"];
+	        this.createdAt = this.convertValues(source["createdAt"], null);
+	        this.updatedAt = this.convertValues(source["updatedAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
+	export class HookPreset {
+	    id: string;
+	    name: string;
+	    description: string;
+	    category: string;
+	    securityBlocking: boolean;
+	    hook: Hook;
+	    scripts?: Record<string, string>;
+	
+	    static createFrom(source: any = {}) {
+	        return new HookPreset(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.category = source["category"];
+	        this.securityBlocking = source["securityBlocking"];
+	        this.hook = this.convertValues(source["hook"], Hook);
+	        this.scripts = source["scripts"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class HostConnectionTestResult {
 	    ok: boolean;
@@ -1182,6 +1758,46 @@ export namespace domain {
 	        this.serverName = source["serverName"];
 	        this.kind = source["kind"];
 	        this.key = source["key"];
+	    }
+	}
+	export class ObservedNativeHook {
+	    agentName: string;
+	    nativeEvent: string;
+	    canonicalEvent?: string;
+	    matcher?: string;
+	    handlerType: string;
+	    command?: string;
+	    url?: string;
+	    headers?: Record<string, string>;
+	    env?: Record<string, string>;
+	    prompt?: string;
+	    timeoutSec?: number;
+	    failClosed?: boolean;
+	    signature: string;
+	    isManaged: boolean;
+	    managedHookId?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ObservedNativeHook(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.agentName = source["agentName"];
+	        this.nativeEvent = source["nativeEvent"];
+	        this.canonicalEvent = source["canonicalEvent"];
+	        this.matcher = source["matcher"];
+	        this.handlerType = source["handlerType"];
+	        this.command = source["command"];
+	        this.url = source["url"];
+	        this.headers = source["headers"];
+	        this.env = source["env"];
+	        this.prompt = source["prompt"];
+	        this.timeoutSec = source["timeoutSec"];
+	        this.failClosed = source["failClosed"];
+	        this.signature = source["signature"];
+	        this.isManaged = source["isManaged"];
+	        this.managedHookId = source["managedHookId"];
 	    }
 	}
 	export class PersonaSkillEntry {
@@ -1539,6 +2155,7 @@ export namespace domain {
 	    rulesDir: string;
 	    agentsDir: string;
 	    mcpConfigPath: string;
+	    hooksConfigPath?: string;
 	    enabled: boolean;
 	    custom: boolean;
 	
@@ -1556,6 +2173,7 @@ export namespace domain {
 	        this.rulesDir = source["rulesDir"];
 	        this.agentsDir = source["agentsDir"];
 	        this.mcpConfigPath = source["mcpConfigPath"];
+	        this.hooksConfigPath = source["hooksConfigPath"];
 	        this.enabled = source["enabled"];
 	        this.custom = source["custom"];
 	    }
@@ -2170,6 +2788,20 @@ export namespace main {
 	        this.targetPath = source["targetPath"];
 	    }
 	}
+	export class ImportStarHookItem {
+	    repoUrl: string;
+	    candidateId: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportStarHookItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.repoUrl = source["repoUrl"];
+	        this.candidateId = source["candidateId"];
+	    }
+	}
 	export class ImportStarMCPItem {
 	    repoUrl: string;
 	    candidateId: string;
@@ -2428,6 +3060,52 @@ export namespace main {
 	        this.supportsSymlink = source["supportsSymlink"];
 	        this.dir = source["dir"];
 	        this.dirExists = source["dirExists"];
+	    }
+	}
+	export class StarHookEntry {
+	    id: string;
+	    hookId: string;
+	    name: string;
+	    description?: string;
+	    category: string;
+	    event: string;
+	    handlerType: string;
+	    command?: string;
+	    url?: string;
+	    scriptCount: number;
+	    path: string;
+	    subPath: string;
+	    repoUrl: string;
+	    repoName: string;
+	    source: string;
+	    logicalKey: string;
+	    imported: boolean;
+	    pushedAgents?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new StarHookEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.hookId = source["hookId"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.category = source["category"];
+	        this.event = source["event"];
+	        this.handlerType = source["handlerType"];
+	        this.command = source["command"];
+	        this.url = source["url"];
+	        this.scriptCount = source["scriptCount"];
+	        this.path = source["path"];
+	        this.subPath = source["subPath"];
+	        this.repoUrl = source["repoUrl"];
+	        this.repoName = source["repoName"];
+	        this.source = source["source"];
+	        this.logicalKey = source["logicalKey"];
+	        this.imported = source["imported"];
+	        this.pushedAgents = source["pushedAgents"];
 	    }
 	}
 	export class StarMCPEntry {

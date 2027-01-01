@@ -174,6 +174,7 @@ export default function Memory() {
                 rulesDir: ag.rulesDir,
                 agentsDir: ag.agentsDir,
                 mcpConfigPath: ag.mcpConfigPath,
+                hooksConfigPath: ag.hooksConfigPath ?? '',
                 enabled: true,
                 custom: ag.custom,
                 displayLabel: `${rh.name} / ${getMemoryAgentLabel(ag.name)}`,

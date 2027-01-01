@@ -25,6 +25,10 @@ import {
   ListAllStarMCPServers,
   ListRepoStarMCPServers,
   ImportStarMCPServers,
+  ListAllStarHooks,
+  ListRepoStarHooks,
+  ImportStarHooks,
+  type StarHookEntry,
   type StarRepoGroup,
   type StarRepoItem,
 } from '../lib/backend'
@@ -32,7 +36,7 @@ import {
   Star, RefreshCw, Plus, Trash2, LayoutGrid, Folder,
   ChevronLeft, CheckSquare, Download, AlertCircle, ExternalLink, Lock, KeyRound,
   Package, Bot, Plug, Terminal, Globe, Bookmark, FileText, FolderInput,
-  MoreHorizontal, Pencil, Search,
+  MoreHorizontal, Pencil, Search, Webhook,
 } from 'lucide-react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
@@ -87,6 +91,7 @@ const defaultBuiltinGroups: StarRepoGroup[] = [
   { id: 'skill', builtin: true },
   { id: 'subagent', builtin: true },
   { id: 'mcp', builtin: true },
+  { id: 'hook', builtin: true },
 ]
 
 const uncategorizedSelectValue = '__none__'
@@ -203,11 +208,13 @@ export default function StarredRepos() {
   const [showImportDialog, setShowImportDialog] = useState(false)
   const [importing, setImporting] = useState(false)
 
-  // Detail preview dialogs (subagent & mcp)
+  // Detail preview dialogs (subagent, mcp & hook)
   const [detailSubagent, setDetailSubagent] = useState<StarSubagentItem | null>(null)
   const [detailSubagentContent, setDetailSubagentContent] = useState('')
   const [detailSubagentLoading, setDetailSubagentLoading] = useState(false)
   const [detailMCP, setDetailMCP] = useState<StarMCPItem | null>(null)
+  const [detailHook, setDetailHook] = useState<StarHookEntry | null>(null)
+  const [detailHookOverwrite, setDetailHookOverwrite] = useState(false)
   const [singleImporting, setSingleImporting] = useState(false)
 
   // Search & sort for scanned items
@@ -254,7 +261,7 @@ export default function StarredRepos() {
   }, [loadGroups])
 
   const getItemKey = useCallback((item: any): string => {
-    if (kind === 'mcp') {
+    if (kind === 'mcp' || kind === 'hook') {
       return mcpCandidateSelectionKey({ repoUrl: String(item?.repoUrl ?? ''), id: String(item?.id ?? '') })
     }
     return String(item?.path ?? '')
@@ -264,6 +271,7 @@ export default function StarredRepos() {
     if (!isBuiltinStarRepoKind(targetKind)) return []
     if (targetKind === 'subagent') return (await ListAllStarSubagents()) ?? []
     if (targetKind === 'mcp') return (await ListAllStarMCPServers()) ?? []
+    if (targetKind === 'hook') return (await ListAllStarHooks()) ?? []
     return (await ListAllStarSkills()) ?? []
   }, [])
 
@@ -271,6 +279,7 @@ export default function StarredRepos() {
     if (!isBuiltinStarRepoKind(targetKind)) return []
     if (targetKind === 'subagent') return (await ListRepoStarSubagents(repoURL)) ?? []
     if (targetKind === 'mcp') return (await ListRepoStarMCPServers(repoURL)) ?? []
+    if (targetKind === 'hook') return (await ListRepoStarHooks(repoURL)) ?? []
     return (await ListRepoStarSkills(repoURL)) ?? []
   }, [])
 
@@ -600,6 +609,9 @@ export default function StarredRepos() {
     if (kind === 'mcp') {
       return [item?.name, item?.description, item?.command, item?.url, item?.subPath].filter(Boolean).join(' ')
     }
+    if (kind === 'hook') {
+      return [item?.name, item?.description, item?.event, item?.command, item?.url, item?.subPath].filter(Boolean).join(' ')
+    }
     return String(item?.name ?? '')
   }, [kind])
 
@@ -737,6 +749,10 @@ export default function StarredRepos() {
           skipped += res?.skipped ?? 0
         }
         notifyImportOutcome(imported, skipped)
+      } else if (kind === 'hook') {
+        const payload = buildImportMCPPayload(selectedKeys, visibleItems as StarHookEntry[])
+        const res = await ImportStarHooks(payload, importOverwrite)
+        notifyImportOutcome(res?.imported ?? 0, res?.skipped ?? 0)
       } else {
         const payload = buildImportMCPPayload(selectedKeys, visibleItems as StarMCPItem[])
         const res = await ImportStarMCPServers(payload, importOverwrite)
@@ -797,10 +813,25 @@ export default function StarredRepos() {
     }
   }
 
+  const handleSingleImportHook = async (item: StarHookEntry) => {
+    setSingleImporting(true)
+    try {
+      const res = await ImportStarHooks([{ repoUrl: item.repoUrl, candidateId: item.id }], detailHookOverwrite)
+      notifyImportOutcome(res?.imported ?? 0, res?.skipped ?? 0)
+      setDetailHook(null)
+      await refreshAfterImport()
+    } catch (e: any) {
+      toast.error(t('starred.importFailed', { error: String(e?.message ?? e) }))
+    } finally {
+      setSingleImporting(false)
+    }
+  }
+
   const getGroupDisplayLabel = useCallback((group: StarRepoGroup) => {
     if (group.id === 'skill') return t('starred.tabSkills')
     if (group.id === 'subagent') return t('starred.tabSubagents')
     if (group.id === 'mcp') return t('starred.tabMCP')
+    if (group.id === 'hook') return t('starred.tabHooks')
     return group.name || group.id
   }, [t])
 
@@ -808,6 +839,7 @@ export default function StarredRepos() {
     if (group.id === 'skill') return <Package />
     if (group.id === 'subagent') return <Bot />
     if (group.id === 'mcp') return <Plug />
+    if (group.id === 'hook') return <Webhook />
     return <Bookmark />
   }
 
@@ -826,7 +858,9 @@ export default function StarredRepos() {
       ? t('starred.tabSubagents')
       : kind === 'mcp'
         ? t('starred.tabMCP')
-        : t('starred.tabSkills')
+        : kind === 'hook'
+          ? t('starred.tabHooks')
+          : t('starred.tabSkills')
 
   const resultLabel = itemsLoading
     ? t('common.loading')
@@ -834,19 +868,25 @@ export default function StarredRepos() {
       ? t('starred.showingNSubagents', { count: visibleItems.length })
       : kind === 'mcp'
         ? t('starred.showingNMCP', { count: visibleItems.length })
-        : t('common.showingNSkills', { count: visibleItems.length })
+        : kind === 'hook'
+          ? t('starred.showingNHooks', { count: visibleItems.length })
+          : t('common.showingNSkills', { count: visibleItems.length })
 
   const searchPlaceholder = kind === 'subagent'
     ? (currentRepo ? t('starred.searchCurrentRepoSubagents') : t('starred.searchAllReposSubagents'))
     : kind === 'mcp'
       ? (currentRepo ? t('starred.searchCurrentRepoMCP') : t('starred.searchAllReposMCP'))
-      : (currentRepo ? t('starred.searchCurrentRepo') : t('starred.searchAllRepos'))
+      : kind === 'hook'
+        ? (currentRepo ? t('starred.searchCurrentRepoHooks') : t('starred.searchAllReposHooks'))
+        : (currentRepo ? t('starred.searchCurrentRepo') : t('starred.searchAllRepos'))
 
   const importButtonLabel = kind === 'subagent'
     ? t('starred.importToMySubagents')
     : kind === 'mcp'
       ? t('starred.importToMyMCP')
-      : t('starred.importToMySkills')
+      : kind === 'hook'
+        ? t('starred.importToMyHooks')
+        : t('starred.importToMySkills')
 
   const addRepoDialogTitle = !isBuiltin
     ? t('starred.addRepoTitleCustom', { group: kindLabel })
@@ -854,7 +894,9 @@ export default function StarredRepos() {
       ? t('starred.addRepoTitleSubagent')
       : kind === 'mcp'
         ? t('starred.addRepoTitleMCP')
-        : t('starred.addRepoTitleSkill')
+        : kind === 'hook'
+          ? t('starred.addRepoTitleHook')
+          : t('starred.addRepoTitleSkill')
 
   const addRepoDialogHint = !isBuiltin
     ? t('starred.addHintCustom')
@@ -862,7 +904,9 @@ export default function StarredRepos() {
       ? t('starred.addHintSubagent')
       : kind === 'mcp'
         ? t('starred.addHintMCP')
-        : t('starred.addHint')
+        : kind === 'hook'
+          ? t('starred.addHintHook')
+          : t('starred.addHint')
 
   return (
     <div className="flex flex-col h-full">
@@ -1136,6 +1180,19 @@ export default function StarredRepos() {
               onOpenDetail={item => { void openSubagentDetail(item) }}
               showRepo={!currentRepo}
             />
+          ) : kind === 'hook' ? (
+            <HookCandidateGrid
+              items={visibleItems as StarHookEntry[]}
+              loading={itemsLoading}
+              selectMode={selectMode}
+              selectedKeys={selectedKeys}
+              onToggle={toggleSelectKey}
+              onOpenDetail={item => {
+                setDetailHookOverwrite(false)
+                setDetailHook(item)
+              }}
+              showRepo={!currentRepo}
+            />
           ) : (
             <MCPCandidateGrid
               items={visibleItems as StarMCPItem[]}
@@ -1382,7 +1439,9 @@ export default function StarredRepos() {
               ? t('starred.importSubagentTitle')
               : kind === 'mcp'
                 ? t('starred.importMCPTitle')
-                : t('starred.selectCategory')}
+                : kind === 'hook'
+                  ? t('starred.importHookTitle')
+                  : t('starred.selectCategory')}
           </GlassDialogTitle>
           {kind === 'skill' && (
             <GlassSelect
@@ -1428,6 +1487,17 @@ export default function StarredRepos() {
               <Checkbox
                 size="sm"
                 label={t('starred.overwriteExistingMCP')}
+                checked={importOverwrite}
+                onChange={setImportOverwrite}
+              />
+            </>
+          )}
+          {kind === 'hook' && (
+            <>
+              <GlassDialogDescription>{t('starred.importHookDesc')}</GlassDialogDescription>
+              <Checkbox
+                size="sm"
+                label={t('starred.overwriteExistingHook')}
                 checked={importOverwrite}
                 onChange={setImportOverwrite}
               />
@@ -1566,6 +1636,79 @@ export default function StarredRepos() {
                   onClick={() => void handleSingleImportMCP(detailMCP)}
                 >
                   {singleImporting ? t('starred.importing') : t('starred.importThisToMyMCP')}
+                </GlassDialogClose>
+              </GlassDialogFooter>
+            </>
+          )}
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Hook detail preview dialog */}
+      <GlassDialog open={detailHook !== null} onOpenChange={next => { if (!next) setDetailHook(null) }}>
+        <GlassDialogContent className="w-[min(540px,calc(100%-2rem))]">
+          {detailHook && (
+            <>
+              <GlassDialogTitle className="flex items-center gap-2 flex-wrap">
+                <span>{detailHook.name}</span>
+                <span
+                  className="text-[11px] px-1.5 py-0.5 rounded font-mono"
+                  style={{ background: 'var(--bg-elevated)', color: 'var(--accent-primary)' }}
+                >
+                  {detailHook.event}
+                </span>
+                <span
+                  className="text-[11px] px-1.5 py-0.5 rounded font-mono"
+                  style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+                >
+                  {detailHook.handlerType}
+                </span>
+              </GlassDialogTitle>
+              <GlassDialogDescription>
+                {detailHook.repoName} · {t('starred.hookSourceFile')}: {detailHook.subPath}
+              </GlassDialogDescription>
+              {detailHook.description && (
+                <p className="text-xs opacity-80">{detailHook.description}</p>
+              )}
+              <div
+                className="flex flex-col gap-2 rounded-xl p-3 text-xs"
+                style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-base)' }}
+              >
+                {detailHook.command && (
+                  <div>
+                    <p className="text-[11px] mb-1 opacity-60">{t('hooks.fieldCommand')}</p>
+                    <code className="font-mono text-[11px] break-all" style={{ color: 'var(--text-primary)' }}>
+                      {detailHook.command}
+                    </code>
+                  </div>
+                )}
+                {detailHook.url && (
+                  <div>
+                    <p className="text-[11px] mb-1 opacity-60">{t('hooks.fieldWebhookUrl')}</p>
+                    <code className="font-mono text-[11px] break-all" style={{ color: 'var(--text-primary)' }}>
+                      {detailHook.url}
+                    </code>
+                  </div>
+                )}
+                {detailHook.scriptCount > 0 && (
+                  <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                    {t('starred.hookScriptsCount', { count: detailHook.scriptCount })}
+                  </p>
+                )}
+              </div>
+              <Checkbox
+                size="sm"
+                label={t('starred.overwriteExistingHook')}
+                checked={detailHookOverwrite}
+                onChange={setDetailHookOverwrite}
+              />
+              <GlassDialogFooter>
+                <GlassDialogClose onClick={() => setDetailHook(null)}>{t('common.close')}</GlassDialogClose>
+                <GlassDialogClose
+                  variant="solid"
+                  disabled={singleImporting}
+                  onClick={() => void handleSingleImportHook(detailHook)}
+                >
+                  {singleImporting ? t('starred.importing') : t('starred.importThisToMyHooks')}
                 </GlassDialogClose>
               </GlassDialogFooter>
             </>
@@ -1713,6 +1856,7 @@ function RepoGrid({
   const formatCount = (count: number) => {
     if (kind === 'subagent') return t('starred.subagentCount', { count })
     if (kind === 'mcp') return t('starred.mcpCount', { count })
+    if (kind === 'hook') return t('starred.hookCount', { count })
     return t('starred.skillCount', { count })
   }
 
@@ -1734,7 +1878,9 @@ function RepoGrid({
           ? t('starred.emptyTitleSubagent')
           : kind === 'mcp'
             ? t('starred.emptyTitleMCP')
-            : t('starred.emptyTitle')
+            : kind === 'hook'
+              ? t('starred.emptyTitleHook')
+              : t('starred.emptyTitle')
     const emptyHint = isSubGroupEmpty
       ? t('starred.emptySubGroupHint')
       : !isBuiltin
@@ -1743,7 +1889,9 @@ function RepoGrid({
           ? t('starred.emptyHintSubagent')
           : kind === 'mcp'
             ? t('starred.emptyHintMCP')
-            : t('starred.emptyHint')
+            : kind === 'hook'
+              ? t('starred.emptyHintHook')
+              : t('starred.emptyHint')
 
     return (
       <div className="flex flex-col items-center justify-center h-48 text-center" style={{ color: 'var(--text-muted)' }}>
@@ -2145,6 +2293,94 @@ function MCPCandidateGrid({ items, loading, selectMode, selectedKeys, onToggle, 
               </span>
             </div>
 
+            {selectMode && <SelectionBadge selected={selected} />}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function HookCandidateGrid({
+  items,
+  loading,
+  selectMode,
+  selectedKeys,
+  onToggle,
+  onOpenDetail,
+  showRepo,
+}: {
+  items: StarHookEntry[]
+  loading: boolean
+  selectMode: boolean
+  selectedKeys: Set<string>
+  onToggle: (key: string) => void
+  onOpenDetail: (item: StarHookEntry) => void
+  showRepo: boolean
+}) {
+  const { t } = useLanguage()
+  const listState = getStarredRepoListState({ isLoading: loading, skillCount: items.length })
+
+  if (listState === 'loading') {
+    return (
+      <div className="flex items-center justify-center h-32 text-sm" style={{ color: 'var(--text-muted)' }}>
+        {t('common.loading')}
+      </div>
+    )
+  }
+
+  if (listState === 'empty') {
+    return (
+      <div className="flex flex-col items-center justify-center h-48" style={{ color: 'var(--text-muted)' }}>
+        <Webhook size={32} className="mb-2 opacity-30" />
+        <p className="text-sm">{t('starred.noHooks')}</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="grid grid-cols-3 xl:grid-cols-4 gap-4">
+      {items.map((item) => {
+        const key = mcpCandidateSelectionKey(item)
+        const selected = selectedKeys.has(key)
+        return (
+          <div
+            key={key}
+            onClick={() => selectMode ? onToggle(key) : onOpenDetail(item)}
+            className="card-base relative flex min-h-[132px] flex-col gap-1.5 p-3.5 cursor-pointer select-none"
+            style={selected ? {
+              background: 'var(--accent-glow)',
+              borderColor: 'var(--border-accent)',
+              boxShadow: 'var(--glow-accent-sm)',
+            } : undefined}
+          >
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span
+                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-mono"
+                style={{ background: 'var(--bg-elevated)', color: 'var(--accent-primary)' }}
+              >
+                {item.event}
+              </span>
+              <span className="rounded px-1.5 py-0.5 text-[10px] font-mono" style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}>
+                {item.handlerType}
+              </span>
+              {item.imported && (
+                <span className="rounded px-1.5 py-0.5 text-[10px]" style={{ background: 'rgba(64,181,138,0.14)', color: 'var(--color-success)' }}>
+                  {t('common.imported')}
+                </span>
+              )}
+            </div>
+            <p className="truncate text-sm font-medium mt-0.5" style={{ color: 'var(--text-primary)' }} title={item.name}>
+              {item.name}
+            </p>
+            <p className="line-clamp-2 font-mono text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+              {item.description || item.command || item.url}
+            </p>
+            <div className="mt-auto flex items-center justify-between pt-2">
+              <span className="text-[11px] truncate pr-6" style={{ color: 'var(--text-muted)' }}>
+                {showRepo ? `${item.repoName} · ${item.subPath}` : item.subPath}
+              </span>
+            </div>
             {selectMode && <SelectionBadge selected={selected} />}
           </div>
         )

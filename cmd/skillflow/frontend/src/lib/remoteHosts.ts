@@ -38,6 +38,7 @@ export type RemoteAgentProfile = {
   rulesDir: string
   agentsDir: string
   mcpConfigPath: string
+  hooksConfigPath?: string
   enabled: boolean
   custom: boolean
 }
@@ -140,6 +141,7 @@ export type DiscoveredRemoteAgent = {
   rulesDir: string
   agentsDir: string
   mcpConfigPath: string
+  hooksConfigPath?: string
   existsOnHost: boolean
   alreadyConfigured: boolean
 }
@@ -267,7 +269,8 @@ export function validateRemoteCustomAgentDraft(
     draft.rulesDir,
     draft.agentsDir,
     draft.mcpConfigPath,
-  ].some(p => p.trim().length > 0)
+    draft.hooksConfigPath,
+  ].some(p => (p ?? '').trim().length > 0)
   if (!hasAnyPath) {
     return { ok: false, reason: 'path_required' }
   }
@@ -289,6 +292,7 @@ export function buildRemoteCustomAgentProfile(draft: CustomAgentDraft): RemoteAg
     rulesDir: draft.rulesDir.trim(),
     agentsDir: draft.agentsDir.trim(),
     mcpConfigPath: (draft.mcpConfigPath ?? '').trim(),
+    hooksConfigPath: (draft.hooksConfigPath ?? '').trim(),
     enabled: true,
     custom: true,
   }

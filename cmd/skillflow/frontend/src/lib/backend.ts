@@ -418,3 +418,265 @@ export const ResolvePersonaConflictOnHost = (cmd: {
   resolution: 'keep_local' | 'keep_target' | 'use_mirror' | 'manual_merge'
   mergedContent?: string
 }) => backendClient.invoke<PersonaDetail>('ResolvePersonaConflictOnHost', cmd)
+
+// HookCatalog & Starred Hooks
+export type HookEvent =
+  | 'session_start'
+  | 'session_end'
+  | 'user_prompt_submit'
+  | 'pre_tool_use'
+  | 'post_tool_use'
+  | 'permission_request'
+  | 'stop'
+  | 'error'
+
+export type HookHandlerType = 'command' | 'http' | 'prompt'
+export type AdapterMaturity = 'verified' | 'experimental' | 'unsupported'
+
+export type HookMatcher = {
+  capabilities?: string[]
+  pattern?: string
+}
+
+export type HookHandler = {
+  type: HookHandlerType
+  command?: string
+  url?: string
+  headers?: Record<string, string>
+  prompt?: string
+  timeoutSec?: number
+  failClosed?: boolean
+}
+
+export type AgentHookOverride = {
+  event?: HookEvent
+  matcher?: HookMatcher
+  command?: string
+  enabled?: boolean
+}
+
+export type HookDefinition = {
+  id: string
+  name: string
+  description?: string
+  category?: string
+  enabled: boolean
+  event: HookEvent
+  matcher?: HookMatcher
+  handler: HookHandler
+  env?: Record<string, string>
+  secretEnvKeys?: string[]
+  secretHeaderKeys?: string[]
+  agentOverrides?: Record<string, AgentHookOverride>
+  sourceRepoUrl?: string
+  sourceSubPath?: string
+  logicalKey?: string
+  tags?: string[]
+  createdAt?: string
+  updatedAt?: string
+}
+
+export type HookSummary = {
+  id: string
+  name: string
+  description?: string
+  category: string
+  enabled: boolean
+  event: HookEvent
+  handlerType: HookHandlerType
+  capabilities?: string[]
+  pattern?: string
+  hasSecrets: boolean
+  secretEnvKeys?: string[]
+  secretHeaderKeys?: string[]
+  scriptCount: number
+  logicalKey?: string
+  sourceRepoUrl?: string
+  tags?: string[]
+  selectedAgents?: string[]
+  pushedAgents?: string[]
+  updatedAt?: string
+}
+
+export type HookDetail = {
+  hook: HookDefinition
+  scripts: string[]
+  hookDir: string
+  hasSecrets: boolean
+  vaultLocked: boolean
+  secretEnv?: Record<string, string>
+  secretHeaders?: Record<string, string>
+}
+
+export type SaveHookCommand = {
+  originalId?: string
+  hook: HookDefinition
+  secretEnv?: Record<string, string>
+  secretHeaders?: Record<string, string>
+  updateSecrets?: boolean
+  allowOverwrite?: boolean
+}
+
+export type HookPreset = {
+  id: string
+  name: string
+  description: string
+  category: string
+  securityBlocking: boolean
+  hook: HookDefinition
+  scripts?: Record<string, string>
+}
+
+export type HookAgentCapability = {
+  agentKind: string
+  maturity: AdapterMaturity
+  supportsHooks: boolean
+  supportedEvents: HookEvent[]
+  supportedHandlers: HookHandlerType[]
+  blockingSemantics: string
+  notes?: string
+}
+
+export type HookCompatibilityWarning = {
+  hookId?: string
+  hookName?: string
+  code: string
+  message: string
+}
+
+export type HookDriftConflict = {
+  agentName: string
+  hookId: string
+  hookName: string
+  nativeEvent: string
+  existingSummary: string
+  reason: string
+}
+
+export type HookTargetStatus = {
+  agentName: string
+  displayName: string
+  agentKind: string
+  hostId?: string
+  hostName?: string
+  isLocal: boolean
+  hostState?: string
+  hooksConfigPath: string
+  custom: boolean
+  maturity: AdapterMaturity
+  supportsHooks: boolean
+  blockingSemantics: string
+  autoPush: boolean
+  allowSecretPush: boolean
+  selectedHookIds?: string[]
+  status: 'neverPushed' | 'pendingPush' | 'synced' | 'error' | 'unsupported'
+  managedCount: number
+  lastPushedAt?: string
+  lastError?: string
+  warnings?: HookCompatibilityWarning[]
+}
+
+export type PushHookTargetResult = {
+  agentName: string
+  success: boolean
+  error?: string
+  conflicts?: HookDriftConflict[]
+  warnings?: HookCompatibilityWarning[]
+  managedCount: number
+}
+
+export type ObservedNativeHook = {
+  agentName: string
+  nativeEvent: string
+  canonicalEvent?: HookEvent
+  matcher?: string
+  handlerType: HookHandlerType
+  command?: string
+  url?: string
+  prompt?: string
+  timeoutSec?: number
+  failClosed?: boolean
+  signature: string
+  isManaged: boolean
+  managedHookId?: string
+}
+
+export type AgentHooksPreview = {
+  agentName: string
+  hooksConfigPath: string
+  fileExists: boolean
+  supportsHooks: boolean
+  maturity: AdapterMaturity
+  parseError?: string
+  hooks: ObservedNativeHook[]
+}
+
+export type HookDryRunRequest = {
+  hookId: string
+  stdinJson?: string
+  executeHttp?: boolean
+  timeoutSec?: number
+}
+
+export type HookDryRunResult = {
+  exitCode: number
+  stdout: string
+  stderr: string
+  durationMs: number
+  simulated: boolean
+  httpStatus?: number
+  maskedSecretsCount?: number
+  blocked: boolean
+  notes?: string
+}
+
+export type StarHookEntry = {
+  id: string
+  hookId: string
+  name: string
+  description?: string
+  category: string
+  event: string
+  handlerType: string
+  command?: string
+  url?: string
+  scriptCount: number
+  path: string
+  subPath: string
+  repoUrl: string
+  repoName: string
+  source: string
+  logicalKey: string
+  imported: boolean
+  pushedAgents?: string[]
+}
+
+export const ListHooks = () => backendClient.invoke<HookSummary[]>('ListHooks')
+export const GetHookDetail = (id: string) => backendClient.invoke<HookDetail>('GetHookDetail', id)
+export const SaveHook = (input: SaveHookCommand) => backendClient.invoke<HookSummary>('SaveHook', input)
+export const DeleteHook = (id: string, removeFromAgents: boolean) => backendClient.invoke<void>('DeleteHook', id, removeFromAgents)
+export const SetHookEnabled = (id: string, enabled: boolean) => backendClient.invoke<HookSummary>('SetHookEnabled', id, enabled)
+export const ListHookPresets = () => backendClient.invoke<HookPreset[]>('ListHookPresets')
+export const ImportHookPreset = (presetID: string, overwrite: boolean) => backendClient.invoke<HookSummary>('ImportHookPreset', presetID, overwrite)
+export const ListHookCapabilities = () => backendClient.invoke<HookAgentCapability[]>('ListHookCapabilities')
+export const ListHookScripts = (hookID: string) => backendClient.invoke<string[]>('ListHookScripts', hookID)
+export const ReadHookScript = (hookID: string, scriptName: string) => backendClient.invoke<string>('ReadHookScript', hookID, scriptName)
+export const SaveHookScript = (hookID: string, scriptName: string, content: string) => backendClient.invoke<void>('SaveHookScript', hookID, scriptName, content)
+export const DeleteHookScript = (hookID: string, scriptName: string) => backendClient.invoke<void>('DeleteHookScript', hookID, scriptName)
+export const GetHookDir = (hookID: string) => backendClient.invoke<string>('GetHookDir', hookID)
+export const ListHookPushTargets = () => backendClient.invoke<HookTargetStatus[]>('ListHookPushTargets')
+export const SaveHookTargetConfig = (agentName: string, autoPush: boolean, allowSecretPush: boolean, selectedHookIDs: string[]) =>
+  backendClient.invoke<void>('SaveHookTargetConfig', agentName, autoPush, allowSecretPush, selectedHookIDs)
+export const SetHookTargets = (hookID: string, agentNames: string[]) => backendClient.invoke<void>('SetHookTargets', hookID, agentNames)
+export const PreviewPushHooksTarget = (agentName: string) => backendClient.invoke<PushHookTargetResult>('PreviewPushHooksTarget', agentName)
+export const PushHooksTarget = (agentName: string, forceOverwrite: boolean) => backendClient.invoke<PushHookTargetResult>('PushHooksTarget', agentName, forceOverwrite)
+export const ScanAllAgentHooks = () => backendClient.invoke<ObservedNativeHook[]>('ScanAllAgentHooks')
+export const AdoptAgentHooks = (items: { agentName: string; signature: string; name?: string; category?: string }[]) =>
+  backendClient.invoke<{ imported: number; skipped: number; hookIds?: string[]; errors?: string[] }>('AdoptAgentHooks', items)
+export const GetAgentHooksPreview = (agentName: string) => backendClient.invoke<AgentHooksPreview>('GetAgentHooksPreview', agentName)
+export const DryRunHook = (req: HookDryRunRequest) => backendClient.invoke<HookDryRunResult>('DryRunHook', req)
+
+export const ListAllStarHooks = () => backendClient.invoke<StarHookEntry[]>('ListAllStarHooks')
+export const ListRepoStarHooks = (repoURL: string) => backendClient.invoke<StarHookEntry[]>('ListRepoStarHooks', repoURL)
+export const ImportStarHooks = (items: { repoUrl: string; candidateId: string }[], overwrite: boolean) =>
+  backendClient.invoke<{ imported: number; skipped: number; hookIds?: string[] }>('ImportStarHooks', items, overwrite)

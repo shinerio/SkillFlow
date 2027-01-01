@@ -35,7 +35,7 @@ SkillFlow 的后端是一个基于 DDD 的模块化单体：
 - 仅 server 使用的代码必须带 `//go:build server`，保证桌面二进制不包含它；仅桌面使用的入口代码必须带 `//go:build !server`，保证 server 二进制不依赖 Wails。
 - 后端运行时只有一份托管实现：`daemonHost` 由桌面 daemon 进程与 server 构建共用，两者都不保留各自的装配副本。
 - 由于 Wails 绑定限制，当前 transport entrypoint 保留在 `cmd/skillflow/`。
-- `Skill`、`Prompt`、`Memory`、`Subagent` 和 `MCPServer` 是并列的核心业务概念。
+- `Skill`、`Prompt`、`Memory`、`Subagent`、`MCPServer`、`Persona` 和 `Hook` 是并列的核心业务概念。
 - `Settings` 是 UI 组合视图，不是独立 bounded context。
 - `core/config/` 是设置门面，不是业务真相归属的 bounded context。
 
@@ -43,4 +43,4 @@ SkillFlow 的后端是一个基于 DDD 的模块化单体：
 
 这组文档只覆盖后端架构。用户可见行为仍然以 [`docs/features_zh.md`](../features_zh.md) 为准，落盘配置格式仍然以 [`docs/config_zh.md`](../config_zh.md) 为准。
 
-*最后更新：2026-12-13*
+*最后更新：2026-12-31*
