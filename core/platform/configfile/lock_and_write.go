@@ -69,7 +69,7 @@ func WriteAtomicWithBackup(targetPath string, content []byte, backupDir string, 
 			if err := os.MkdirAll(backupDir, 0o700); err != nil {
 				return fmt.Errorf("mkdir backup dir %s: %w", backupDir, err)
 			}
-			prefix := strings.TrimSpace(backupPrefix)
+			prefix := sanitizeBackupPrefix(strings.TrimSpace(backupPrefix))
 			baseName := filepath.Base(targetPath)
 			backupName := baseName + ".bak"
 			if prefix != "" {
@@ -116,4 +116,12 @@ func WriteAtomicWithBackup(targetPath string, content []byte, backupDir string, 
 	}
 	cleanupTmp = false
 	return nil
+}
+
+func sanitizeBackupPrefix(prefix string) string {
+	if prefix == "" {
+		return ""
+	}
+	replacer := strings.NewReplacer(":", "_", "/", "_", `\`, "_", "*", "_", "?", "_", `"`, "_", "<", "_", ">", "_", "|", "_")
+	return replacer.Replace(prefix)
 }

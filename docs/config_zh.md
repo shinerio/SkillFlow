@@ -33,13 +33,18 @@
 | `memory/memory_local.json` | 本机专属记忆自动同步配置、模块启停与推送状态 | 否 |
 | `mcp/servers.json` | MCP 服务结构定义与敏感键名声明（不含密钥明文） | 是 |
 | `mcp/mcp_local.json` | 本机专属 MCP 敏感密钥值、自动同步策略与托管清单 | 否 |
+| `hooks/index.json` | 可同步 Hook 元数据索引（仅存相对 ID/Slug） | 是 |
+| `hooks/<hook-id>/hook.json` | 可同步规范化 Hook 定义（使用 `${HOOK_DIR}/scripts/...`，不含密文值） | 是 |
+| `hooks/<hook-id>/secrets.sfenc` | 经 Vault 加密的 Hook 密文环境变量与请求头（AAD 为 `hooks/<hook-id>/secrets.sfenc`） | 是 |
+| `hooks/<hook-id>/scripts/*` | 随 Hook 一同同步的配套脚本目录 | 是 |
+| `hooks_local.json` | 本机专属每 Agent Hook 勾选、`autoPush`、`allowSecretPush` 与 `managedSignatures` | 否 |
 | `vault.json` | 主密码加密库元数据（Argon2id 盐值与 KEK 封装后的 DEK，绝不保存主密码明文） | 是 |
 | `personas/<id>/persona.json` | 可同步的数字分身元数据（平台、slug、名称、智能体、头像、可选同步规则，不含绝对路径） | 是 |
 | `personas/<id>/files/**` | 数字分身双向同步镜像文件树（`AGENTS.md`、`SOUL.md`、`MEMORY.md`、`memory/**`、`skills/**` 及 `*.sfenc` 加密敏感配置） | 是 |
 | `personas/<id>/sync_state_local.json` | 本机专属三方同步基准哈希表与待解决冲突记录 | 否 |
 | `personas_local.json` | 本机专属平台扫描根目录与 `personaId -> localPath` 绑定关系 | 否 |
 | `cache/viewstate/*.json`、`cache/backup_snapshot.json` | 本地派生 UI / 缓存快照与备份差异基线 | 否 |
-| `runtime/*.json`、`runtime/helper.lock`、`runtime/mcp-backups/`、`runtime/uploads/` | 本地 daemon/UI 进程协调状态、MCP 写入前备份及服务端上传暂存 | 否 |
+| `runtime/*.json`、`runtime/helper.lock`、`runtime/mcp-backups/`、`runtime/hooks-backups/`、`runtime/uploads/` | 本地 daemon/UI 进程协调状态、MCP/Hooks 写入前备份及服务端上传暂存 | 否 |
 | `logs/skillflow.log`、`logs/skillflow.log.1` | 后端有界滚动日志文件（单文件上限 1 MB） | 否 |
 
 这个表描述的是文件职责。会参与同步的内容目录固定保存在 `<AppDataDir>` 下；而收藏仓库的 clone 数据则允许位于单独的本地 `<RepoCacheDir>`。
@@ -254,6 +259,7 @@
 | `agents[].rulesDir` | string | 智能体规则目录的本地路径，供记忆模块推送和预览使用。对于没有官方规则目录语义的内置智能体（如 Copilot、Pi、DeepSeek Harness），这里可以为空字符串。 |
 | `agents[].agentsDir` | string | 智能体子代理（persona）目录的本地路径，供 **子代理** 安装以及 **智能体 → 子代理** 预览与管理使用。留空时回退到内置默认（`~/.claude/agents`、Antigravity 的 `~/.gemini/config/agents`、`~/.config/opencode/agents`、`~/.copilot/agents`）；自定义智能体留空则不作为子代理安装目标。 |
 | `agents[].mcpConfigPath` | string | 智能体全局 MCP 配置文件的本地路径，供 **MCP** 分发/扫描及 **智能体 → MCP** 预览使用。内置智能体留空时回退到默认值（`~/.claude.json`、`~/.gemini/config/mcp_config.json`、`~/.codex/config.toml`、`~/.config/opencode/opencode.json`、`~/.copilot/mcp-config.json`、`~/.openclaw/openclaw.json`、`~/.pi/agent/mcp.json`）；自定义智能体留空则不作为 MCP 分发目标。DeepSeek Harness 没有官方 MCP 配置文件（使用 Cordis YAML overlay），默认留空，未手动配置路径时不作为 MCP 分发目标。 |
+| `agents[].hooksConfigPath` | string | 智能体全局 Hooks 配置文件的本地路径，供 **Hooks** 分发、扫描与预览使用。内置智能体留空时回退到默认值（`~/.claude/settings.json`、`~/.gemini/config/hooks.json`、`~/.codex/hooks.json`、`~/.config/opencode/opencode.json`、`~/.copilot/hooks/sf-managed.json`、`~/.openclaw/openclaw.json`）；Pi 与 DeepSeek Harness 默认留空（不支持）。自定义智能体配置非空路径后使用 Claude 兼容 Standard JSON 适配器。 |
 | `agents[].custom` | boolean | `true` 表示用户创建的自定义智能体，`false` 表示内置智能体。 |
 | `agents[].enabled` | boolean | 每个智能体都会带上这个字段，但在 `config_local.json` 中它只对自定义智能体有实际意义；内置智能体的启用状态以 `config.json` 为准。 |
 | `cloudCredentialsByProvider` | object | 以 provider 名称为键的敏感凭据集合。 |
@@ -304,6 +310,10 @@
       "builtin": true
     },
     {
+      "id": "hook",
+      "builtin": true
+    },
+    {
       "id": "custom-a1b2c3d4",
       "name": "开源项目",
       "builtin": false,
@@ -347,20 +357,20 @@
 
 | 键 | 类型 | 作用 |
 |----|------|------|
-| `groups` | array | 一级收藏分组列表。内置分组（`"skill"`、`"subagent"`、`"mcp"`）固定排在最前，随后是用户新增的自定义分组。 |
-| `groups[].id` | string | 稳定的分组唯一标识：`"skill"`、`"subagent"`、`"mcp"` 或自动生成的自定义分组 ID（如 `"custom-a1b2c3d4"`）。 |
+| `groups` | array | 一级收藏分组列表。内置分组（`"skill"`、`"subagent"`、`"mcp"`、`"hook"`）固定排在最前，随后是用户新增的自定义分组。 |
+| `groups[].id` | string | 稳定的分组唯一标识：`"skill"`、`"subagent"`、`"mcp"`、`"hook"` 或自动生成的自定义分组 ID（如 `"custom-a1b2c3d4"`）。 |
 | `groups[].name` | string | 自定义分组的用户显示名称；内置分组省略（由前端按语言本地化展示）。 |
 | `groups[].builtin` | boolean | 是否为内置分组（`true`）或自定义分组（`false`）。内置分组不可重命名或删除。 |
 | `groups[].subGroups` | string[] | 可选，该一级分组下维护的二级分组名称有序列表。 |
 | `repos` | array | 所有分组下可同步的收藏仓库条目。 |
-| `repos[].kind` | string | 所属一级分组 ID（`"skill"`、`"subagent"`、`"mcp"` 或自定义分组 ID）。 |
+| `repos[].kind` | string | 所属一级分组 ID（`"skill"`、`"subagent"`、`"mcp"`、`"hook"` 或自定义分组 ID）。 |
 | `repos[].subGroup` | string | 可选，在 `kind` 所属一级分组下的二级分组名称；为空或省略表示「未分组」。 |
 | `repos[].note` | string | 可选，仓库的 Markdown 笔记介绍；为空时省略。 |
 | `repos[].url` | string | 用户输入或系统内置的原始仓库地址。 |
 | `repos[].name` | string | 便于展示的仓库名，通常是 `<owner>/<repo>` 或 `<group>/<subgroup>/<repo>`。 |
 | `repos[].source` | string | 跨模块关联使用的规范化仓库源键，通常形如 `<host>/<repo-path>`。 |
 
-运行时里的 `StarRepo.LocalDir` 仅对内置分组（`skill`、`subagent`、`mcp`）根据当前 `config_local.json.repoCacheDir` 与仓库 URL 即时推导；自定义分组仓库属于轻量书签与笔记，不执行本地 git clone（`localDir` 为空）。`localDir` 不会写入可同步的 `star_repos.json`。
+运行时里的 `StarRepo.LocalDir` 仅对内置分组（`skill`、`subagent`、`mcp`、`hook`）根据当前 `config_local.json.repoCacheDir` 与仓库 URL 即时推导；自定义分组仓库属于轻量书签与笔记，不执行本地 git clone（`localDir` 为空）。`localDir` 不会写入可同步的 `star_repos.json`。
 
 ## `star_repos_local.json`
 
@@ -780,4 +790,25 @@
 - `memoryStates`：`agentName -> { mode, autoPush, lastPushedAt, lastPushedHash }`
 - `subagentInstalls`：`agentName -> string[]`（已托管子代理 slug 列表）
 - `mcpStates`：`agentName -> { mode, autoPush, managedServers, lastPushedAt, lastPushedHash }`（仅存服务名与摘要，绝不存 MCP 密钥明文）
+- `hookStates`：`agentName -> { autoPush, allowSecretPush, selectedHookIds, managedSignatures, lastPushedAt, lastPushedHash, lastError, warnings }`（仅存受管 Hook 签名指纹、哈希与非敏感诊断告警，绝不存密文明文；文件权限 `0600`）
 - `personaStates`：`<personaId>@<remotePath> -> { personaId, remotePath, lastSyncedAt, lastSyncError, files, conflicts }`（跨控制端共享的远程数字分身三方同步基准）
+
+## `hooks/` 与 `hooks_local.json`
+
+路径：
+- `<AppDataDir>/hooks/index.json`（参与云同步，仅存相对 Hook ID 与元数据索引，不含绝对路径）
+- `<AppDataDir>/hooks/<hook-id>/hook.json`（参与云同步，统一规范化 Hook 定义；脚本引用必须使用 `${HOOK_DIR}/scripts/...`，禁止持久化机器特定用户目录绝对路径）
+- `<AppDataDir>/hooks/<hook-id>/secrets.sfenc`（参与云同步，经 `core/platform/vault` AES-256-GCM 加密的密文环境变量/请求头，AAD 绑定相对路径 `hooks/<hook-id>/secrets.sfenc`）
+- `<AppDataDir>/hooks/<hook-id>/scripts/*`（参与云同步，随 Hook 一同分发的配套脚本目录）
+- `<AppDataDir>/hooks_local.json`（仅本机保存，匹配 `*local.json`，自动排除出云备份与 Git 同步）
+
+`hooks_local.json` 在 `targets.<agentName>` 下按 Agent 隔离保存本机分发状态：
+- `autoPush`：Hook 变更后是否自动同步到该本机 Agent（默认 `false`）
+- `allowSecretPush`：是否允许将含密文 Hook 的解密值写入该 Agent 原生配置文件（默认 `true`）
+- `selectedHookIds`：该本机 Agent 勾选的 Hook ID 列表（新设备首次同步默认空集合，避免静默执行）
+- `managedSignatures`：按 Agent 隔离的托管条目指纹列表（`hookId`、`nativeEvent`、`matcher`、`handlerType`、`target`、`signature`），用于零侵入无损合并、Adopt 闭环替换与漂移冲突检测
+- `lastPushedAt`、`lastPushedHash`、`lastError`、`warnings`：上次推送摘要及非阻塞诊断告警（`unsupported_event`、`unsupported_handler`、`vault_locked`、`secret_push_blocked`、`experimental_adapter`）
+
+此外：
+- `config_local.json` 中的 `agents[].hooksConfigPath` 保存各本机 Agent 的全局 Hooks 配置文件路径（仅本机保存）。
+- `star_repos.json` 新增内置分组与类型 `"hook"`（与 `"skill"`、`"subagent"`、`"mcp"` 并列）。

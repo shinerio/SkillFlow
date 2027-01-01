@@ -353,10 +353,10 @@ func TestStarRepoStorageCatalogCustomGroupsSubGroupsAndNotes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(loaded.Groups) != 4 {
-		t.Fatalf("expected 4 groups, got %+v", loaded.Groups)
+	if len(loaded.Groups) != 5 {
+		t.Fatalf("expected 5 groups, got %+v", loaded.Groups)
 	}
-	if len(loaded.Groups[0].SubGroups) != 2 || loaded.Groups[3].Name != "OSS Projects" {
+	if len(loaded.Groups[0].SubGroups) != 2 || loaded.Groups[4].Name != "OSS Projects" {
 		t.Fatalf("unexpected groups: %+v", loaded.Groups)
 	}
 	if len(loaded.Repos) != 2 {
@@ -377,7 +377,7 @@ func TestStarRepoStorageCatalogCustomGroupsSubGroupsAndNotes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(afterSave.Groups) != 4 || len(afterSave.Groups[0].SubGroups) != 2 {
+	if len(afterSave.Groups) != 5 || len(afterSave.Groups[0].SubGroups) != 2 {
 		t.Fatalf("expected Save(repos) to preserve groups, got %+v", afterSave.Groups)
 	}
 }

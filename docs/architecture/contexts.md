@@ -9,10 +9,11 @@
 | `memorycatalog` | core | main/module memories, per-agent auto-sync config, and managed memory/rules distribution |
 | `subagentcatalog` | core | subagent persona library and install/uninstall into agent persona directories |
 | `mcpcatalog` | core | MCP server library, local secret readiness gating, and surgical distribution/adoption across agent MCP config files |
+| `hookcatalog` | core | canonical lifecycle hook library, Vault-encrypted hook secrets, bundle scripts, surgical per-agent compilation/adoption/drift detection, and sandboxed dry-run |
 | `personacatalog` | core | stateful AI personas (Orca bots, OpenClaw workspaces, Hermes profiles, custom), three-way bidirectional sync, conflict resolution, and encrypted sensitive file mirroring via `core/platform/vault` |
 | `agentintegration` | core | agent definitions, skill install/uninstall (symlink or copy) and pull semantics, and device-local install records |
 | `remotehost` | core | remote SSH/SFTP host topology, Vault-encrypted SSH credentials, TOFU host key verification, remote environment/agent probing, and remote `managed_state.json` single-source-of-truth persistence |
-| `skillsource` | supporting | tracked repositories (`skill` / `subagent` / `mcp`), logical skill sources, and source discovery |
+| `skillsource` | supporting | tracked repositories (`skill` / `subagent` / `mcp` / `hook`), logical skill sources, and source discovery |
 | `backup` | supporting | backup and restore planning |
 
 `Settings`, `Dashboard`, `My Agents`, and similar screens are not bounded contexts. They are composed read surfaces.
@@ -196,6 +197,46 @@ Shell concerns such as tray, window state, launch-at-login, single-instance beha
 - `TargetStatusView`
 - `AgentMCPPreview`
 
+## `hookcatalog`
+
+### Responsibilities
+
+- own the canonical synced hook library (`hooks/index.json`, `hooks/<id>/hook.json`, `hooks/<id>/scripts/*`) and Vault-encrypted hook secrets (`hooks/<id>/secrets.sfenc` with relative-path AAD)
+- own local-only per-agent hook distribution state (`hooks_local.json`: `autoPush`, `allowSecretPush`, `selectedHookIds`, per-agent `managedSignatures`, push hashes, and compatibility/vault warnings)
+- compile canonical lifecycle events and semantic tool capabilities (`shell`, `file_write`, `file_read`, `mcp`) into native agent configs across Claude Code, OpenCode (shared TypeScript SDK bridge plugin), Antigravity, Codex, Copilot, OpenClaw (JSON5-read / normalized-JSON-write), and custom agents
+- perform zero-intrusion surgical reconciliation (preserving unmanaged user hooks and vault-locked managed hooks), closed-loop native adoption, drift conflict detection, and isolated sandbox dry-run execution
+- scan repository directories for `hook.json` bundles and `hooks.json` / `.claude/settings.json` hook collections
+
+### Aggregate Roots
+
+- `Hook`
+
+### Important Value Objects
+
+- `HookEvent` (`session_start` | `session_end` | `user_prompt_submit` | `pre_tool_use` | `post_tool_use` | `permission_request` | `stop` | `error`)
+- `HookMatcher` (`Capabilities`, `Pattern`)
+- `HookHandler` (`command` | `http` | `prompt`)
+- `AgentHookOverride`
+- `AgentCapability` (`verified` | `experimental` | `unsupported`)
+- `ManagedSignature`
+- `DriftConflict`
+- `CompatibilityWarning`
+- `DryRunRequest` / `DryRunResult`
+
+### Domain Rules
+
+- synced `hook.json` must not persist machine-specific user home paths; bundle scripts are referenced via `${HOOK_DIR}/scripts/...`
+- secret env/header keys are stripped from plaintext `hook.json` and stored encrypted in `secrets.sfenc` via `core/platform/vault`; when Vault is locked, secret hooks are preserved untouched in target configs and skipped with `vault_locked`
+- `app` depends only on `domain` and `app/port/{repository,gateway}` (`AdapterRegistry` interface), never concrete `infra` adapters
+
+### Published Language
+
+- `HookSummary`
+- `HookDetail`
+- `TargetStatusView`
+- `AgentHooksPreview`
+- `PushTargetResult`
+
 ## `agentintegration`
 
 ### Responsibilities
@@ -258,21 +299,21 @@ Shell concerns such as tray, window state, launch-at-login, single-instance beha
 
 ### Responsibilities
 
-- own starred repository groups (built-in `skill`, `subagent`, `mcp`, plus user-created custom groups) and their level-2 subgroups
+- own starred repository groups (built-in `skill`, `subagent`, `mcp`, `hook`, plus user-created custom groups) and their level-2 subgroups
 - own starred repositories (`StarRepo`), including subgroup membership and per-repository Markdown notes
 - own logical skill sources derived from tracked skill repositories
 - own source synchronization status (for built-in cloned groups)
-- own source-side candidate discovery (skills, subagents, and MCP servers)
+- own source-side candidate discovery (skills, subagents, MCP servers, and hooks)
 - provide version hints for source-backed installed skills
 
 ### Aggregate Roots
 
 - `StarRepoCatalog` (`Groups []StarRepoGroup` + `Repos []StarRepo`)
-- `StarRepo` (carrying `Kind`: `skill` | `subagent` | `mcp` | custom group ID, `SubGroup`, `Note`)
+- `StarRepo` (carrying `Kind`: `skill` | `subagent` | `mcp` | `hook` | custom group ID, `SubGroup`, `Note`)
 
 ### Important Value Objects
 
-- `StarRepoKind` (`skill` | `subagent` | `mcp` | custom group ID)
+- `StarRepoKind` (`skill` | `subagent` | `mcp` | `hook` | custom group ID)
 - `StarRepoGroup` (`ID`, `Name`, `Builtin`, `SubGroups`)
 - `RepoSource`
 - `SourceSubPath`
@@ -285,7 +326,7 @@ Shell concerns such as tray, window state, launch-at-login, single-instance beha
 
 - this context does not own installed library truth (skills, subagents, or MCP servers)
 - `StarRepo` represents a starred repository inside one top-level group (`Kind`) with optional `SubGroup` and Markdown `Note`; the same repo URL may be starred in multiple groups
-- built-in groups (`skill`, `subagent`, `mcp`) share one local clone cache under `repoCacheDir`; custom groups are bookmark-only and do not clone locally
+- built-in groups (`skill`, `subagent`, `mcp`, `hook`) share one local clone cache under `repoCacheDir`; custom groups are bookmark-only and do not clone locally
 - `SkillSource` represents one logical skill source identified by `repo + subpath`
 - one built-in `StarRepo` may expose many discovered items
 - one installed logical skill should map to exactly one `SkillSource`
@@ -410,4 +451,4 @@ Examples:
 - Settings
 - source candidate list enriched with installed status and installed-agents (install record) overlays
 
-*Last updated: 2026-12-13*
+*Last updated: 2026-12-31*

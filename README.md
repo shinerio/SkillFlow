@@ -17,7 +17,7 @@
 
 ---
 
-**SkillFlow** is a cross-platform desktop app (plus a single-binary headless Linux Web server) for managing reusable **Skills**, **Prompts**, **Memories**, **Subagents**, **Personas**, and **MCP Servers** across AI coding tools. Instead of scattering configs across `~/.claude`, `~/.codex`, `~/.gemini/config`, `~/.orca/bots`, and cloud notes, you curate your AI workflow assets once and keep every agent and every machine in sync.
+**SkillFlow** is a cross-platform desktop app (plus a single-binary headless Linux Web server) for managing reusable **Skills**, **Prompts**, **Memories**, **Subagents**, **Personas**, **MCP Servers**, and **Hooks** across AI coding tools. Instead of scattering configs across `~/.claude`, `~/.codex`, `~/.gemini/config`, `~/.orca/bots`, and cloud notes, you curate your AI workflow assets once and keep every agent and every machine in sync.
 
 <p align="center">
   <a href="docs/videos/SkillFlow-1080p.mp4?raw=true">
@@ -67,10 +67,11 @@
 - **📦 Turn discoveries into durable assets**: Stop letting great skills, prompts, and rules rot in browser bookmarks. Organize, version, update, and retire them in one local library.
 - **🔄 Break AI tool silos**: Reuse the exact same skills, memories, personas, and MCP servers across **Claude Code**, **Codex**, **Antigravity**, **OpenCode**, **GitHub Copilot**, **OpenClaw**, **Pi**, **DeepSeek Harness**, and custom agents (such as Cursor / Windsurf).
 - **🔌 Central MCP hub with secret gating**: Paste README JSON snippets or adopt existing local configs in one click; sync server structures safely via cloud backup while keeping secrets strictly local and gated before surgical merge into JSON, JSON5, and TOML agent configs.
+- **🪝 Unified Hooks management**: Define deterministic agent lifecycle hooks once with semantic tool capabilities, synced companion scripts, Vault-encrypted secrets, built-in security guardrails, closed-loop adoption, drift detection, remote SSH/SFTP sync, and an isolated dry-run sandbox.
 - **🧠 Modular memory system**: Maintain one shared **Main Memory** plus toggleable **Module Memories**, automatically synced to each agent in **Merge** (non-destructive) or **Takeover** mode.
 - **⚡ Stay fresh automatically**: Track Git skill repositories and let upstream updates apply themselves — library copies and every managed agent install are force-updated hands-free, with your local edits backed up first.
 - **🤖 Personas & Master Password Encrypted Sync**: Manage and two-way sync stateful **Orca** bots, **OpenClaw** workspaces, and **Hermes Agent** profiles (`AGENTS.md`, `SOUL.md`, independent memory, self-contained `skills/`, and sensitive configs encrypted via an in-memory-only master password) with three-way conflict resolution and cross-host restoration.
-- **🌐 Remote Host Management over SSH/SFTP**: Manage Skills, Memories, Subagents, MCP servers, and multi-host Personas on remote Linux, macOS, and Windows servers directly over SSH/SFTP with zero remote daemon installation, Vault-encrypted credentials, TOFU host-key verification, and multi-controller state synchronization.
+- **🌐 Remote Host Management over SSH/SFTP**: Manage Skills, Memories, Subagents, MCP servers, Hooks, and multi-host Personas on remote Linux, macOS, and Windows servers directly over SSH/SFTP with zero remote daemon installation, Vault-encrypted credentials, TOFU host-key verification, and multi-controller state synchronization.
 - **☁️ Consistent across devices**: Back up all sync-safe assets to a **Git repository** while keeping machine paths local and encrypting sensitive payloads with a master password that never touches disk.
 - **🖥️ Desktop & Headless Linux parity**: Native desktop experience on macOS and Windows with tray residency, plus a single static HTTP server binary for remote Linux workstations and servers.
 

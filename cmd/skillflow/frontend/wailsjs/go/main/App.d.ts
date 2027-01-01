@@ -15,6 +15,8 @@ export function AddStarredRepoByKind(arg1:string,arg2:string,arg3:string,arg4:st
 
 export function AddStarredRepoWithCredentialsByKind(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string):Promise<domain.StarRepo>;
 
+export function AdoptAgentHooks(arg1:Array<app.AdoptHookItem>):Promise<app.AdoptResult>;
+
 export function AdoptPersona(arg1:app.AdoptPersonaCommand):Promise<main.PersonaAdoptResultDTO>;
 
 export function AdoptPersonaOnHost(arg1:main.AdoptPersonaOnHostCommand):Promise<main.PersonaAdoptResultDTO>;
@@ -55,6 +57,10 @@ export function DeleteAgentSkill(arg1:string,arg2:string):Promise<void>;
 
 export function DeleteCategory(arg1:string):Promise<void>;
 
+export function DeleteHook(arg1:string,arg2:boolean):Promise<void>;
+
+export function DeleteHookScript(arg1:string,arg2:string):Promise<void>;
+
 export function DeleteMCPServer(arg1:string,arg2:boolean):Promise<void>;
 
 export function DeleteModuleMemory(arg1:string):Promise<void>;
@@ -85,7 +91,11 @@ export function DiscoverPersonasOnHost(arg1:string):Promise<Array<domain.Discove
 
 export function DownloadAppUpdate(arg1:string):Promise<void>;
 
+export function DryRunHook(arg1:domain.DryRunRequest):Promise<domain.DryRunResult>;
+
 export function ExportPromptsByNames(arg1:Array<string>):Promise<string>;
+
+export function GetAgentHooksPreview(arg1:string):Promise<app.AgentHooksPreview>;
 
 export function GetAgentMCPPreview(arg1:string):Promise<app.AgentMCPPreview>;
 
@@ -108,6 +118,10 @@ export function GetConfig():Promise<config.AppConfig>;
 export function GetEnabledAgents():Promise<Array<domain.AgentProfile>>;
 
 export function GetGitConflictPending():Promise<boolean>;
+
+export function GetHookDetail(arg1:string):Promise<app.HookDetail>;
+
+export function GetHookDir(arg1:string):Promise<string>;
 
 export function GetLastBackupChanges():Promise<Array<domain.RemoteFile>>;
 
@@ -145,9 +159,13 @@ export function GetVaultStatus():Promise<vault.Status>;
 
 export function ImportAgentSubagent(arg1:string,arg2:string):Promise<string>;
 
+export function ImportHookPreset(arg1:string,arg2:boolean):Promise<app.HookSummary>;
+
 export function ImportLocal(arg1:string,arg2:string):Promise<domain.InstalledSkill>;
 
 export function ImportMCPFromAgents(arg1:app.ImportFromAgentCommand):Promise<app.ImportResult>;
+
+export function ImportStarHooks(arg1:Array<main.ImportStarHookItem>,arg2:boolean):Promise<app.AdoptResult>;
 
 export function ImportStarMCPServers(arg1:Array<main.ImportStarMCPItem>,arg2:boolean):Promise<app.ImportResult>;
 
@@ -165,6 +183,8 @@ export function InstallSubagentsToAgents(arg1:Array<string>,arg2:Array<string>):
 
 export function ListAgentSkills(arg1:string):Promise<Array<domain.AgentSkillEntry>>;
 
+export function ListAllStarHooks():Promise<Array<main.StarHookEntry>>;
+
 export function ListAllStarMCPServers():Promise<Array<main.StarMCPEntry>>;
 
 export function ListAllStarSkills():Promise<Array<skills.StarSkillEntry>>;
@@ -174,6 +194,16 @@ export function ListAllStarSubagents():Promise<Array<main.StarSubagentEntry>>;
 export function ListCategories():Promise<Array<string>>;
 
 export function ListCloudProviders():Promise<Array<Record<string, any>>>;
+
+export function ListHookCapabilities():Promise<Array<domain.AgentCapability>>;
+
+export function ListHookPresets():Promise<Array<domain.HookPreset>>;
+
+export function ListHookPushTargets():Promise<Array<app.TargetStatusView>>;
+
+export function ListHookScripts(arg1:string):Promise<Array<string>>;
+
+export function ListHooks():Promise<Array<app.HookSummary>>;
 
 export function ListMCPPushTargets():Promise<Array<app.TargetStatusView>>;
 
@@ -188,6 +218,8 @@ export function ListPromptCategories():Promise<Array<string>>;
 export function ListPrompts():Promise<Array<domain.Prompt>>;
 
 export function ListRemoteHosts():Promise<Array<domain.RemoteHostSummary>>;
+
+export function ListRepoStarHooks(arg1:string):Promise<Array<main.StarHookEntry>>;
 
 export function ListRepoStarMCPServers(arg1:string):Promise<Array<main.StarMCPEntry>>;
 
@@ -235,6 +267,8 @@ export function ParseMCPJSONSnippet(arg1:string):Promise<Array<app.ParsedSnippet
 
 export function PrepareImportPrompts():Promise<main.PromptImportPrepareResult>;
 
+export function PreviewPushHooksTarget(arg1:string):Promise<app.PushTargetResult>;
+
 export function PreviewPushMCPServers(arg1:app.PushCommand):Promise<app.PushPreview>;
 
 export function ProbeRemoteHostAgents(arg1:string):Promise<Array<domain.DiscoveredRemoteAgent>>;
@@ -243,11 +277,15 @@ export function PullFromAgent(arg1:string,arg2:Array<string>,arg3:string):Promis
 
 export function PullFromAgentForce(arg1:string,arg2:Array<string>,arg3:string):Promise<void>;
 
+export function PushHooksTarget(arg1:string,arg2:boolean):Promise<app.PushTargetResult>;
+
 export function PushMCPServers(arg1:app.PushCommand):Promise<Array<app.PushAgentResult>>;
 
 export function PushSelectedMemory(arg1:Array<string>,arg2:Array<string>,arg3:string):Promise<Array<main.PushResultDTO>>;
 
 export function ReadAgentSkillFile(arg1:string,arg2:string):Promise<string>;
+
+export function ReadHookScript(arg1:string,arg2:string):Promise<string>;
 
 export function ReadPersonaFile(arg1:string,arg2:string):Promise<string>;
 
@@ -285,6 +323,12 @@ export function RestoreFromCloud():Promise<void>;
 
 export function SaveConfig(arg1:config.AppConfig):Promise<void>;
 
+export function SaveHook(arg1:app.SaveHookCommand):Promise<app.HookSummary>;
+
+export function SaveHookScript(arg1:string,arg2:string,arg3:string):Promise<void>;
+
+export function SaveHookTargetConfig(arg1:string,arg2:boolean,arg3:boolean,arg4:Array<string>):Promise<void>;
+
 export function SaveMCPPushConfig(arg1:string,arg2:string,arg3:boolean):Promise<void>;
 
 export function SaveMCPServer(arg1:app.SaveServerCommand):Promise<app.ServerSummary>;
@@ -307,7 +351,13 @@ export function SaveRemoteHostAgents(arg1:string,arg2:Array<domain.RemoteAgentPr
 
 export function ScanAgentSkills(arg1:string):Promise<Array<domain.AgentSkillCandidate>>;
 
+export function ScanAllAgentHooks():Promise<Array<domain.ObservedNativeHook>>;
+
 export function ScanAllAgentMCPServers():Promise<Array<app.ScannedAgentServer>>;
+
+export function SetHookEnabled(arg1:string,arg2:boolean):Promise<app.HookSummary>;
+
+export function SetHookTargets(arg1:string,arg2:Array<string>):Promise<void>;
 
 export function SetMCPServerEnabled(arg1:string,arg2:boolean):Promise<app.ServerSummary>;
 

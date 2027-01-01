@@ -27,6 +27,9 @@
 16. [My Subagents](#16-my-subagents)
 17. [Headless Linux Web (Server Build)](#17-headless-linux-web-server-build)
 18. [My MCP](#18-my-mcp)
+19. [Personas & Master Password Vault](#19-personas--master-password-vault)
+20. [Remote Hosts & Remote Agents (SSH / SFTP)](#20-remote-hosts--remote-agents-ssh--sftp)
+21. [Hooks Management](#21-hooks-management)
 
 ---
 
@@ -40,6 +43,7 @@ A fixed left sidebar (w-56) provides navigation throughout the app.
 | `/` | Layers | Skills |
 | `/memory` | BrainCircuit | Memory |
 | `/mcp` | PlugZap | MCP |
+| `/hooks` | Webhook | Hooks |
 | `/subagents` | Bot | Subagents |
 | `/personas` | UserRoundCog | Personas |
 | `/prompts` | TerminalSquare | Prompts |
@@ -52,7 +56,7 @@ A fixed left sidebar (w-56) provides navigation throughout the app.
 - Top-left of sidebar: the `SkillFlow` wordmark frames the app icon inside a precision-bordered accent badge alongside the brand title.
 - Top-right of sidebar: **Languages** shortcut button; toggles immediately between **Chinese** and **English**, and persists the preference to `localStorage`.
 - Next to it: **Palette** theme selector menu; opens a glass dropdown listing all four Precision Craft themes (**Titanium**, **Forge**, **Telemetry**, and **Blueprint**) with live color swatches and an active check indicator.
-- Primary sidebar section lists the seven core navigation items in order: **Agents**, **Skills**, **Memory**, **MCP**, **Subagents**, **Prompts**, and **Starred Repos**.
+- Primary sidebar section lists the core navigation items in order: **Agents**, **Skills**, **Memory**, **MCP**, **Hooks**, **Subagents**, **Personas**, **Prompts**, and **Starred Repos**.
 - The lower utility section keeps **Cloud Backup**, **Settings**, and **Feedback**.
 - Legacy routes remain valid for compatibility:
   - `/sync/push` redirects to `/`
@@ -211,7 +215,7 @@ The standalone **Pull from Agents** page is no longer a primary navigation desti
 
 ## 5. Starred Repos
 
-Organize starred Git repositories across three built-in functional groups — **Skills**, **Subagents**, and **MCP** — plus any number of **user-created custom groups** for other repository collections. Every top-level group (both built-in and custom) supports **level-2 subgroups** for fine-grained classification, and every starred repository supports a **Markdown note / introduction** that syncs across devices. Direct push to agents remains intentionally disallowed from Starred Repos.
+Organize starred Git repositories across four built-in functional groups — **Skills**, **Subagents**, **MCP**, and **Hooks** — plus any number of **user-created custom groups** for other repository collections. Every top-level group (both built-in and custom) supports **level-2 subgroups** for fine-grained classification, and every starred repository supports a **Markdown note / introduction** that syncs across devices. Direct push to agents remains intentionally disallowed from Starred Repos.
 
 ### Top-Level Groups (Built-in + Custom)
 
@@ -220,6 +224,7 @@ Organize starred Git repositories across three built-in functional groups — **
 | **Skills** (`/starred`) | Recursively scans directories containing `SKILL.md` / `skill.md` (case-insensitive, including repo root and nested `plugins/<plugin>/skills/<name>` paths) | Imports to **My Skills** (`ImportStarSkills`) |
 | **Subagents** (`/starred/subagent`) | Recursively scans `.md` files with valid YAML frontmatter (`name` + `description`), skipping `SKILL.md` | Imports to **My Subagents** (`ImportStarSubagents`) |
 | **MCP** (`/starred/mcp`) | Discovers MCP server definitions from `.mcp.json` / `mcp.json` / dedicated MCP JSON files and fenced JSON code blocks containing `mcpServers` / `servers` / `mcp` inside Markdown files (e.g. `README.md`), stripping placeholder secret values automatically | Imports to **My MCP** (`ImportStarMCPServers`) |
+| **Hooks** (`/starred/hook`) | Scans `hook.json` bundles (with sibling `scripts/`) and `hooks.json` / `.claude/settings.json` hook collections, deduplicated via `git:<repo-source>#<subpath>` | Opens detail preview dialog before importing to **Hooks** (`ImportStarHooks`) |
 | **Custom Groups** (`/starred/<groupId>`) | Bookmark-only collection (no local `git clone` or scanner required) | Click any repo card to open its **Markdown Note** preview/editor drawer |
 
 - Click the **+** button next to the group tabs to create a new custom top-level group (`CreateStarRepoGroup`). When a custom group is active, open the **Manage current group** (`...`) menu next to the tabs to **Rename Group** (`RenameStarRepoGroup`) or **Delete Group** (`DeleteStarRepoGroup`, removing the group and its starred entries after confirmation). Built-in groups cannot be renamed or deleted.
@@ -390,7 +395,7 @@ Mirror your skill library, prompts, memories, subagents, MCP configs, and sync-s
 - Deleted entries show a deletion label instead of a file size.
 - Refresh reloads the latest in-memory backup result for the current app session.
 - Scrollable, max-height container.
-- **Unified backup scope** — backup always uses `AppDataDir` as the Git working root. Synced content lives there under `skills/`, `meta/`, `prompts/`, `memory/`, `subagents/`, and `mcp/`, while the local-only directories `cache/`, `runtime/`, `logs/`, `meta_local/`, `skill_update_backups/`, and `.git/`, plus every `*local.json` file such as `config_local.json`, `star_repos_local.json`, and `agent_installs_local.json`, are excluded. The starred-repo clone cache at `repoCacheDir` is local-only and never part of backup scope.
+- **Unified backup scope** — backup always uses `AppDataDir` as the Git working root. Synced content lives there under `skills/`, `meta/`, `prompts/`, `memory/`, `subagents/`, `mcp/`, `hooks/`, `personas/`, and `hosts/`, while the local-only directories `cache/`, `runtime/`, `logs/`, `meta_local/`, `skill_update_backups/`, and `.git/`, plus every `*local.json` file such as `config_local.json`, `star_repos_local.json`, `agent_installs_local.json`, and `hooks_local.json`, are excluded. The starred-repo clone cache at `repoCacheDir` is local-only and never part of backup scope.
 - **Portable synced paths** — local paths persisted inside synced metadata (such as `meta/*.json`) are stored as forward-slash relative paths under `AppDataDir`, so restores continue to work across macOS, Windows, and Linux.
 - **Local-only volatile skill metadata** — high-churn per-skill check timestamps (`LastCheckedAt`) are stored in local-only `meta_local/*.local.json` overlays, so they do not create cross-device git merge churn.
 - **Local-only starred-repo sync runtime state** — per-repo `lastSync` and `syncError` are stored in local-only `star_repos_local.json`, so background sync attempts on one device do not churn synced repo metadata on other devices.
@@ -409,6 +414,7 @@ Triggering mutations (when cloud backup is enabled):
 - Memory edits and module mutations
 - Subagent import / sync / delete and starred subagent import
 - MCP server create / update / delete / scan-adopt and starred MCP import
+- Hook create / update / delete / preset import / adopt / script edits and starred hook import
 
 Progress events surface in the UI via the Wails / daemon event stream (`backup.progress`, `backup.completed`, `backup.failed`).
 
@@ -455,6 +461,7 @@ For each built-in or custom agent:
 | **Rules directory** | Path to the agent's rules directory. Built-in agents without a first-party rules-directory concept, such as Copilot, Pi, and DeepSeek Harness, keep this field empty by default |
 | **Subagent directory** | Path to the agent's markdown persona directory |
 | **MCP config file** | Path to the agent's global MCP config file (built-in defaults: `~/.claude.json`, `~/.gemini/config/mcp_config.json`, `~/.codex/config.toml`, `~/.config/opencode/opencode.json`, `~/.copilot/mcp-config.json`, `~/.openclaw/openclaw.json`, `~/.pi/agent/mcp.json`; DeepSeek Harness has no first-party MCP config file and defaults to empty; custom agents become MCP distribution targets once filled in) |
+| **Hooks config file** | Path to the agent's hooks config file (`hooksConfigPath`; built-in defaults: `~/.claude/settings.json`, `~/.config/opencode/opencode.json`, `~/.codex/hooks.json`, `~/.copilot/hooks/sf-managed.json`, `~/.gemini/hooks.json`, `~/.openclaw/openclaw.json`; Pi and DeepSeek Harness default to empty; custom agents become Hooks distribution targets once filled in) |
 | **Delete agent** (custom agents only) | Removes the custom agent entry |
 
 **Add Custom Agent** entry point (dashed border):
@@ -465,7 +472,7 @@ For each built-in or custom agent:
   - initial skill path (`pushDir`) and optional extra scan paths (`scanDirs`)
   - memory file (`memoryPath`) and rules directory (`rulesDir`)
   - optional subagent directory (`agentsDir`)
-  - optional MCP config file (`mcpConfigPath`)
+  - optional MCP config file (`mcpConfigPath`) and hooks config file (`hooksConfigPath`)
 - Creating the agent seeds `scanDirs` with the initial skill path (plus any extra scan paths entered in the modal), and additional scan paths can also be edited later on the agent card inside **Skill Paths**.
 - The dialog updates the current in-memory Settings draft; final persistence still happens through **Save Settings**.
 
@@ -1084,19 +1091,51 @@ Manage AI coding agents and personas hosted on remote Linux, macOS, and Windows 
 - **Add / Edit / Hide Remote Host**: Accessible from the bottom of the **Agents** sidebar (`+ Add Remote Host`) or **Settings → Agents → Remote Hosts**. In Settings, each remote host can also be toggled **Hide / Show** (`hosts/hosts_local.json`, local-only and never synced to other devices) to hide it from the sidebar and target lists on the current device.
 - **Two-step Wizard**:
   1. **SSH Connection & Auth**: Configure Host/Port/User, optional `ProxyJump` bastion, and authentication mode: System SSH Agent (`ssh_agent`), `~/.ssh/config` alias (`ssh_config`), controller-local private key file (`local_key_file`), or Master Password Vault-encrypted private key PEM (`vault_key`) / password (`vault_password`). Sensitive credentials are stored encrypted in `<AppDataDir>/hosts/hosts_secrets.sfenc` using `core/platform/vault` and never touch disk in plaintext.
-  2. **Probe & Configure Agents**: Automatically detects the remote OS, `$HOME`, and installed built-in agents (Claude Code, OpenCode, Codex, Antigravity, OpenClaw, Copilot, Pi, DeepSeek Harness), supports adding/removing custom remote agents, and lets you configure all remote paths (`PushDir`, `ScanDirs`, `MemoryPath`, `RulesDir`, `AgentsDir`, `MCPConfigPath`).
+  2. **Probe & Configure Agents**: Automatically detects the remote OS, `$HOME`, and installed built-in agents (Claude Code, OpenCode, Codex, Antigravity, OpenClaw, Copilot, Pi, DeepSeek Harness), supports adding/removing custom remote agents, and lets you configure all remote paths (`PushDir`, `ScanDirs`, `MemoryPath`, `RulesDir`, `AgentsDir`, `MCPConfigPath`, `HooksConfigPath`).
 - **TOFU Host Key Verification**: First connections require explicit confirmation of the remote SSH public key fingerprint (`HostKeyUntrustedError`); unexpected fingerprint changes are blocked with a security warning (`HostKeyMismatchError`). Trusted fingerprints are saved locally in `hosts/hosts_local.json`.
 
 ### Unified Multi-Host Management Across All Five Resource Domains
 
-- **Remote State Single Source of Truth**: Each managed remote host stores its non-secret management state (installed skills & content hashes, memory push mode/hashes, managed subagents, managed MCP keys, and remote Persona three-way sync baselines) at `<remoteHome>/.skillflow/managed_state.json` using atomic rename + revision checks, so multiple controller machines share consistent state automatically. A read-only cache snapshot is kept locally in `cache/remote_hosts/<hostId>.json` so disconnected hosts never block UI startup.
+- **Remote State Single Source of Truth**: Each managed remote host stores its non-secret management state (installed skills & content hashes, memory push mode/hashes, managed subagents, managed MCP keys, managed Hook targets/signatures in `hookStates`, and remote Persona three-way sync baselines) at `<remoteHome>/.skillflow/managed_state.json` (`0600`) using atomic rename + revision checks, so multiple controller machines share consistent state automatically. A read-only cache snapshot is kept locally in `cache/remote_hosts/<hostId>.json` so disconnected hosts never block UI startup.
 - **Skills**: Remote skill installs always use `copy` mode (atomic staged directory swap over SFTP). Library updates mark remote copies as **Outdated** when `ContentHash` diverges and provide a one-click **Sync N outdated skill(s)** action per host. Supports remote scanning, previewing `SKILL.md`, deleting, and pulling skills back to the local library.
 - **Memory**: Remote agents appear in **My Memory** alongside local agents and support lossless **Merge** (`<skillflow-managed>` / `<skillflow-module>` blocks, including Antigravity `trigger: always_on` frontmatter), **Takeover**, and live inspection in **Agents → Memory**.
 - **Subagents**: Install, uninstall, preview, and import Markdown subagents directly on remote hosts via grouped target dialogs.
 - **MCP**: Pushes unified ready MCP definitions to remote agent config files (JSON, JSON5, Codex TOML) with lossless subtree merging and controller-local pre-write backups under `runtime/mcp-backups/<hostId>/`.
+- **Hooks**: Syncs hook bundle scripts to `<remoteHome>/.skillflow/hooks/<hookID>/scripts/` (with stale-script pruning and POSIX `0755` permissions), compiles & merges target agent hook configs (including OpenCode bridge sidecar upload/cleanup), and tracks `hookStates` in remote `managed_state.json`.
 - **Personas (Multi-Host Bindings)**: Discover and adopt remote Orca, OpenClaw, and Hermes personas from the **Personas → Discover** host selector, or bind any existing persona to one or more remote hosts in the persona detail dialog. Remote three-way bidirectional sync runs with Vault encryption/decryption strictly in controller memory (`*.sfenc` in Mirror, plaintext on remote) and stores shared sync baselines in remote `managed_state.json`.
 - **Real-time Events**: Emits `remote.host.status_changed`, `remote.op.progress`, and `remote.op.completed` identically on desktop and headless Web (`/events`).
 
 ---
 
-*Last updated: 2026-12-20*
+## 21. Hooks Management
+
+Manage deterministic AI coding agent lifecycle hooks across **Windows desktop**, **macOS desktop**, and **Linux headless Web (`-tags server`)**, covering local agents and SSH/SFTP remote hosts.
+
+### Unified Hook Library & Built-in Presets
+
+- **Canonical Hook Definition**: Define hooks once using canonical lifecycle events (`session_start`, `session_end`, `user_prompt_submit`, `pre_tool_use`, `post_tool_use`, `permission_request`, `stop`, `error`), semantic tool capabilities (`shell`, `file_write`, `file_read`, `mcp`, auto-expanded at compile time into native agent tool regexes) plus optional native matcher regex, handlers (`command`, `http`, `prompt`), and optional per-agent `AgentOverrides` (in-page collapsible editor).
+- **Bundle Scripts (`${HOOK_DIR}/scripts/`)**: Each hook bundle lives under `<AppDataDir>/hooks/<id>/` with an optional `scripts/` folder synced across devices (built-in presets ship both `.sh` and `.ps1` companion scripts for POSIX + Windows parity). Create, edit, upload (up to 512 KB text), or delete scripts directly from the UI. Desktop offers **Open Folder** (`shell.OpenPath`), while Linux Web offers **Copy Server Path** alongside full in-browser script editing and file upload.
+- **Built-in Presets**: One-click import for **Secret Guard** (`pre_tool_use`, blocks leaked keys/tokens with `exit 2`), **Dangerous Shell Guard** (`pre_tool_use`, blocks destructive shell commands with `exit 2`), **Auto-Format on Write** (`post_tool_use`), and **Session Completion Log** (`stop`).
+- **Starred Hook Repositories**: Starred Repos includes a built-in **Hooks** group (`kind: "hook"`) that scans cloned repositories for `hook.json` bundles (with sibling `scripts/`) and `hooks.json` / `.claude/settings.json` hook collections, deduplicated via canonical `git:<repo-source>#<subpath>` keys, with a detail preview dialog before importing.
+
+### Vault Secrets & Security Disclosure
+
+- **Encrypted Sync Storage**: Secret environment variables and HTTP headers are encrypted with the shared Master Password Vault (`core/platform/vault`) into `<AppDataDir>/hooks/<id>/secrets.sfenc` using relative-path AAD (`hooks/<id>/secrets.sfenc`) for seamless cross-host restoration. Users can unlock or initialize the Vault directly inline via **VaultDialog**, and secret inputs are masked by default with a **Show / Hide secrets** toggle.
+- **Explicit Push Disclosure & Controls**: Pushing a hook with secrets writes decrypted values to the target agent's native configuration file (outside `AppDataDir`, same boundary as MCP/Personas). The UI displays an explicit notice (plus an additional remote-host disk notice), provides a per-target **Allow Secrets** toggle (emitting `secret_push_blocked` when off), and automatically preserves previously pushed secret hooks untouched when the Vault is locked (emitting `vault_locked` without blocking non-secret hooks).
+
+### Surgical Reconcile, Closed-Loop Adopt & Drift Detection
+
+- **Entry-Level Lossless Merge**: SkillFlow tracks managed hook signatures per agent inside device-local `hooks_local.json` (or `<remoteHome>/.skillflow/managed_state.json` on remote hosts) without injecting non-standard keys into agent configs. Unmanaged user hooks and unrelated top-level config keys (such as `mcp` in `opencode.json` / `openclaw.json`) are preserved, protected by shared `configfile.WithPathLock` and atomic backups (OpenClaw JSON5 is read and written back as formatted standard JSON — entry-level lossless, text-level normalized).
+- **Closed-Loop Adopt**: Scan local agents for unmanaged native hooks and import them in one click (automatically bundling local home-directory script files into `${HOOK_DIR}/scripts/`). Adoption immediately registers the original native signature as managed and selects the hook on that target so the next reconcile replaces it cleanly in place with zero duplicate execution.
+- **Drift Detection**: If a previously managed hook is manually modified in the target agent's config file, SkillFlow detects the drift, preserves the user's edit without duplicating the hook, and surfaces a **Force Overwrite Drift** confirmation action.
+- **Multi-Agent Adapters & Maturity Badges**: Supports **Claude Code** (Verified), **OpenCode** (Verified shared TypeScript SDK bridge `plugins/skillflow-hooks.ts` + `sf-hooks-manifest.json`, registered in `opencode.json`), **Custom** (Verified Standard JSON), **Antigravity / Codex / Copilot / OpenClaw** (Experimental), and marks **Pi / DeepSeek Harness** as **Unsupported** with an explicit **No blocking protection** indicator in the UI.
+- **Push Semantics & Remote Hosts**: Each local and remote target supports **Auto Push** and manual **Push** (`neverPushed` / `pendingPush` / `synced` / `error` / `unsupported`), plus live native config inspection (**Inspect Config**). Newly synced devices default to opt-in (unselected, `autoPush: false`). Remote pushes mirror bundle `scripts/` over SFTP with stale-script pruning (setting executable bits on POSIX and skipping exec bits on remote Windows) and update `managed_state.json` (`0600`) with revision optimistic locking.
+
+### Dry-Run Sandbox
+
+- Execute `command` hooks locally on the SkillFlow daemon/server host in an isolated temporary directory (`os.MkdirTemp`) with minimal OS-aware environment variables (preserving Windows system variables), hard timeout cap (`min(timeoutSec, 30)s`), rate limiting, and automatic `[REDACTED]` masking of unlocked secret values.
+- `http` hooks default to static validation (`executeHttp: false`) with an opt-in checkbox for live HTTP POST testing; `prompt` hooks run static validation and render a simulated preview.
+
+---
+
+*Last updated: 2026-12-31*

@@ -2,12 +2,16 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
+	hookapp "github.com/shinerio/skillflow/core/hookcatalog/app"
+	hookdomain "github.com/shinerio/skillflow/core/hookcatalog/domain"
+	hookdiscovery "github.com/shinerio/skillflow/core/hookcatalog/infra/discovery"
 	mcpapp "github.com/shinerio/skillflow/core/mcpcatalog/app"
 	mcpdomain "github.com/shinerio/skillflow/core/mcpcatalog/domain"
 	mcpdiscovery "github.com/shinerio/skillflow/core/mcpcatalog/infra/discovery"
@@ -57,6 +61,32 @@ type StarMCPEntry struct {
 }
 
 type ImportStarMCPItem struct {
+	RepoURL     string `json:"repoUrl"`
+	CandidateID string `json:"candidateId"`
+}
+
+type StarHookEntry struct {
+	ID           string   `json:"id"`
+	HookID       string   `json:"hookId"`
+	Name         string   `json:"name"`
+	Description  string   `json:"description,omitempty"`
+	Category     string   `json:"category"`
+	Event        string   `json:"event"`
+	HandlerType  string   `json:"handlerType"`
+	Command      string   `json:"command,omitempty"`
+	URL          string   `json:"url,omitempty"`
+	ScriptCount  int      `json:"scriptCount"`
+	Path         string   `json:"path"`
+	SubPath      string   `json:"subPath"`
+	RepoURL      string   `json:"repoUrl"`
+	RepoName     string   `json:"repoName"`
+	Source       string   `json:"source"`
+	LogicalKey   string   `json:"logicalKey"`
+	Imported     bool     `json:"imported"`
+	PushedAgents []string `json:"pushedAgents,omitempty"`
+}
+
+type ImportStarHookItem struct {
 	RepoURL     string `json:"repoUrl"`
 	CandidateID string `json:"candidateId"`
 }
@@ -625,6 +655,180 @@ func (a *App) ImportStarMCPServers(items []ImportStarMCPItem, overwrite bool) (*
 		a.scheduleAutoBackup()
 	}
 	a.logInfof("import star mcp servers completed: imported=%d skipped=%d", res.Imported, res.Skipped)
+	return res, nil
+}
+
+func (a *App) ListAllStarHooks() ([]StarHookEntry, error) {
+	repos, err := a.newSkillsourceService().ListStarReposByKind(sourcedomain.StarRepoKindHook)
+	if err != nil {
+		return nil, err
+	}
+	return a.scanStarHookRepos(repos)
+}
+
+func (a *App) ListRepoStarHooks(repoURL string) ([]StarHookEntry, error) {
+	repos, err := a.newSkillsourceService().ListStarReposByKind(sourcedomain.StarRepoKindHook)
+	if err != nil {
+		return nil, err
+	}
+	for _, repo := range repos {
+		if platformgit.SameRepo(repo.URL, repoURL) {
+			return a.scanStarHookRepos([]sourcedomain.StarRepo{repo})
+		}
+	}
+	return []StarHookEntry{}, nil
+}
+
+func (a *App) scanStarHookRepos(repos []sourcedomain.StarRepo) ([]StarHookEntry, error) {
+	if len(repos) == 0 {
+		return []StarHookEntry{}, nil
+	}
+	hookSvc, targets, err := a.hookServiceAndTargets()
+	if err != nil {
+		return nil, err
+	}
+	existing, err := hookSvc.ListHooks(targets)
+	if err != nil {
+		return nil, err
+	}
+	a.remoteHooksOps().EnrichHookSummaries(existing)
+	existingByLogical := make(map[string]*hookapp.HookSummary, len(existing))
+	existingByID := make(map[string]*hookapp.HookSummary, len(existing))
+	for _, h := range existing {
+		if h.LogicalKey != "" {
+			existingByLogical[h.LogicalKey] = h
+		}
+		existingByID[h.ID] = h
+	}
+
+	scanner := hookdiscovery.NewRepoScanner()
+	maxDepth := a.repoScanMaxDepth()
+	entries := make([]StarHookEntry, 0)
+	for _, repo := range repos {
+		candidates, scanErr := scanner.ScanRepo(repo.LocalDir, repo.Source, repo.URL, maxDepth)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		for _, cand := range candidates {
+			matched := existingByLogical[cand.LogicalKey]
+			if matched == nil {
+				matched = existingByID[cand.Hook.ID]
+			}
+			imported := matched != nil
+			var pushedAgents []string
+			if matched != nil {
+				pushedAgents = append([]string(nil), matched.PushedAgents...)
+			}
+			entries = append(entries, StarHookEntry{
+				ID:           cand.CandidateID,
+				HookID:       cand.Hook.ID,
+				Name:         cand.Hook.Name,
+				Description:  cand.Hook.Description,
+				Category:     cand.Hook.Category,
+				Event:        string(cand.Hook.Event),
+				HandlerType:  string(cand.Hook.Handler.Type),
+				Command:      cand.Hook.Handler.Command,
+				URL:          cand.Hook.Handler.URL,
+				ScriptCount:  len(cand.Scripts),
+				Path:         cand.FilePath,
+				SubPath:      cand.SubPath,
+				RepoURL:      repo.URL,
+				RepoName:     repo.Name,
+				Source:       repo.Source,
+				LogicalKey:   cand.LogicalKey,
+				Imported:     imported,
+				PushedAgents: pushedAgents,
+			})
+		}
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		ni := strings.ToLower(entries[i].Name)
+		nj := strings.ToLower(entries[j].Name)
+		if ni != nj {
+			return ni < nj
+		}
+		if entries[i].RepoName != entries[j].RepoName {
+			return entries[i].RepoName < entries[j].RepoName
+		}
+		return entries[i].ID < entries[j].ID
+	})
+	return entries, nil
+}
+
+func (a *App) ImportStarHooks(items []ImportStarHookItem, overwrite bool) (*hookapp.AdoptResult, error) {
+	a.logInfof("import star hooks started: count=%d overwrite=%t", len(items), overwrite)
+	if len(items) == 0 {
+		return &hookapp.AdoptResult{}, nil
+	}
+	repos, err := a.newSkillsourceService().ListStarReposByKind(sourcedomain.StarRepoKindHook)
+	if err != nil {
+		a.logErrorf("import star hooks failed: %v", err)
+		return nil, err
+	}
+	hookSvc, _, err := a.hookServiceAndTargets()
+	if err != nil {
+		a.logErrorf("import star hooks failed: %v", err)
+		return nil, err
+	}
+
+	wantedByRepo := make(map[string]map[string]struct{})
+	repoOrder := make([]string, 0)
+	for _, item := range items {
+		rURL := strings.TrimSpace(item.RepoURL)
+		cid := strings.TrimSpace(item.CandidateID)
+		if rURL == "" || cid == "" {
+			continue
+		}
+		if _, exists := wantedByRepo[rURL]; !exists {
+			wantedByRepo[rURL] = make(map[string]struct{})
+			repoOrder = append(repoOrder, rURL)
+		}
+		wantedByRepo[rURL][cid] = struct{}{}
+	}
+
+	scanner := hookdiscovery.NewRepoScanner()
+	maxDepth := a.repoScanMaxDepth()
+	res := &hookapp.AdoptResult{}
+	for _, repoURL := range repoOrder {
+		var matched *sourcedomain.StarRepo
+		for i := range repos {
+			if platformgit.SameRepo(repos[i].URL, repoURL) {
+				matched = &repos[i]
+				break
+			}
+		}
+		if matched == nil {
+			err := fmt.Errorf("starred hook repo not found: %s", repoURL)
+			a.logErrorf("import star hooks failed: repo=%s err=%v", repoURL, err)
+			return nil, err
+		}
+		candidates, scanErr := scanner.ScanRepo(matched.LocalDir, matched.Source, matched.URL, maxDepth)
+		if scanErr != nil {
+			a.logErrorf("import star hooks failed: repo=%s err=%v", repoURL, scanErr)
+			return nil, scanErr
+		}
+		wanted := wantedByRepo[repoURL]
+		for _, cand := range candidates {
+			if _, ok := wanted[cand.CandidateID]; !ok {
+				continue
+			}
+			saved, impErr := hookSvc.ImportHookBundle(cand.Hook, cand.Scripts, overwrite)
+			if impErr != nil {
+				if !overwrite && errors.Is(impErr, hookdomain.ErrHookExists) {
+					res.Skipped++
+					continue
+				}
+				a.logErrorf("import star hook failed: repo=%s candidate=%s err=%v", repoURL, cand.CandidateID, impErr)
+				return res, impErr
+			}
+			res.Imported++
+			res.HookIDs = append(res.HookIDs, saved.ID)
+		}
+	}
+	if res.Imported > 0 {
+		a.scheduleAutoBackup()
+	}
+	a.logInfof("import star hooks completed: imported=%d skipped=%d", res.Imported, res.Skipped)
 	return res, nil
 }
 

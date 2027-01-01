@@ -9,10 +9,11 @@
 | `memorycatalog` | 核心域 | 主记忆与模块记忆、各智能体自动同步配置，以及受管记忆与规则文件分发 |
 | `subagentcatalog` | 核心域 | 子代理角色库，及其向各智能体 persona 目录的安装/卸载 |
 | `mcpcatalog` | 核心域 | MCP 服务定义库、本地敏感密钥门禁，以及向各智能体全局配置文件的无损合并与反向纳管 |
+| `hookcatalog` | 核心域 | 统一生命周期 Hook 库、基于 Vault 的密文变量与配套脚本、多智能体无损编译/收编/漂移检测，以及沙箱试运行 |
 | `personacatalog` | 核心域 | 独立数字分身（Orca bots、OpenClaw workspace、Hermes profile 与自定义目录）、三方双向同步、冲突解决，以及借助 `core/platform/vault` 实现的敏感配置加密镜像 |
 | `agentintegration` | 核心域 | Agent 定义、技能安装/卸载（软链接或拷贝）与拉取语义，以及本机安装记录 |
 | `remotehost` | 核心域 | 远程 SSH/SFTP 主机拓扑、经 Vault 加密的 SSH 凭据、TOFU 公钥指纹校验、远端环境/智能体探测，以及远端 `managed_state.json` 单一状态真相源读写 |
-| `skillsource` | 支撑域 | 被跟踪的仓库（`skill` / `subagent` / `mcp`）、逻辑 SkillSource 与来源发现状态 |
+| `skillsource` | 支撑域 | 被跟踪的仓库（`skill` / `subagent` / `mcp` / `hook`）、逻辑 SkillSource 与来源发现状态 |
 | `backup` | 支撑域 | 备份与恢复规划 |
 
 `Settings`、`Dashboard`、`My Agents` 等页面都不是 bounded context，它们只是组合后的读视图。
@@ -196,6 +197,46 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 - `TargetStatusView`
 - `AgentMCPPreview`
 
+## `hookcatalog`
+
+### 职责
+
+- 拥有可同步的统一 Hook 定义库（`hooks/index.json`、`hooks/<id>/hook.json`、`hooks/<id>/scripts/*`）以及经 Vault 加密的密文载荷（`hooks/<id>/secrets.sfenc`，相对路径 AAD）
+- 拥有仅本机保存的每 Agent 分发状态（`hooks_local.json`：`autoPush`、`allowSecretPush`、`selectedHookIds`、按 Agent 隔离的 `managedSignatures`、推送哈希及兼容性/Vault 告警）
+- 将规范生命周期事件与语义工具能力（`shell`、`file_write`、`file_read`、`mcp`）编译下发至 Claude Code、OpenCode（共享 TypeScript SDK 桥接插件）、Antigravity、Codex、Copilot、OpenClaw（JSON5 读/标准 JSON 写）与自定义 Agent
+- 执行零侵入条目级无损合并（保留用户手写 Hook 与 Vault 锁定期间的既有托管 Hook）、闭环收编（Adopt）、漂移冲突检测与隔离沙箱 Dry-Run 试运行
+- 扫描仓库目录中的 `hook.json` Bundle 与 `hooks.json` / `.claude/settings.json` Hook 集合
+
+### 聚合根
+
+- `Hook`
+
+### 关键值对象
+
+- `HookEvent`（`session_start` | `session_end` | `user_prompt_submit` | `pre_tool_use` | `post_tool_use` | `permission_request` | `stop` | `error`）
+- `HookMatcher`（`Capabilities`、`Pattern`）
+- `HookHandler`（`command` | `http` | `prompt`）
+- `AgentHookOverride`
+- `AgentCapability`（`verified` | `experimental` | `unsupported`）
+- `ManagedSignature`
+- `DriftConflict`
+- `CompatibilityWarning`
+- `DryRunRequest` / `DryRunResult`
+
+### 领域规则
+
+- 可同步的 `hook.json` 禁止持久化机器特定用户主目录绝对路径，配套脚本统一通过 `${HOOK_DIR}/scripts/...` 引用
+- 密文环境变量与请求头键从明文 `hook.json` 剔除，经 `core/platform/vault` 加密存入 `secrets.sfenc`；Vault 锁定时既有托管密文 Hook 保持原样不卸载，并跳过本次更新且标记 `vault_locked`
+- `app` 层仅依赖 `domain` 与 `app/port/{repository,gateway}`（`AdapterRegistry` 接口），不直接依赖具体 `infra` 适配器
+
+### 对外发布语言
+
+- `HookSummary`
+- `HookDetail`
+- `TargetStatusView`
+- `AgentHooksPreview`
+- `PushTargetResult`
+
 ## `agentintegration`
 
 ### 职责
@@ -258,21 +299,21 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 
 ### 职责
 
-- 拥有收藏仓库一级分组（内置 `skill`、`subagent`、`mcp` 以及用户自定义分组）及其二级分组（`SubGroups`）
+- 拥有收藏仓库一级分组（内置 `skill`、`subagent`、`mcp`、`hook` 以及用户自定义分组）及其二级分组（`SubGroups`）
 - 拥有收藏仓库（`StarRepo`），包含所属二级分组与 Markdown 笔记介绍
 - 拥有从被跟踪技能仓库派生出的逻辑 SkillSource
 - 拥有来源同步状态（针对需要本地克隆的内置分组）
-- 拥有来源侧候选内容发现结果（技能、子代理与 MCP 服务）
+- 拥有来源侧候选内容发现结果（技能、子代理、MCP 服务与 Hook）
 - 为来源驱动的已安装技能提供版本线索
 
 ### 聚合根
 
 - `StarRepoCatalog`（`Groups []StarRepoGroup` + `Repos []StarRepo`）
-- `StarRepo`（携带 `Kind`：`skill` | `subagent` | `mcp` | 自定义分组 ID、`SubGroup`、`Note`）
+- `StarRepo`（携带 `Kind`：`skill` | `subagent` | `mcp` | `hook` | 自定义分组 ID、`SubGroup`、`Note`）
 
 ### 关键值对象
 
-- `StarRepoKind`（`skill` | `subagent` | `mcp` | 自定义分组 ID）
+- `StarRepoKind`（`skill` | `subagent` | `mcp` | `hook` | 自定义分组 ID）
 - `StarRepoGroup`（`ID`、`Name`、`Builtin`、`SubGroups`）
 - `RepoSource`
 - `SourceSubPath`
@@ -285,7 +326,7 @@ tray、窗口状态、开机自启、单实例、应用更新等壳层关注点�
 
 - 该上下文不拥有收藏库内的已安装真相（技能、子代理或 MCP 服务）
 - `StarRepo` 表示某个一级分组（`Kind`）下的收藏仓库，可携带二级分组与 Markdown 笔记；同一个仓库地址可在多个一级分组下独立收藏
-- 内置分组（`skill`、`subagent`、`mcp`）共享同一份 `repoCacheDir` 本地克隆缓存；自定义分组属于轻量书签与笔记，不执行本地克隆
+- 内置分组（`skill`、`subagent`、`mcp`、`hook`）共享同一份 `repoCacheDir` 本地克隆缓存；自定义分组属于轻量书签与笔记，不执行本地克隆
 - `SkillSource` 表示一个由 `repo + subpath` 唯一标识的逻辑技能来源
 - 一个内置分组的 `StarRepo` 可以暴露多个发现条目
 - 一个已安装逻辑 Skill 应只对应一个 `SkillSource`
@@ -410,4 +451,4 @@ orchestration 按 `skillID` 串行化操作，保证强制更新（含 24h 定�
 - Settings
 - 带安装状态与已安装智能体（安装记录）覆盖的来源候选技能列表
 
-*最后更新：2026-12-13*
+*最后更新：2026-12-31*

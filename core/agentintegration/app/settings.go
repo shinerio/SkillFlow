@@ -26,9 +26,10 @@ type LocalAgentSettings struct {
 	PushDir       string   `json:"pushDir"`
 	MemoryPath    string   `json:"memoryPath"`
 	RulesDir      string   `json:"rulesDir"`
-	AgentsDir     string   `json:"agentsDir"`
-	MCPConfigPath string   `json:"mcpConfigPath"`
-	Custom        bool     `json:"custom"`
+	AgentsDir       string   `json:"agentsDir"`
+	MCPConfigPath   string   `json:"mcpConfigPath"`
+	HooksConfigPath string   `json:"hooksConfigPath"`
+	Custom          bool     `json:"custom"`
 	Enabled       bool     `json:"enabled"`
 }
 
@@ -75,8 +76,9 @@ func DefaultLocalSettings() LocalSettings {
 			PushDir:       profile.PushDir,
 			MemoryPath:    profile.MemoryPath,
 			RulesDir:      profile.RulesDir,
-			AgentsDir:     profile.AgentsDir,
-			MCPConfigPath: profile.MCPConfigPath,
+			AgentsDir:       profile.AgentsDir,
+			MCPConfigPath:   profile.MCPConfigPath,
+			HooksConfigPath: profile.HooksConfigPath,
 		})
 	}
 	return LocalSettings{

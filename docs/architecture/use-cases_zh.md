@@ -147,6 +147,30 @@
 - `mcp/servers.json` 保存可同步的服务定义；`mcp/mcp_local.json` 保存本机密钥、各智能体推送模式（`merge` | `takeover`）与 `managedServers` 托管清单
 - 必填本机密钥未补齐的服务会被门禁拦截（`IsReadyToPush == false`），不会写入任何智能体配置文件
 
+## `hookcatalog`
+
+### Commands
+
+- `SaveHook` / `DeleteHook` / `SetHookEnabled`
+- `ImportPreset` / `ImportHookBundle`
+- `SaveScript` / `DeleteScript`
+- `SaveTargetConfig` / `SetHookTargets`
+- `PushTarget` / `SyncAutoPushTargets`
+- `AdoptAgentHooks`
+- `DryRunHook`
+
+### Queries
+
+- `ListHooks` / `GetHookDetail` / `ListPresets` / `ListCapabilities`
+- `ListScripts` / `ReadScript` / `GetHookDir`
+- `ListTargetStatuses` / `PreviewPushTarget`
+- `ScanAllAgents` / `GetAgentPreview`
+
+### 说明
+
+- `hooks/` 保存可同步规则定义、配套脚本与 Vault 密文 `secrets.sfenc`；`hooks_local.json` 保存本机每 Agent 勾选、`autoPush`、`allowSecretPush` 与 `managedSignatures`
+- 远程 SSH/SFTP Hook 下发、带过期清理的脚本镜像与远端 `managed_state.json` 协调位于 `core/orchestration/remote_hooks.go`
+
 ## `agentintegration`
 
 ### Commands
@@ -204,12 +228,13 @@
 - `ListSourceSkillCandidates`
 - `ListSourceSubagentCandidates`
 - `ListSourceMCPServerCandidates`
+- `ListSourceHookCandidates`
 
 ### 说明
 
-- `StarRepo` 是仓库级模型（按 `Kind` 区分：`skill` | `subagent` | `mcp`）
+- `StarRepo` 是仓库级模型（按 `Kind` 区分：`skill` | `subagent` | `mcp` | `hook`）
 - `SkillSource` 是由 `repo + subpath` 标识的概念级技能来源模型
-- 仓库收藏导入（`ImportStarSkills`、`ImportStarSubagents`、`ImportStarMCPServers`）仅导入对应收藏库上下文，绝不直接推送到智能体
+- 仓库收藏导入（`ImportStarSkills`、`ImportStarSubagents`、`ImportStarMCPServers`、`ImportStarHooks`）仅导入对应收藏库上下文，绝不直接推送到智能体
 - 来源候选条目的已安装/已导入状态，应通过 `skillsource` 与 `skillcatalog`、`agentintegration` 的 published language 组合得出，通常由 read model 负责
 
 ## `backup`
@@ -408,6 +433,7 @@ Prompt、Memory、Subagent、MCP 与收藏仓库存储保持在该门面之外�
 - `SaveMainMemory` / `BatchPushMemories` -> `memorycatalog/app`
 - `InstallSubagentsToAgents` / `SyncBuiltinSubagents` -> `subagentcatalog/app`
 - `CreateMCPServer` / `PushMCPToAgent` -> `mcpcatalog/app`
+- `SaveHook` / `PushHooksTarget` / `AdoptAgentHooks` / `DryRunHook` -> `hookcatalog/app`（远程主机走 `orchestration.RemoteHooksOps`）
 - `CheckAppUpdateAndNotify` -> 壳层 / platform update service
 - `GetWebAccessSettings` / `SetWebAccessToken` / `ListServerDirectory`（`app_web.go`）-> 仅服务端使用的 Web 桥接方法
 
@@ -418,4 +444,4 @@ Prompt、Memory、Subagent、MCP 与收藏仓库存储保持在该门面之外�
 - 跨上下文写流程必须显式存在
 - UI 文案如 `imported` 可以与内部语义 `installed` 不同，但这种映射不属于领域层
 
-*最后更新：2026-12-13*
+*最后更新：2026-12-31*

@@ -65,7 +65,7 @@ func Save(ctx context.Context, rfs hostfs.FS, st *domain.RemoteManagedState, exp
 	data = append(data, '\n')
 
 	p := StateFilePath(rfs)
-	if err := rfs.WriteFileAtomic(ctx, p, data, 0644); err != nil {
+	if err := rfs.WriteFileAtomic(ctx, p, data, 0600); err != nil {
 		return nil, fmt.Errorf("write remote managed state %s: %w", p, err)
 	}
 	return st, nil

@@ -94,6 +94,7 @@ test('validateRemoteCustomAgentDraft and buildRemoteCustomAgentProfile validate 
     rulesDir: ' ~/.my/rules ',
     agentsDir: ' ~/.my/agents ',
     mcpConfigPath: ' ~/.my/mcp.json ',
+    hooksConfigPath: ' ~/.my/hooks.json ',
   }
   assert.deepEqual(validateRemoteCustomAgentDraft(draft, existing), { ok: true })
   assert.deepEqual(buildRemoteCustomAgentProfile(draft), {
@@ -105,6 +106,7 @@ test('validateRemoteCustomAgentDraft and buildRemoteCustomAgentProfile validate 
     rulesDir: '~/.my/rules',
     agentsDir: '~/.my/agents',
     mcpConfigPath: '~/.my/mcp.json',
+    hooksConfigPath: '~/.my/hooks.json',
     enabled: true,
     custom: true,
   })

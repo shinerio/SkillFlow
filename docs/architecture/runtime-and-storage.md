@@ -121,6 +121,7 @@ The server build does not add a per-resource REST API. Browser clients use the s
     memorycatalog/
     subagentcatalog/
     mcpcatalog/
+    hookcatalog/
     personacatalog/
     agentintegration/
     skillsource/
@@ -195,6 +196,13 @@ Current persisted layout is split between the fixed app-data root and the option
   mcp/
     servers.json        # sync-safe MCP server definitions (no secret values)
     mcp_local.json      # local-only MCP secrets, push configs, and managed keys
+  hooks/
+    index.json          # sync-safe hook metadata index (relative IDs only)
+    <hook-id>/
+      hook.json         # sync-safe canonical hook definition (uses ${HOOK_DIR}/scripts/...)
+      secrets.sfenc     # Vault-encrypted SecretEnv/SecretHeaders (AAD = hooks/<id>/secrets.sfenc)
+      scripts/*         # companion bundle scripts
+  hooks_local.json      # local-only per-agent hook selection, autoPush, allowSecretPush, and managedSignatures
   vault.json            # sync-safe Master Password Vault metadata (Argon2id salt + KEK-wrapped DEK; no password on disk)
   personas_local.json   # local-only platform discovery roots and personaId -> localPath bindings
   personas/
@@ -212,6 +220,7 @@ Current persisted layout is split between the fixed app-data root and the option
     backup_snapshot.json
   runtime/
     mcp-backups/        # pre-write backups of modified agent MCP configs
+    hooks-backups/      # pre-write backups of modified agent hooks configs
     persona-backups/    # pre-overwrite backups of local persona files during Mirror -> Local sync
     uploads/            # temporary browser upload staging in server mode
   logs/
@@ -258,6 +267,8 @@ Additional persisted ownership outside `config*.json`:
   - subagent persona markdown and metadata under `subagents/<category>/<slug>/`
 - `mcpcatalog`
   - sync-safe server definitions in `mcp/servers.json`; local secrets and distribution state in `mcp/mcp_local.json`
+- `hookcatalog`
+  - sync-safe hook bundles and Vault-encrypted secrets under `hooks/`; local per-agent distribution state and signatures in `hooks_local.json`
 - `skillsource`
   - tracked repo state in `star_repos.json` / `star_repos_local.json`
   - repo cache directories under the current `repoCacheDir` (default `<AppDataDir>/cache/repos`)
@@ -313,4 +324,4 @@ Existing constraints remain in force:
 - local-only machine-specific paths stay in local settings namespaces
 - secrets must never be written to logs
 
-*Last updated: 2026-12-13*
+*Last updated: 2026-12-31*

@@ -39,6 +39,15 @@ func TestDefaultProfileUsesExpectedDirectories(t *testing.T) {
 	assert.Equal(t, filepath.Join(home, ".openclaw", "openclaw.json"), domain.DefaultProfile("openclaw").MCPConfigPath)
 	assert.Equal(t, filepath.Join(home, ".pi", "agent", "mcp.json"), domain.DefaultProfile("pi").MCPConfigPath)
 	assert.Empty(t, domain.DefaultProfile("deepseek-harness").MCPConfigPath)
+
+	assert.Equal(t, filepath.Join(home, ".claude", "settings.json"), claude.HooksConfigPath)
+	assert.Equal(t, filepath.Join(home, ".gemini", "config", "hooks.json"), domain.DefaultProfile("antigravity").HooksConfigPath)
+	assert.Equal(t, filepath.Join(home, ".codex", "hooks.json"), codex.HooksConfigPath)
+	assert.Equal(t, filepath.Join(home, ".config", "opencode", "opencode.json"), domain.DefaultProfile("opencode").HooksConfigPath)
+	assert.Equal(t, filepath.Join(home, ".copilot", "hooks", "sf-managed.json"), domain.DefaultProfile("copilot").HooksConfigPath)
+	assert.Equal(t, filepath.Join(home, ".openclaw", "openclaw.json"), domain.DefaultProfile("openclaw").HooksConfigPath)
+	assert.Empty(t, domain.DefaultProfile("pi").HooksConfigPath)
+	assert.Empty(t, domain.DefaultProfile("deepseek-harness").HooksConfigPath)
 }
 
 func TestDefaultProfileUsesExpectedDirectoriesForPiAndDeepSeekHarness(t *testing.T) {

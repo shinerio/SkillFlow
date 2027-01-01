@@ -17,7 +17,7 @@
 
 ---
 
-**SkillFlow** 是一款跨平台桌面应用（同时提供单二进制的无界面 Linux Web 服务端），用来在多个 AI 编程智能体之间统一管理可复用的 **Skill（技能）**、**Prompt（提示词）**、**Memory（记忆）**、**Subagent（子代理角色）**、**Personas（数字分身）** 与 **MCP 服务**。告别把配置零散堆在 `~/.claude`、`~/.codex`、`~/.gemini/config`、`~/.orca/bots` 和云笔记里的混乱状态——沉淀一次，同步到所有智能体与多台设备。
+**SkillFlow** 是一款跨平台桌面应用（同时提供单二进制的无界面 Linux Web 服务端），用来在多个 AI 编程智能体之间统一管理可复用的 **Skill（技能）**、**Prompt（提示词）**、**Memory（记忆）**、**Subagent（子代理角色）**、**Personas（数字分身）**、**MCP 服务** 与 **Hooks（生命周期钩子）**。告别把配置零散堆在 `~/.claude`、`~/.codex`、`~/.gemini/config`、`~/.orca/bots` 和云笔记里的混乱状态——沉淀一次，同步到所有智能体与多台设备。
 
 <p align="center">
   <a href="docs/videos/SkillFlow-1080p.mp4?raw=true">
@@ -67,10 +67,11 @@
 - **📦 资产内化**：终结“收藏即吃灰”。将日常实践、博客和开源社区里发现的 Skill、Prompt、Memory 与角色沉淀为可分类、可迭代、可淘汰的个人 AI 资产库。
 - **🔄 打破智能体孤岛**：同一套技能、记忆、子代理角色与 MCP 服务无缝复用于 **Claude Code**、**Codex**、**Antigravity**、**OpenCode**、**GitHub Copilot**、**OpenClaw**、**Pi**、**DeepSeek Harness** 及自定义智能体（如 Cursor / Windsurf）。
 - **🔌 MCP 统一纳管与密钥门禁**：粘贴 README JSON 或一键扫描本机存量配置即可入库；MCP 结构随云端安全同步，敏感密钥仅存本地且配齐后才允许一键无损合并到各智能体的 JSON / JSON5 / TOML 配置文件。
+- **🪝 统一 Hooks 治理**：一份规范化生命周期 Hook 定义自动编译下发至多智能体（含 OpenCode 共享桥接插件与 SSH/SFTP 远程主机），支持配套脚本同步、主密码 Vault 密文加密、安全护栏预设、闭环收编、漂移冲突检测与本地沙箱试运行。
 - **🧠 模块化记忆管理**：同时维护一份全局 **主记忆** 与多份可独立启停的 **模块记忆**，按智能体选择 **自动合并（不破坏原有内容）** 或 **自动覆盖** 策略同步。
 - **⚡ 始终最新**：持续追踪 Git 技能仓库，自动检测上游提交并强制更新库内副本与全部托管安装，全程无需手动点击；覆盖前会先备份你的本地修改。
 - **🤖 数字分身（Personas）与主密码加密同步**：统一纳管并三方双向同步 **Orca**、**OpenClaw**、**Hermes Agent** 等独立分身的 `AGENTS.md`、`SOUL.md`、独立记忆、自包含 `skills/` 与敏感配置；内置冲突对比合并与纯内存主密码加密，支持通过 Git 安全同步并在其他主机完整还原。
-- **🌐 SSH/SFTP 远程主机全范围托管**：无需在远端部署任何守护进程，直接通过 SSH/SFTP 统一管理远程 Linux / macOS / Windows 主机上的 Skills、Memory、Subagents、MCP 与多主机 Personas；支持主密码加密凭据、严格 TOFU 主机指纹校验与多控制端一致状态同步。
+- **🌐 SSH/SFTP 远程主机全范围托管**：无需在远端部署任何守护进程，直接通过 SSH/SFTP 统一管理远程 Linux / macOS / Windows 主机上的 Skills、Memory、Subagents、MCP、Hooks 与多主机 Personas；支持主密码加密凭据、严格 TOFU 主机指纹校验与多控制端一致状态同步。
 - **☁️ 跨设备一致体验**：支持通过 **Git 仓库** 同步安全资产，本机路径严格隔离，敏感配置经主密码本地加密后同步（主密码全程不落盘）。
 - **🖥️ 桌面端与 Linux Web 全平台一致**：macOS / Windows 提供托盘常驻与极速重开体验；Linux 服务器提供单二进制 HTTP 服务，打开浏览器即可使用完整功能。
 
