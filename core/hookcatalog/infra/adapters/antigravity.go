@@ -43,6 +43,12 @@ var antigravityKnownEventKeys = map[string]bool{
 	"Stop":           true,
 }
 
+var antigravitySpecMetadataKeys = map[string]bool{
+	"enabled":     true,
+	"name":        true,
+	"description": true,
+}
+
 func NewAntigravityHooksAdapter() *AntigravityHooksAdapter {
 	evMap := map[domain.HookEvent]string{
 		domain.EventSessionStart: "SessionStart",
@@ -149,6 +155,19 @@ func (a *AntigravityHooksAdapter) ApplyHooks(req gateway.ApplyRequest) (*gateway
 		newSigs := outcome.NextManaged
 		conflicts := outcome.Conflicts
 
+		// Identify preserved signatures (vault-locked hooks and un-overwritten drift)
+		// so they remain verbatim in their original named hook spec without relocation or re-enabling.
+		preserveHookSet := make(map[string]bool, len(req.PreserveHookIDs))
+		for _, id := range req.PreserveHookIDs {
+			preserveHookSet[id] = true
+		}
+		preservedSigs := make(map[string]bool)
+		for _, ps := range req.PrevManaged {
+			if preserveHookSet[ps.HookID] {
+				preservedSigs[ps.Signature] = true
+			}
+		}
+
 		// Rebuild top-level named hooks map while preserving every untouched unmanaged named hook verbatim.
 		managedPrevSigs := make(map[string]bool, len(req.PrevManaged))
 		for _, ps := range req.PrevManaged {
@@ -158,29 +177,50 @@ func (a *AntigravityHooksAdapter) ApplyHooks(req gateway.ApplyRequest) (*gateway
 		for _, ms := range newSigs {
 			newManagedSigs[ms.Signature] = ms
 		}
+		finalSigSet := make(map[string]bool, len(finalEntries))
+		for _, e := range finalEntries {
+			finalSigSet[e.Signature] = true
+		}
 
-		// Start from a shallow clone of existing root, removing entries that were managed by SkillFlow
-		// so unmanaged user named hooks (and their disabled flags or PreInvocation/PostInvocation blocks) remain intact.
+		// Preserve specs untouched unless they contain a non-preserved managed or drift-removed entry.
 		nextRoot := make(map[string]any, len(root))
+		preservedInPlaceSigs := make(map[string]bool)
 		for k, v := range root {
 			spec, ok := v.(map[string]any)
 			if !ok {
 				nextRoot[k] = v
 				continue
 			}
-			// Check whether this named hook had any entry that was managed (or overwritten as drift).
-			kept := a.stripManagedFromNamedSpec(spec, managedPrevSigs, finalEntries)
+			if !a.specNeedsStrip(spec, managedPrevSigs, preservedSigs, finalSigSet) {
+				nextRoot[k] = v
+				for _, item := range a.extractNamedEntries(map[string]any{k: spec}) {
+					if preservedSigs[item.Entry.Signature] {
+						preservedInPlaceSigs[item.Entry.Signature] = true
+					}
+				}
+				continue
+			}
+			kept := a.stripManagedFromNamedSpec(spec, managedPrevSigs, preservedSigs, finalSigSet)
 			if kept != nil {
 				nextRoot[k] = kept
+				for _, item := range a.extractNamedEntries(map[string]any{k: kept}) {
+					if preservedSigs[item.Entry.Signature] {
+						preservedInPlaceSigs[item.Entry.Signature] = true
+					}
+				}
 			}
 		}
 
-		// Insert all desired / preserved managed entries grouped by their hook ID (or preserved named key).
+		// Insert all desired managed entries grouped by their hook ID (skipping entries preserved verbatim in place).
 		managedByKey := map[string][]nativeEntry{}
+		managedKeyOwner := map[string]string{}
 		managedKeyOrder := make([]string, 0)
 		for _, e := range finalEntries {
 			ms, isManaged := newManagedSigs[e.Signature]
 			if !isManaged {
+				continue
+			}
+			if preservedInPlaceSigs[e.Signature] {
 				continue
 			}
 			// If this entry already existed under an unmanaged spec that was preserved above, don't duplicate.
@@ -189,17 +229,31 @@ func (a *AntigravityHooksAdapter) ApplyHooks(req gateway.ApplyRequest) (*gateway
 					continue
 				}
 			}
-			key := ms.HookID
-			if key == "" {
-				key = e.HookID
+			baseKey := ms.HookID
+			if baseKey == "" {
+				baseKey = e.HookID
 			}
-			if key == "" {
-				key = "skillflow-hook"
+			if baseKey == "" {
+				baseKey = "skillflow-hook"
 			}
-			// Avoid clobbering an unmanaged user named hook with the same top-level key.
-			if _, collision := nextRoot[key]; collision {
-				key = "sf-" + key
+			key := baseKey
+			// Probe for a collision-free top-level key so unmanaged specs (even "sf-<id>")
+			// and distinct managed hooks (e.g. "x" and "sf-x") are never clobbered or merged.
+			_, inRoot := nextRoot[key]
+			owner := managedKeyOwner[key]
+			if inRoot || (owner != "" && owner != baseKey) {
+				candidate := "sf-" + baseKey
+				for suffix := 2; ; suffix++ {
+					_, cInRoot := nextRoot[candidate]
+					cOwner := managedKeyOwner[candidate]
+					if !cInRoot && (cOwner == "" || cOwner == baseKey) {
+						key = candidate
+						break
+					}
+					candidate = fmt.Sprintf("sf-%s-%d", baseKey, suffix)
+				}
 			}
+			managedKeyOwner[key] = baseKey
 			if _, exists := managedByKey[key]; !exists {
 				managedKeyOrder = append(managedKeyOrder, key)
 			}
@@ -276,6 +330,9 @@ func (a *AntigravityHooksAdapter) compileDesired(req gateway.ApplyRequest) ([]na
 		compiledMatcher := ""
 		if antigravityGroupedEvents[nativeEv] {
 			compiledMatcher = domain.ExpandCapabilities("antigravity", matcher.Capabilities, matcher.Pattern)
+			if compiledMatcher == "" {
+				compiledMatcher = "*"
+			}
 		}
 		mergedEnv := mergeMaps(rh.Hook.Env, rh.SecretEnv)
 		baseCmd := adaptCommandForOS(handler.Command, rh.HookDir, rh.Scripts, targetOS)
@@ -340,6 +397,9 @@ func (a *AntigravityHooksAdapter) extractNamedEntries(root map[string]any) []agN
 				}
 				if antigravityGroupedEvents[ev] {
 					matcher := stringVal(obj["matcher"])
+					if matcher == "" {
+						matcher = "*"
+					}
 					if inner, ok := obj["hooks"].([]any); ok {
 						for _, hItem := range inner {
 							hm, ok := hItem.(map[string]any)
@@ -389,17 +449,85 @@ func (a *AntigravityHooksAdapter) extractNamedEntries(root map[string]any) []agN
 	return out
 }
 
-// stripManagedFromNamedSpec removes entries that belong to SkillFlow (previous managed sigs
-// or entries removed/replaced during reconcile) from an existing named hook spec.
-// Returns nil when the named hook has no remaining unmanaged entries.
-func (a *AntigravityHooksAdapter) stripManagedFromNamedSpec(spec map[string]any, prevManagedSigs map[string]bool, finalEntries []nativeEntry) map[string]any {
-	finalSigSet := make(map[string]bool, len(finalEntries))
-	for _, e := range finalEntries {
-		finalSigSet[e.Signature] = true
+// specNeedsStrip reports whether a named hook spec contains any non-preserved
+// previously managed entry or drift-removed entry that must be stripped/replaced.
+// Untouched user named hooks (including empty arrays, disabled specs, non-command
+// handlers, or unknown/future event keys) return false so they are preserved verbatim.
+func (a *AntigravityHooksAdapter) specNeedsStrip(spec map[string]any, prevManagedSigs, preservedSigs, finalSigSet map[string]bool) bool {
+	for ev := range antigravityKnownEventKeys {
+		rawArr, ok := spec[ev].([]any)
+		if !ok {
+			continue
+		}
+		if antigravityGroupedEvents[ev] {
+			for _, gItem := range rawArr {
+				gm, ok := gItem.(map[string]any)
+				if !ok {
+					continue
+				}
+				inner, ok := gm["hooks"].([]any)
+				if !ok {
+					ht, target := extractHandlerTarget(gm)
+					if target == "" {
+						continue
+					}
+					sig := computeObjectSignature(ev, "", ht, target, gm)
+					if !preservedSigs[sig] && (prevManagedSigs[sig] || !finalSigSet[sig]) {
+						return true
+					}
+					continue
+				}
+				matcher := stringVal(gm["matcher"])
+				if matcher == "" {
+					matcher = "*"
+				}
+				for _, hItem := range inner {
+					hm, ok := hItem.(map[string]any)
+					if !ok {
+						continue
+					}
+					ht, target := extractHandlerTarget(hm)
+					if target == "" {
+						continue
+					}
+					sig := computeObjectSignature(ev, matcher, ht, target, hm)
+					if preservedSigs[sig] {
+						continue
+					}
+					if prevManagedSigs[sig] || !finalSigSet[sig] {
+						return true
+					}
+				}
+			}
+		} else {
+			for _, hItem := range rawArr {
+				hm, ok := hItem.(map[string]any)
+				if !ok {
+					continue
+				}
+				ht, target := extractHandlerTarget(hm)
+				if target == "" {
+					continue
+				}
+				sig := computeObjectSignature(ev, "", ht, target, hm)
+				if preservedSigs[sig] {
+					continue
+				}
+				if prevManagedSigs[sig] || !finalSigSet[sig] {
+					return true
+				}
+			}
+		}
 	}
+	return false
+}
 
+// stripManagedFromNamedSpec removes non-preserved entries that belong to SkillFlow
+// (previous managed sigs or entries removed/replaced during reconcile) from an existing
+// named hook spec. Preserved entries (e.g. vault-locked hooks), unrecognized items, and
+// unknown/future event keys are kept verbatim. Returns nil only when no non-metadata keys remain.
+func (a *AntigravityHooksAdapter) stripManagedFromNamedSpec(spec map[string]any, prevManagedSigs, preservedSigs, finalSigSet map[string]bool) map[string]any {
 	next := cloneMap(spec)
-	hasAnyEventHandler := false
 	for ev := range antigravityKnownEventKeys {
 		rawArr, ok := spec[ev].([]any)
 		if !ok {
@@ -410,34 +538,52 @@ func (a *AntigravityHooksAdapter) stripManagedFromNamedSpec(spec map[string]any,
 			for _, gItem := range rawArr {
 				gm, ok := gItem.(map[string]any)
 				if !ok {
+					keptGroups = append(keptGroups, gItem)
+					continue
+				}
+				inner, ok := gm["hooks"].([]any)
+				if !ok {
+					ht, target := extractHandlerTarget(gm)
+					if target == "" {
+						keptGroups = append(keptGroups, gItem)
+						continue
+					}
+					sig := computeObjectSignature(ev, "", ht, target, gm)
+					if !preservedSigs[sig] && (prevManagedSigs[sig] || !finalSigSet[sig]) {
+						continue
+					}
+					keptGroups = append(keptGroups, gItem)
 					continue
 				}
 				matcher := stringVal(gm["matcher"])
-				inner, ok := gm["hooks"].([]any)
-				if !ok {
-					continue
+				if matcher == "" {
+					matcher = "*"
 				}
 				keptInner := make([]any, 0, len(inner))
 				for _, hItem := range inner {
 					hm, ok := hItem.(map[string]any)
 					if !ok {
+						keptInner = append(keptInner, hItem)
 						continue
 					}
 					ht, target := extractHandlerTarget(hm)
-					sig := computeObjectSignature(ev, matcher, ht, target, hm)
-					if prevManagedSigs[sig] || !finalSigSet[sig] {
+					if target == "" {
+						keptInner = append(keptInner, hItem)
 						continue
 					}
-					keptInner = append(keptInner, hm)
+					sig := computeObjectSignature(ev, matcher, ht, target, hm)
+					if !preservedSigs[sig] && (prevManagedSigs[sig] || !finalSigSet[sig]) {
+						continue
+					}
+					keptInner = append(keptInner, hItem)
 				}
-				if len(keptInner) > 0 {
+				if len(keptInner) > 0 || len(inner) == 0 {
 					grp := cloneMap(gm)
 					grp["hooks"] = keptInner
 					keptGroups = append(keptGroups, grp)
-					hasAnyEventHandler = true
 				}
 			}
-			if len(keptGroups) == 0 {
+			if len(keptGroups) == 0 && len(rawArr) > 0 {
 				delete(next, ev)
 			} else {
 				next[ev] = keptGroups
@@ -447,27 +593,33 @@ func (a *AntigravityHooksAdapter) stripManagedFromNamedSpec(spec map[string]any,
 			for _, hItem := range rawArr {
 				hm, ok := hItem.(map[string]any)
 				if !ok {
+					keptFlat = append(keptFlat, hItem)
 					continue
 				}
 				ht, target := extractHandlerTarget(hm)
-				sig := computeObjectSignature(ev, "", ht, target, hm)
-				if prevManagedSigs[sig] || !finalSigSet[sig] {
+				if target == "" {
+					keptFlat = append(keptFlat, hItem)
 					continue
 				}
-				keptFlat = append(keptFlat, hm)
-				hasAnyEventHandler = true
+				sig := computeObjectSignature(ev, "", ht, target, hm)
+				if !preservedSigs[sig] && (prevManagedSigs[sig] || !finalSigSet[sig]) {
+					continue
+				}
+				keptFlat = append(keptFlat, hItem)
 			}
-			if len(keptFlat) == 0 {
+			if len(keptFlat) == 0 && len(rawArr) > 0 {
 				delete(next, ev)
 			} else {
 				next[ev] = keptFlat
 			}
 		}
 	}
-	if !hasAnyEventHandler {
-		return nil
+	for k := range next {
+		if !antigravitySpecMetadataKeys[k] {
+			return next
+		}
 	}
-	return next
+	return nil
 }
 
 func (a *AntigravityHooksAdapter) buildNamedSpec(entries []nativeEntry) map[string]any {

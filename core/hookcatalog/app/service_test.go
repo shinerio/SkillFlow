@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -492,16 +493,45 @@ func TestAutoCrossReviewPresetEndToEndLoop(t *testing.T) {
 	assert.Equal(t, 0, failCode)
 	assert.Contains(t, failErr, "fail-open")
 
-	// 5. Antigravity Stop contract: exits 0 with strict camelCase JSON {"decision":"continue","reason":"..."}.
+	// 5. Antigravity Stop contract: exits 0 with valid RFC-8259 camelCase JSON even with quotes, backslashes, and ANSI control chars.
 	agCmd := exec.Command("sh", scriptPath)
 	agCmd.Env = append(os.Environ(),
 		"SF_REVIEW_STATE_DIR="+stateDir,
 		"SF_REVIEW_MIN_DIFF_BYTES=50",
-		"SF_REVIEW_CMD=cat >/dev/null && echo '- app.go: nil dereference'",
+		`SF_REVIEW_CMD=cat >/dev/null && printf '\033[31m- C:\\repo\\app.go: "nil" dereference\033[0m\n'`,
 	)
 	agCmd.Stdin = strings.NewReader(fmt.Sprintf(`{"conversationId":"conv-ag-1","hookEventName":"Stop","cwd":%q}`, gitDir))
 	agOut, agErr := agCmd.Output()
 	require.NoError(t, agErr, "Antigravity Stop hook must exit 0 with JSON decision=continue")
-	assert.Contains(t, string(agOut), `"decision":"continue"`)
-	assert.Contains(t, string(agOut), "nil dereference")
+	var agParsed map[string]string
+	require.NoError(t, json.Unmarshal(agOut, &agParsed), "Antigravity stdout must be strictly valid JSON: %s", string(agOut))
+	assert.Equal(t, "continue", agParsed["decision"])
+	assert.Contains(t, agParsed["reason"], `C:\repo\app.go`)
+	assert.Contains(t, agParsed["reason"], `"nil" dereference`)
+
+	// 6. Verify POSIX tr+sed+awk JSON fallback produces strictly valid JSON when jq/node/python3 are unavailable.
+	fallbackBin := t.TempDir()
+	for _, tool := range []string{"sh", "git", "cat", "sed", "awk", "tr", "wc", "head", "mkdir", "mktemp", "rm", "grep", "shasum", "sha256sum", "cksum"} {
+		if p, lookErr := exec.LookPath(tool); lookErr == nil {
+			_ = os.Symlink(p, filepath.Join(fallbackBin, tool))
+		}
+	}
+	fbCmd := exec.Command("sh", scriptPath)
+	fbCmd.Env = []string{
+		"PATH=" + fallbackBin,
+		"HOME=" + root,
+		"TMPDIR=" + root,
+		"SF_REVIEW_STATE_DIR=" + stateDir,
+		"SF_REVIEW_MIN_DIFF_BYTES=50",
+		`SF_REVIEW_CMD=cat >/dev/null && printf '\033[31m- C:\\win\\path.go: "quoted"\n- second line\033[0m\n'`,
+	}
+	fbCmd.Stdin = strings.NewReader(fmt.Sprintf(`{"conversationId":"conv-ag-fallback","hookEventName":"Stop","cwd":%q}`, gitDir))
+	fbOut, fbErr := fbCmd.Output()
+	require.NoError(t, fbErr, "POSIX fallback must exit 0 with valid JSON")
+	var fbParsed map[string]string
+	require.NoError(t, json.Unmarshal(fbOut, &fbParsed), "POSIX fallback stdout must be strictly valid JSON: %s", string(fbOut))
+	assert.Equal(t, "continue", fbParsed["decision"])
+	assert.Contains(t, fbParsed["reason"], `C:\win\path.go`)
+	assert.Contains(t, fbParsed["reason"], `"quoted"`)
+	assert.Contains(t, fbParsed["reason"], "second line")
 }

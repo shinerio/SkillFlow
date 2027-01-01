@@ -273,9 +273,40 @@ func (a *CopilotHooksAdapter) applyEntriesToRoot(root map[string]any, entries []
 		byEvent[e.NativeEvent] = append(byEvent[e.NativeEvent], cloneMap(e.RawObject))
 	}
 	sort.Strings(eventOrder)
+
 	hooksMap := make(map[string]any, len(eventOrder))
+	if existingHooks, ok := root["hooks"].(map[string]any); ok {
+		for ev, rawVal := range existingHooks {
+			arr, ok := rawVal.([]any)
+			if !ok {
+				if len(byEvent[ev]) == 0 {
+					hooksMap[ev] = rawVal
+				}
+				continue
+			}
+			var unrecognized []any
+			for _, item := range arr {
+				m, ok := item.(map[string]any)
+				if !ok {
+					unrecognized = append(unrecognized, item)
+					continue
+				}
+				if stringVal(m["bash"]) == "" && stringVal(m["powershell"]) == "" && stringVal(m["command"]) == "" {
+					unrecognized = append(unrecognized, cloneMap(m))
+				}
+			}
+			combined := make([]any, 0, len(unrecognized)+len(byEvent[ev]))
+			combined = append(combined, unrecognized...)
+			combined = append(combined, byEvent[ev]...)
+			if len(combined) > 0 || len(arr) == 0 {
+				hooksMap[ev] = combined
+			}
+		}
+	}
 	for _, ev := range eventOrder {
-		hooksMap[ev] = byEvent[ev]
+		if _, exists := hooksMap[ev]; !exists {
+			hooksMap[ev] = byEvent[ev]
+		}
 	}
 	root["hooks"] = hooksMap
 }

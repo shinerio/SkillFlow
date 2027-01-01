@@ -234,7 +234,7 @@ func TestAntigravityNamedHooksSchemaAndCopilotFlatDualOS(t *testing.T) {
 	require.True(t, ok)
 	require.Len(t, preArr, 1)
 	preGrp := preArr[0].(map[string]any)
-	assert.Equal(t, "write_to_file|replace_file_content|multi_replace_file_content", preGrp["matcher"])
+	assert.Equal(t, "write_file|write_to_file|edit_file|replace_file_content|multi_replace_file_content", preGrp["matcher"])
 	assert.IsType(t, []any{}, preGrp["hooks"], "Antigravity PreToolUse must be grouped")
 
 	revSpec, ok := agRoot["auto-cross-review"].(map[string]any)
@@ -268,6 +268,102 @@ func TestAntigravityNamedHooksSchemaAndCopilotFlatDualOS(t *testing.T) {
 	assert.Contains(t, agRoot2, "user-reminder")
 	assert.NotContains(t, agRoot2, "secret-guard")
 	assert.NotContains(t, agRoot2, "auto-cross-review")
+
+	// Regression checks caught by live Auto Cross-Model Review Loop:
+	// (a) Matcher-less grouped PreToolUse hook writes "*" and reconciles idempotently with zero false drift.
+	// (b) Untouched user named hooks with empty arrays or unknown future event keys are preserved verbatim.
+	// (c) Vault-locked preserved hooks remain verbatim in their original spec (not relocated or force-enabled).
+	agRegPath := filepath.Join(dir, "antigravity-regressions.json")
+	require.NoError(t, os.WriteFile(agRegPath, []byte(`{
+  "disabled-empty": { "enabled": false, "Stop": [] },
+  "future-user-hook": { "enabled": true, "FutureEvent": [{ "type": "command", "command": "echo future" }] }
+}`), 0o600))
+	noMatcherHook := domain.ResolvedHook{
+		Hook: domain.Hook{
+			ID:      "all-tools-audit",
+			Name:    "All Tools Audit",
+			Enabled: true,
+			Event:   domain.EventPreToolUse,
+			Handler: domain.HookHandler{Type: domain.HandlerCommand, Command: "echo audit", TimeoutSec: 5},
+		},
+	}
+	regRes1, err := ag.ApplyHooks(gateway.ApplyRequest{
+		ConfigPath:      agRegPath,
+		AgentName:       "antigravity",
+		Desired:         []domain.ResolvedHook{noMatcherHook},
+		AllowSecretPush: true,
+	})
+	require.NoError(t, err)
+	require.Empty(t, regRes1.Conflicts)
+	require.Len(t, regRes1.ManagedSignatures, 1)
+
+	// Re-applying the exact same matcher-less hook must report ZERO conflicts and ZERO changes.
+	regRes2, err := ag.ApplyHooks(gateway.ApplyRequest{
+		ConfigPath:      agRegPath,
+		AgentName:       "antigravity",
+		Desired:         []domain.ResolvedHook{noMatcherHook},
+		PrevManaged:     regRes1.ManagedSignatures,
+		AllowSecretPush: true,
+	})
+	require.NoError(t, err)
+	assert.Empty(t, regRes2.Conflicts, "matcher-less PreToolUse hook must not false-drift on second push")
+	assert.False(t, regRes2.HasFileChanges)
+
+	rawReg, _ := os.ReadFile(agRegPath)
+	var regRoot map[string]any
+	require.NoError(t, json.Unmarshal(rawReg, &regRoot))
+	assert.Contains(t, regRoot, "disabled-empty", "empty disabled user named hook must be preserved verbatim")
+	assert.Contains(t, regRoot, "future-user-hook", "unknown/future event user named hook must be preserved verbatim")
+
+	// Simulate user disabling all-tools-audit in hooks.json, then locking Vault (PreserveHookIDs).
+	regRoot["all-tools-audit"].(map[string]any)["enabled"] = false
+	modifiedBytes, _ := json.MarshalIndent(regRoot, "", "  ")
+	require.NoError(t, os.WriteFile(agRegPath, modifiedBytes, 0o600))
+
+	regResLocked, err := ag.ApplyHooks(gateway.ApplyRequest{
+		ConfigPath:      agRegPath,
+		AgentName:       "antigravity",
+		Desired:         nil,
+		PrevManaged:     regRes1.ManagedSignatures,
+		PreserveHookIDs: []string{"all-tools-audit"},
+		AllowSecretPush: true,
+	})
+	require.NoError(t, err)
+	require.Len(t, regResLocked.ManagedSignatures, 1)
+	rawRegLocked, _ := os.ReadFile(agRegPath)
+	var regRootLocked map[string]any
+	require.NoError(t, json.Unmarshal(rawRegLocked, &regRootLocked))
+	assert.Equal(t, false, regRootLocked["all-tools-audit"].(map[string]any)["enabled"], "vault-locked preserved hook must keep its original spec and enabled=false untouched")
+
+	// Collision probe: if unmanaged specs occupy both "demo" and "sf-demo", managed hook "demo" must use "sf-demo-2".
+	agColPath := filepath.Join(dir, "antigravity-collision.json")
+	require.NoError(t, os.WriteFile(agColPath, []byte(`{
+  "demo": { "enabled": true, "Stop": [{ "type": "command", "command": "echo user-demo" }] },
+  "sf-demo": { "enabled": true, "Stop": [{ "type": "command", "command": "echo user-sf-demo" }] }
+}`), 0o600))
+	colRes, err := ag.ApplyHooks(gateway.ApplyRequest{
+		ConfigPath: agColPath,
+		AgentName:  "antigravity",
+		Desired: []domain.ResolvedHook{{
+			Hook: domain.Hook{
+				ID:      "demo",
+				Name:    "Managed Demo",
+				Enabled: true,
+				Event:   domain.EventStop,
+				Handler: domain.HookHandler{Type: domain.HandlerCommand, Command: "echo managed-demo"},
+			},
+		}},
+		AllowSecretPush: true,
+	})
+	require.NoError(t, err)
+	require.Len(t, colRes.ManagedSignatures, 1)
+	rawCol, _ := os.ReadFile(agColPath)
+	var colRoot map[string]any
+	require.NoError(t, json.Unmarshal(rawCol, &colRoot))
+	assert.Contains(t, colRoot, "demo")
+	assert.Contains(t, colRoot, "sf-demo")
+	assert.Contains(t, colRoot, "sf-demo-2")
+	assert.Contains(t, string(rawCol), "echo user-sf-demo", "unmanaged sf-demo spec must not be overwritten")
 
 	// 2. Copilot CLI official version:1 flat schema with dual bash + powershell + timeoutSec.
 	copilotPath := filepath.Join(dir, "copilot", "hooks", "sf-managed.json")
@@ -547,4 +643,113 @@ func TestOpenCodeClearAllHooksRemovesBothSidecars(t *testing.T) {
 	assert.True(t, os.IsNotExist(errManifest))
 	_, errBridge := os.Stat(filepath.Join(dir, "plugins", "skillflow-hooks.ts"))
 	assert.True(t, os.IsNotExist(errBridge))
+}
+
+func TestAntigravityAndCopilotPreserveUnrecognizedAndFutureEntries(t *testing.T) {
+	dir := t.TempDir()
+
+	// 1. Antigravity:
+	// (a) user named hook with only non-command handler (target=="") must NOT be deleted when Desired=nil;
+	// (b) non-map array items and grouped objects without "hooks" array must be preserved when stripping managed entries;
+	// (c) unknown/future event keys must be preserved even when all known-event managed entries are stripped.
+	agPath := filepath.Join(dir, "antigravity-preserve.json")
+	ag := adapters.NewAntigravityHooksAdapter()
+
+	managedCmd := "echo managed-stop"
+	managedSig := domain.ComputeEntrySignature("Stop", "", string(domain.HandlerCommand), managedCmd)
+
+	require.NoError(t, os.WriteFile(agPath, []byte(`{
+  "user-http-only": {
+    "enabled": true,
+    "PreToolUse": [{ "matcher": "*", "hooks": [{ "type": "http", "url": "https://example.com/hook" }] }],
+    "Stop": [{ "type": "http", "url": "https://example.com/stop" }]
+  },
+  "mixed-with-future": {
+    "enabled": true,
+    "Stop": [
+      { "type": "command", "command": "echo managed-stop" },
+      "raw-non-map-item",
+      { "type": "http", "url": "https://example.com/keep" }
+    ],
+    "PreToolUse": [
+      "non-map-group",
+      { "matcher": "Bash", "customOnly": true }
+    ],
+    "FutureEvent": [{ "type": "http", "url": "https://example.com/future" }]
+  }
+}`), 0o600))
+
+	agRes, err := ag.ApplyHooks(gateway.ApplyRequest{
+		ConfigPath: agPath,
+		AgentName:  "antigravity",
+		Desired:    nil,
+		PrevManaged: []domain.ManagedSignature{{
+			HookID:      "managed-stop",
+			NativeEvent: "Stop",
+			HandlerType: string(domain.HandlerCommand),
+			Target:      managedCmd,
+			Signature:   managedSig,
+		}},
+		AllowSecretPush: true,
+	})
+	require.NoError(t, err)
+	assert.Empty(t, agRes.ManagedSignatures)
+
+	rawAG, err := os.ReadFile(agPath)
+	require.NoError(t, err)
+	var agRoot map[string]any
+	require.NoError(t, json.Unmarshal(rawAG, &agRoot))
+
+	assert.Contains(t, agRoot, "user-http-only", "user named hook with only non-command handlers must be preserved verbatim")
+	mixed, ok := agRoot["mixed-with-future"].(map[string]any)
+	require.True(t, ok, "mixed-with-future must not be dropped when FutureEvent or unrecognized entries remain")
+	assert.Contains(t, mixed, "FutureEvent", "unknown/future event key must be preserved")
+	stopArr, ok := mixed["Stop"].([]any)
+	require.True(t, ok)
+	require.Len(t, stopArr, 2, "managed command stripped, non-map item and http handler preserved")
+	preArr, ok := mixed["PreToolUse"].([]any)
+	require.True(t, ok)
+	require.Len(t, preArr, 2, "non-map group and grouped object without hooks array preserved")
+
+	// 2. Copilot:
+	// Unrecognized handler objects (no bash/powershell/command), non-map items, and non-array event values
+	// must be preserved verbatim across ApplyHooks.
+	cpPath := filepath.Join(dir, "copilot-preserve.json")
+	cp := adapters.NewCopilotHooksAdapter()
+	require.NoError(t, os.WriteFile(cpPath, []byte(`{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      "non-map-copilot-item",
+      { "type": "http", "url": "https://example.com/copilot-http" }
+    ],
+    "futureCustomEvent": { "custom": true }
+  }
+}`), 0o600))
+
+	cpRes, err := cp.ApplyHooks(gateway.ApplyRequest{
+		ConfigPath: cpPath,
+		AgentName:  "copilot",
+		Desired: []domain.ResolvedHook{{
+			Hook: domain.Hook{
+				ID:      "cp-cmd",
+				Name:    "CP Cmd",
+				Enabled: true,
+				Event:   domain.EventPreToolUse,
+				Handler: domain.HookHandler{Type: domain.HandlerCommand, Command: "echo cp"},
+			},
+		}},
+		AllowSecretPush: true,
+	})
+	require.NoError(t, err)
+	require.Len(t, cpRes.ManagedSignatures, 1)
+
+	rawCP, err := os.ReadFile(cpPath)
+	require.NoError(t, err)
+	var cpRoot map[string]any
+	require.NoError(t, json.Unmarshal(rawCP, &cpRoot))
+	cpHooks := cpRoot["hooks"].(map[string]any)
+	assert.Contains(t, cpHooks, "futureCustomEvent", "non-array event value must be preserved verbatim")
+	cpPre := cpHooks["preToolUse"].([]any)
+	require.Len(t, cpPre, 3, "non-map item, http handler, and new managed command must all be present")
 }

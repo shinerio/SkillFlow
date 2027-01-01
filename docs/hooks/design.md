@@ -117,8 +117,8 @@ core/
 | 语义能力 | Claude Code / Custom | Antigravity | Codex | Copilot | OpenCode (Bridge) |
 |---|---|---|---|---|---|
 | `shell` | `Bash` | `run_command` | `shell\|bash` | `shell\|bash` | `bash\|shell` |
-| `file_write` | `Write\|Edit\|MultiEdit` | `write_to_file\|replace_file_content\|multi_replace_file_content` | `fs_write\|file_edit` | `write\|edit` | `write\|edit` |
-| `file_read` | `Read\|Grep\|Glob` | `view_file\|grep_search\|find_by_name` | `fs_read` | `read` | `read\|grep\|glob` |
+| `file_write` | `Write\|Edit\|MultiEdit` | `write_file\|write_to_file\|edit_file\|replace_file_content\|multi_replace_file_content` | `fs_write\|file_edit` | `write\|edit` | `write\|edit` |
+| `file_read` | `Read\|Grep\|Glob` | `read_file\|view_file\|grep_search\|find_by_name` | `fs_read` | `read` | `read\|grep\|glob` |
 | `mcp` | `mcp__.*` | `mcp_.*` | `mcp__.*` | `mcp__.*` | `mcp_.*` |
 
   - `Pattern string`：原生正则透传（与 `Capabilities` 展开结果通过 `|` 组合）。

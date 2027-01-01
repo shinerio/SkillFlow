@@ -43,8 +43,22 @@ func BuiltinPresets() []HookPreset {
 				"secret-guard.sh": `#!/bin/sh
 set -eu
 PAYLOAD="$(cat)"
+is_antigravity_payload() {
+  if command -v jq >/dev/null 2>&1; then
+    printf '%s' "$1" | jq -e 'type == "object" and has("conversationId") and (has("session_id") | not) and (has("transcript_path") | not)' >/dev/null 2>&1
+    return $?
+  elif command -v node >/dev/null 2>&1; then
+    printf '%s' "$1" | node -e 'const fs=require("fs");try{const o=JSON.parse(fs.readFileSync(0,"utf8"));process.exit(o&&typeof o==="object"&&!Array.isArray(o)&&Object.prototype.hasOwnProperty.call(o,"conversationId")&&!Object.prototype.hasOwnProperty.call(o,"session_id")&&!Object.prototype.hasOwnProperty.call(o,"transcript_path")?0:1)}catch{process.exit(1)}'
+    return $?
+  elif command -v python3 >/dev/null 2>&1; then
+    printf '%s' "$1" | python3 -c 'import json,sys; o=json.load(sys.stdin); sys.exit(0 if isinstance(o,dict) and "conversationId" in o and "session_id" not in o and "transcript_path" not in o else 1)' 2>/dev/null
+    return $?
+  fi
+  printf '%s' "$1" | grep -Eq '(\{|,)[[:space:]]*"conversationId"[[:space:]]*:[[:space:]]*"' \
+    && printf '%s' "$1" | grep -Eq '(\{|,)[[:space:]]*"hookEventName"[[:space:]]*:[[:space:]]*"(PreToolUse|PostToolUse|Stop|SessionStart|PreInvocation|PostInvocation)"'
+}
 if printf '%s' "$PAYLOAD" | grep -Eq '(AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----)'; then
-  if printf '%s' "$PAYLOAD" | grep -q '"conversationId"'; then
+  if is_antigravity_payload "$PAYLOAD"; then
     printf '{"decision":"deny","reason":"Blocked by SkillFlow Secret Guard: potential secret detected in write payload."}\n'
     exit 0
   fi
@@ -56,7 +70,17 @@ exit 0
 `,
 				"secret-guard.ps1": `$payload = [Console]::In.ReadToEnd()
 if ($payload -match '(AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----)') {
-  if ($payload -match '"conversationId"') {
+  $isAntigravity = $false
+  try {
+    if ($payload.Trim()) {
+      $j = $payload | ConvertFrom-Json
+      $props = $j.PSObject.Properties.Name
+      if (($props -contains 'conversationId') -and -not ($props -contains 'session_id') -and -not ($props -contains 'transcript_path')) {
+        $isAntigravity = $true
+      }
+    }
+  } catch {}
+  if ($isAntigravity) {
     Write-Output '{"decision":"deny","reason":"Blocked by SkillFlow Secret Guard: potential secret detected in write payload."}'
     exit 0
   }
@@ -96,8 +120,22 @@ exit 0
 				"dangerous-shell-guard.sh": `#!/bin/sh
 set -eu
 PAYLOAD="$(cat)"
+is_antigravity_payload() {
+  if command -v jq >/dev/null 2>&1; then
+    printf '%s' "$1" | jq -e 'type == "object" and has("conversationId") and (has("session_id") | not) and (has("transcript_path") | not)' >/dev/null 2>&1
+    return $?
+  elif command -v node >/dev/null 2>&1; then
+    printf '%s' "$1" | node -e 'const fs=require("fs");try{const o=JSON.parse(fs.readFileSync(0,"utf8"));process.exit(o&&typeof o==="object"&&!Array.isArray(o)&&Object.prototype.hasOwnProperty.call(o,"conversationId")&&!Object.prototype.hasOwnProperty.call(o,"session_id")&&!Object.prototype.hasOwnProperty.call(o,"transcript_path")?0:1)}catch{process.exit(1)}'
+    return $?
+  elif command -v python3 >/dev/null 2>&1; then
+    printf '%s' "$1" | python3 -c 'import json,sys; o=json.load(sys.stdin); sys.exit(0 if isinstance(o,dict) and "conversationId" in o and "session_id" not in o and "transcript_path" not in o else 1)' 2>/dev/null
+    return $?
+  fi
+  printf '%s' "$1" | grep -Eq '(\{|,)[[:space:]]*"conversationId"[[:space:]]*:[[:space:]]*"' \
+    && printf '%s' "$1" | grep -Eq '(\{|,)[[:space:]]*"hookEventName"[[:space:]]*:[[:space:]]*"(PreToolUse|PostToolUse|Stop|SessionStart|PreInvocation|PostInvocation)"'
+}
 if printf '%s' "$PAYLOAD" | grep -Eiq '(rm[[:space:]]+-rf[[:space:]]+/([[:space:]"'"'"']|$)|git[[:space:]]+push[[:space:]]+.*(--force|-f)[[:space:]]+.*(main|master)|curl[[:space:]].*\|[[:space:]]*(sh|bash)|wget[[:space:]].*\|[[:space:]]*(sh|bash)|mkfs\.|dd[[:space:]]+if=)'; then
-  if printf '%s' "$PAYLOAD" | grep -q '"conversationId"'; then
+  if is_antigravity_payload "$PAYLOAD"; then
     printf '{"decision":"deny","reason":"Blocked by SkillFlow Dangerous Shell Guard: destructive command pattern matched."}\n'
     exit 0
   fi
@@ -109,7 +147,17 @@ exit 0
 `,
 				"dangerous-shell-guard.ps1": `$payload = [Console]::In.ReadToEnd()
 if ($payload -imatch '(rm\s+-rf\s+/(\s|["'']|$)|git\s+push\s+.*(--force|-f)\s+.*(main|master)|curl\s.*\|\s*(sh|bash)|wget\s.*\|\s*(sh|bash)|mkfs\.|dd\s+if=|Remove-Item\s+.*-Recurse.*-Force\s+[A-Z]:\\)') {
-  if ($payload -match '"conversationId"') {
+  $isAntigravity = $false
+  try {
+    if ($payload.Trim()) {
+      $j = $payload | ConvertFrom-Json
+      $props = $j.PSObject.Properties.Name
+      if (($props -contains 'conversationId') -and -not ($props -contains 'session_id') -and -not ($props -contains 'transcript_path')) {
+        $isAntigravity = $true
+      }
+    }
+  } catch {}
+  if ($isAntigravity) {
     Write-Output '{"decision":"deny","reason":"Blocked by SkillFlow Dangerous Shell Guard: destructive command pattern matched."}'
     exit 0
   }
@@ -297,8 +345,22 @@ fi
 if [ -z "$SESSION_ID" ]; then
   SESSION_ID="$(printf '%s' "$PAYLOAD" | sed -n 's/.*"conversationId"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
 fi
+is_antigravity_payload() {
+  if command -v jq >/dev/null 2>&1; then
+    printf '%s' "$1" | jq -e 'type == "object" and has("conversationId") and (has("session_id") | not) and (has("transcript_path") | not)' >/dev/null 2>&1
+    return $?
+  elif command -v node >/dev/null 2>&1; then
+    printf '%s' "$1" | node -e 'const fs=require("fs");try{const o=JSON.parse(fs.readFileSync(0,"utf8"));process.exit(o&&typeof o==="object"&&!Array.isArray(o)&&Object.prototype.hasOwnProperty.call(o,"conversationId")&&!Object.prototype.hasOwnProperty.call(o,"session_id")&&!Object.prototype.hasOwnProperty.call(o,"transcript_path")?0:1)}catch{process.exit(1)}'
+    return $?
+  elif command -v python3 >/dev/null 2>&1; then
+    printf '%s' "$1" | python3 -c 'import json,sys; o=json.load(sys.stdin); sys.exit(0 if isinstance(o,dict) and "conversationId" in o and "session_id" not in o and "transcript_path" not in o else 1)' 2>/dev/null
+    return $?
+  fi
+  printf '%s' "$1" | grep -Eq '(\{|,)[[:space:]]*"conversationId"[[:space:]]*:[[:space:]]*"' \
+    && printf '%s' "$1" | grep -Eq '(\{|,)[[:space:]]*"hookEventName"[[:space:]]*:[[:space:]]*"(PreToolUse|PostToolUse|Stop|SessionStart|PreInvocation|PostInvocation)"'
+}
 IS_ANTIGRAVITY=0
-if printf '%s' "$PAYLOAD" | grep -q '"conversationId"'; then
+if is_antigravity_payload "$PAYLOAD"; then
   IS_ANTIGRAVITY=1
 fi
 STATE_KEY="$(hash_str "${REPO_ROOT}|${BRANCH}|${SESSION_ID}")"
@@ -428,7 +490,7 @@ case "$RUNNER" in
     SF_IN_REVIEW_HOOK=1 codex exec --sandbox read-only - <"$PROMPT_FILE" >"$OUT_FILE" 2>/dev/null || REVIEW_STATUS=$?
     ;;
   claude)
-    SF_IN_REVIEW_HOOK=1 claude -p --no-session-persistence --permission-mode plan --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git status:*),Bash(git log:*)" <"$PROMPT_FILE" >"$OUT_FILE" 2>/dev/null || REVIEW_STATUS=$?
+    SF_IN_REVIEW_HOOK=1 claude -p --no-session-persistence --tools "" <"$PROMPT_FILE" >"$OUT_FILE" 2>/dev/null || REVIEW_STATUS=$?
     ;;
   opencode)
     SF_IN_REVIEW_HOOK=1 opencode run "$(cat "$PROMPT_FILE")" >"$OUT_FILE" 2>/dev/null || REVIEW_STATUS=$?
@@ -462,20 +524,22 @@ MSG="[SkillFlow Auto Cross-Review ($NEXT_ROUND/$MAX_ROUNDS via $RUNNER)] Please 
 
 $REVIEW_OUT"
 if [ "$IS_ANTIGRAVITY" -eq 1 ]; then
-  # Antigravity Stop hook requires exit 0 + strict camelCase JSON {"decision":"continue","reason":"..."}.
-  ESC_MSG="$(printf '%s' "$MSG" | awk '
-    BEGIN { first = 1 }
-    {
-      gsub(/\\/, "\\\\")
-      gsub(/"/, "\\\"")
-      gsub(/\r/, "")
-      gsub(/\t/, "\\t")
-      if (!first) printf "\\n"
-      printf "%s", $0
-      first = 0
-    }
-  ')"
-  printf '{"decision":"continue","reason":"%s"}\n' "$ESC_MSG"
+  # Antigravity Stop hook requires exit 0 + strict RFC-8259 camelCase JSON {"decision":"continue","reason":"..."}.
+  # Use jq / node / python3 when available for full control-char & backslash safety across BSD/GNU platforms,
+  # falling back to portable POSIX tr + sed + awk (which handles backslashes identically on BSD and GNU).
+  if command -v jq >/dev/null 2>&1; then
+    printf '%s' "$MSG" | jq -Rsc '{decision:"continue",reason:.}'
+  elif command -v node >/dev/null 2>&1; then
+    printf '%s' "$MSG" | node -e 'let s="";process.stdin.setEncoding("utf8");process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>process.stdout.write(JSON.stringify({decision:"continue",reason:s})+"\n"));'
+  elif command -v python3 >/dev/null 2>&1; then
+    printf '%s' "$MSG" | python3 -c 'import json,sys; print(json.dumps({"decision":"continue","reason":sys.stdin.read()}, ensure_ascii=False))'
+  else
+    ESC_MSG="$(printf '%s' "$MSG" \
+      | tr -d '\000-\010\013\014\016-\037' \
+      | sed 's/\\/\\\\/g; s/"/\\"/g' \
+      | awk 'BEGIN{first=1}{gsub(/\r/,""); gsub(/\t/,"\\t"); if(!first) printf "%s", "\\n"; printf "%s",$0; first=0}')"
+    printf '{"decision":"continue","reason":"%s"}\n' "$ESC_MSG"
+  fi
   exit 0
 fi
 printf '%s\n' "$MSG" >&2
@@ -488,6 +552,7 @@ if ($env:SF_IN_REVIEW_HOOK -eq '1') { exit 0 }
 
 $payload = [Console]::In.ReadToEnd()
 $sessionId = ''
+$isAntigravity = $false
 try {
   if ($payload.Trim()) {
     $json = $payload | ConvertFrom-Json
@@ -497,9 +562,12 @@ try {
     if ($json.session_id) { $sessionId = [string]$json.session_id }
     elseif ($json.sessionID) { $sessionId = [string]$json.sessionID }
     elseif ($json.conversationId) { $sessionId = [string]$json.conversationId }
+    $props = $json.PSObject.Properties.Name
+    if (($props -contains 'conversationId') -and -not ($props -contains 'session_id') -and -not ($props -contains 'transcript_path')) {
+      $isAntigravity = $true
+    }
   }
 } catch {}
-$isAntigravity = ($payload -match '"conversationId"')
 
 # 2. Fast exit outside git repo or small diff
 & git rev-parse --is-inside-work-tree 2>$null | Out-Null
@@ -644,7 +712,7 @@ try {
       $exitCode = $LASTEXITCODE
     }
     'claude' {
-      $reviewOut = ($prompt | & claude -p --no-session-persistence --permission-mode plan --allowedTools 'Read,Grep,Glob,Bash(git diff:*),Bash(git status:*),Bash(git log:*)' 2>$null) -join $nl
+      $reviewOut = ($prompt | & claude -p --no-session-persistence --tools '' 2>$null) -join $nl
       $exitCode = $LASTEXITCODE
     }
     'opencode' {
