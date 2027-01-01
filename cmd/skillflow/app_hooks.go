@@ -16,6 +16,15 @@ import (
 	"github.com/shinerio/skillflow/core/shared/targetkey"
 )
 
+func (a *App) ensureHookDryRunSem() chan struct{} {
+	a.hookDryRunMu.Lock()
+	defer a.hookDryRunMu.Unlock()
+	if a.hookDryRunSem == nil {
+		a.hookDryRunSem = make(chan struct{}, 4)
+	}
+	return a.hookDryRunSem
+}
+
 func (a *App) hookServiceAndTargets() (*hookapp.Service, []hookapp.AgentTarget, error) {
 	cfg, err := a.config.Load()
 	if err != nil {
@@ -27,7 +36,7 @@ func (a *App) hookServiceAndTargets() (*hookapp.Service, []hookapp.AgentTarget, 
 		hookrepo.NewFilesystemRepository(root, a.ensureVault()),
 		hookadapters.NewRegistry(),
 		backupDir,
-	).WithMinDryRunInterval(0) // App enforces rate limit across calls via checkHookDryRunRateLimit
+	).WithMinDryRunInterval(0).WithDryRunSemaphore(a.ensureHookDryRunSem())
 	return svc, toHookAgentTargets(cfg.Agents), nil
 }
 
@@ -153,7 +162,9 @@ func (a *App) DeleteHook(id string, removeFromAgents bool) error {
 		a.logErrorf("delete hook on remote hosts failed: id=%s err=%v", trimmed, rErr)
 	}
 	cancel()
-	a.syncHooksAutoPushAgents()
+	if removeFromAgents {
+		a.syncHooksAutoPushAgents()
+	}
 	a.scheduleAutoBackup()
 	a.logInfof("delete hook completed: id=%s", trimmed)
 	return nil

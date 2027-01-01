@@ -1,6 +1,9 @@
 package adapters
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"path"
 	"runtime"
@@ -119,6 +122,9 @@ func (a *jsonHooksDialect) ReadHooks(configPath string) ([]domain.ObservedNative
 		entries := a.extractEntries(root)
 		out = make([]domain.ObservedNativeHook, 0, len(entries))
 		for _, e := range entries {
+			if e.HandlerType == "opaque" {
+				continue
+			}
 			obs := domain.ObservedNativeHook{
 				NativeEvent:    e.NativeEvent,
 				CanonicalEvent: a.reverseMap[strings.ToLower(e.NativeEvent)],
@@ -317,8 +323,22 @@ func adaptCommandForOS(cmd, hookDir string, scripts []string, targetOS string) s
 		if !hasPS1 {
 			continue
 		}
-		if strings.Contains(trimmed, "scripts/"+sc) || strings.Contains(trimmed, `scripts\`+sc) {
-			return fmt.Sprintf(`powershell -NoProfile -ExecutionPolicy Bypass -File "${HOOK_DIR}\scripts\%s"`, ps1)
+		// Match `scripts/<sc>` followed by optional closing quote and preserve any trailing arguments.
+		for _, sep := range []string{"scripts/" + sc, `scripts\` + sc} {
+			idx := strings.Index(trimmed, sep)
+			if idx < 0 {
+				continue
+			}
+			after := trimmed[idx+len(sep):]
+			if strings.HasPrefix(after, `"`) || strings.HasPrefix(after, `'`) {
+				after = after[1:]
+			}
+			after = strings.TrimSpace(after)
+			base := fmt.Sprintf(`powershell -NoProfile -ExecutionPolicy Bypass -File "${HOOK_DIR}\scripts\%s"`, ps1)
+			if after != "" {
+				return base + " " + after
+			}
+			return base
 		}
 	}
 	return cmd
@@ -375,6 +395,9 @@ func (a *jsonHooksDialect) extractEntries(root map[string]any) []nativeEntry {
 					}
 					ht, target := extractHandlerTarget(hm)
 					if target == "" {
+						// Preserve opaque/unsupported native handler types (e.g. Claude {"type":"agent",...})
+						// verbatim so SkillFlow reconciliation never deletes them.
+						out = append(out, makeOpaqueEntry(ev, matcher, hm))
 						continue
 					}
 					out = append(out, nativeEntry{
@@ -390,12 +413,13 @@ func (a *jsonHooksDialect) extractEntries(root map[string]any) []nativeEntry {
 				continue
 			}
 			ht, target := extractHandlerTarget(groupMap)
+			cleaned := cloneMap(groupMap)
+			delete(cleaned, "matcher")
 			if target == "" {
+				out = append(out, makeOpaqueEntry(ev, matcher, cleaned))
 				continue
 			}
 			// Strip top-level matcher from flat object so re-serialization into a group doesn't duplicate "matcher".
-			cleaned := cloneMap(groupMap)
-			delete(cleaned, "matcher")
 			out = append(out, nativeEntry{
 				NativeEvent: ev,
 				Matcher:     matcher,
@@ -461,6 +485,19 @@ func (a *jsonHooksDialect) writeRoot(configPath, backupDir, agentName string, ro
 	return writeJSONRoot(configPath, backupDir, agentName, root)
 }
 
+func makeOpaqueEntry(ev, matcher string, obj map[string]any) nativeEntry {
+	b, _ := json.Marshal(obj)
+	sum := sha256.Sum256(append([]byte(ev+"|"+matcher+"|"), b...))
+	return nativeEntry{
+		NativeEvent: ev,
+		Matcher:     matcher,
+		HandlerType: "opaque",
+		Target:      "",
+		Signature:   "opaque:" + hex.EncodeToString(sum[:12]),
+		RawObject:   obj,
+	}
+}
+
 func extractHandlerTarget(m map[string]any) (domain.HookHandlerType, string) {
 	ht := domain.HookHandlerType(strings.ToLower(strings.TrimSpace(stringVal(m["type"]))))
 	if ht == "" {
@@ -477,12 +514,15 @@ func extractHandlerTarget(m map[string]any) (domain.HookHandlerType, string) {
 		return domain.HandlerHTTP, stringVal(m["url"])
 	case domain.HandlerPrompt:
 		return domain.HandlerPrompt, stringVal(m["prompt"])
-	default:
+	case domain.HandlerCommand:
 		cmd := stringVal(m["command"])
 		if cmd == "" {
 			cmd = stringVal(m["bash"])
 		}
 		return domain.HandlerCommand, cmd
+	default:
+		// Unknown/unsupported native handler types (e.g. Claude "agent") are preserved as opaque entries.
+		return ht, ""
 	}
 }
 

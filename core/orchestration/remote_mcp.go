@@ -12,6 +12,7 @@ import (
 	mcpapp "github.com/shinerio/skillflow/core/mcpcatalog/app"
 	mcpgw "github.com/shinerio/skillflow/core/mcpcatalog/app/port/gateway"
 	mcpdomain "github.com/shinerio/skillflow/core/mcpcatalog/domain"
+	"github.com/shinerio/skillflow/core/platform/configfile"
 	"github.com/shinerio/skillflow/core/platform/hostfs"
 	remotehostapp "github.com/shinerio/skillflow/core/remotehost/app"
 	remotehostdomain "github.com/shinerio/skillflow/core/remotehost/domain"
@@ -434,53 +435,56 @@ func (r *RemoteMCPOps) RemoveAgentServer(ctx context.Context, svc *mcpapp.Servic
 	}
 
 	remotePath := rfs.ExpandPath(ag.MCPConfigPath)
-	data, err := rfs.ReadFile(ctx, remotePath)
-	if err != nil {
-		if hostfs.IsNotExist(err) {
-			return nil
+	lockKey := "remote-host:" + ref.HostID + ":" + remotePath
+	return configfile.WithPathLock(lockKey, func() error {
+		data, err := rfs.ReadFile(ctx, remotePath)
+		if err != nil {
+			if hostfs.IsNotExist(err) {
+				return nil
+			}
+			return err
 		}
-		return err
-	}
 
-	tmpDir, err := os.MkdirTemp("", "sf-remote-mcp-rm-*")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(tmpDir)
-
-	stagedPath := filepath.Join(tmpDir, rfs.Base(remotePath))
-	if err := os.WriteFile(stagedPath, data, 0600); err != nil {
-		return err
-	}
-	hostBackupDir := filepath.Join(r.backupDir, ref.HostID)
-	adapter := svc.AdapterFor(ag.Kind, ag.Custom)
-	removed, err := adapter.RemoveServer(stagedPath, hostBackupDir, ag.Name, serverName)
-	if err != nil {
-		return err
-	}
-	if removed {
-		updated, err := os.ReadFile(stagedPath)
+		tmpDir, err := os.MkdirTemp("", "sf-remote-mcp-rm-*")
 		if err != nil {
 			return err
 		}
-		if err := rfs.WriteFileAtomic(ctx, remotePath, updated, 0600); err != nil {
+		defer os.RemoveAll(tmpDir)
+
+		stagedPath := filepath.Join(tmpDir, rfs.Base(remotePath))
+		if err := os.WriteFile(stagedPath, data, 0600); err != nil {
 			return err
 		}
-	}
-
-	_, err = r.hosts.UpdateManagedState(ctx, ref.HostID, func(st *remotehostdomain.RemoteManagedState) error {
-		cur := st.MCPStates[ag.Name]
-		next := make([]string, 0, len(cur.ManagedServers))
-		for _, m := range cur.ManagedServers {
-			if m != serverName {
-				next = append(next, m)
+		hostBackupDir := filepath.Join(r.backupDir, ref.HostID)
+		adapter := svc.AdapterFor(ag.Kind, ag.Custom)
+		removed, err := adapter.RemoveServer(stagedPath, hostBackupDir, ag.Name, serverName)
+		if err != nil {
+			return err
+		}
+		if removed {
+			updated, err := os.ReadFile(stagedPath)
+			if err != nil {
+				return err
+			}
+			if err := rfs.WriteFileAtomic(ctx, remotePath, updated, 0600); err != nil {
+				return err
 			}
 		}
-		cur.ManagedServers = next
-		st.MCPStates[ag.Name] = cur
-		return nil
+
+		_, err = r.hosts.UpdateManagedState(ctx, ref.HostID, func(st *remotehostdomain.RemoteManagedState) error {
+			cur := st.MCPStates[ag.Name]
+			next := make([]string, 0, len(cur.ManagedServers))
+			for _, m := range cur.ManagedServers {
+				if m != serverName {
+					next = append(next, m)
+				}
+			}
+			cur.ManagedServers = next
+			st.MCPStates[ag.Name] = cur
+			return nil
+		})
+		return err
 	})
-	return err
 }
 
 func (r *RemoteMCPOps) ImportFromRemoteAgents(ctx context.Context, svc *mcpapp.Service, items []mcpapp.ImportFromAgentItem, overwrite bool) (*mcpapp.ImportResult, error) {
@@ -561,76 +565,80 @@ func (r *RemoteMCPOps) applyToRemoteTarget(
 		return nil, fmt.Errorf("agent %s has no mcpConfigPath on host %s", ag.Name, host.Name)
 	}
 
-	st, err := r.hosts.LoadManagedState(ctx, ref.HostID)
-	if err != nil {
-		return nil, err
-	}
-	prevManaged := st.MCPStates[ag.Name].ManagedServers
-
-	tmpDir, err := os.MkdirTemp("", "sf-remote-mcp-apply-*")
-	if err != nil {
-		return nil, err
-	}
-	defer os.RemoveAll(tmpDir)
-
 	remotePath := rfs.ExpandPath(ag.MCPConfigPath)
-	stagedPath := filepath.Join(tmpDir, rfs.Base(remotePath))
-	if data, readErr := rfs.ReadFile(ctx, remotePath); readErr == nil {
-		if err := os.WriteFile(stagedPath, data, 0600); err != nil {
-			return nil, err
-		}
-	} else if !hostfs.IsNotExist(readErr) {
-		return nil, readErr
-	}
+	lockKey := "remote-host:" + ref.HostID + ":" + remotePath
 
-	hostBackupDir := filepath.Join(r.backupDir, ref.HostID)
-	adapter := svc.AdapterFor(ag.Kind, ag.Custom)
-	res, err := adapter.ApplyServers(mcpgw.ApplyRequest{
-		ConfigPath:      stagedPath,
-		BackupDir:       hostBackupDir,
-		AgentName:       ag.Name,
-		Operation:       op,
-		Desired:         desired,
-		PrevManaged:     prevManaged,
-		PreserveManaged: preserveManaged,
-		ForceOverwrite:  forceOverwrite,
-		ForceAll:        forceAll,
-		DryRun:          dryRun,
+	var finalRes *mcpgw.ApplyResult
+	lockErr := configfile.WithPathLock(lockKey, func() error {
+		st, err := r.hosts.LoadManagedState(ctx, ref.HostID)
+		if err != nil {
+			return err
+		}
+		prevManaged := st.MCPStates[ag.Name].ManagedServers
+
+		tmpDir, err := os.MkdirTemp("", "sf-remote-mcp-apply-*")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(tmpDir)
+
+		stagedPath := filepath.Join(tmpDir, rfs.Base(remotePath))
+		if data, readErr := rfs.ReadFile(ctx, remotePath); readErr == nil {
+			if err := os.WriteFile(stagedPath, data, 0o600); err != nil {
+				return err
+			}
+		} else if !hostfs.IsNotExist(readErr) {
+			return readErr
+		}
+
+		hostBackupDir := filepath.Join(r.backupDir, ref.HostID)
+		adapter := svc.AdapterFor(ag.Kind, ag.Custom)
+		res, err := adapter.ApplyServers(mcpgw.ApplyRequest{
+			ConfigPath:      stagedPath,
+			BackupDir:       hostBackupDir,
+			AgentName:       ag.Name,
+			Operation:       op,
+			Desired:         desired,
+			PrevManaged:     prevManaged,
+			PreserveManaged: preserveManaged,
+			ForceOverwrite:  forceOverwrite,
+			ForceAll:        forceAll,
+			DryRun:          dryRun,
+		})
+		if err != nil {
+			return err
+		}
+		finalRes = res
+		if dryRun {
+			return nil
+		}
+
+		if updatedBytes, readErr := os.ReadFile(stagedPath); readErr == nil {
+			if err := rfs.WriteFileAtomic(ctx, remotePath, updatedBytes, 0o600); err != nil {
+				return fmt.Errorf("write remote mcp config %s: %w", remotePath, err)
+			}
+		}
+
+		managed := append([]string(nil), res.ManagedServers...)
+		sort.Strings(managed)
+		hash, _ := svc.ComputeManagedHash(managed)
+
+		_, err = r.hosts.UpdateManagedState(ctx, ref.HostID, func(st *remotehostdomain.RemoteManagedState) error {
+			cur := st.MCPStates[ag.Name]
+			if op == mcpgw.ApplyOperationTakeover {
+				cur.Mode = string(mcpdomain.PushModeTakeover)
+			} else if cur.Mode == "" {
+				cur.Mode = string(mcpdomain.PushModeMerge)
+			}
+			cur.ManagedServers = managed
+			cur.LastPushedAt = time.Now().UTC()
+			cur.LastPushedHash = hash
+			st.MCPStates[ag.Name] = cur
+			return nil
+		})
+		return err
 	})
-	if err != nil {
-		return nil, err
-	}
-	if dryRun {
-		return res, nil
-	}
-
-	if updatedBytes, readErr := os.ReadFile(stagedPath); readErr == nil {
-		if err := rfs.WriteFileAtomic(ctx, remotePath, updatedBytes, 0600); err != nil {
-			return nil, fmt.Errorf("write remote mcp config %s: %w", remotePath, err)
-		}
-	}
-
-	managed := append([]string(nil), res.ManagedServers...)
-	sort.Strings(managed)
-	hash, _ := svc.ComputeManagedHash(managed)
-
-	_, err = r.hosts.UpdateManagedState(ctx, ref.HostID, func(st *remotehostdomain.RemoteManagedState) error {
-		cur := st.MCPStates[ag.Name]
-		if op == mcpgw.ApplyOperationTakeover {
-			cur.Mode = string(mcpdomain.PushModeTakeover)
-		} else if cur.Mode == "" {
-			cur.Mode = string(mcpdomain.PushModeMerge)
-		}
-		cur.ManagedServers = managed
-		cur.LastPushedAt = time.Now().UTC()
-		cur.LastPushedHash = hash
-		st.MCPStates[ag.Name] = cur
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res, nil
+	return finalRes, lockErr
 }
 
 func findRemoteAgent(host *remotehostdomain.RemoteHost, agentName string) (*remotehostdomain.RemoteAgentProfile, error) {

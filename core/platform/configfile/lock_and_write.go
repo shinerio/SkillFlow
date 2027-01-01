@@ -1,6 +1,8 @@
 package configfile
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -123,5 +125,10 @@ func sanitizeBackupPrefix(prefix string) string {
 		return ""
 	}
 	replacer := strings.NewReplacer(":", "_", "/", "_", `\`, "_", "*", "_", "?", "_", `"`, "_", "<", "_", ">", "_", "|", "_")
-	return replacer.Replace(prefix)
+	cleaned := replacer.Replace(prefix)
+	if cleaned != prefix {
+		sum := sha256.Sum256([]byte(prefix))
+		cleaned = cleaned + "-" + hex.EncodeToString(sum[:4])
+	}
+	return cleaned
 }

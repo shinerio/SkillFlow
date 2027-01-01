@@ -9,6 +9,9 @@ type HookRepository interface {
 	GetHook(id string) (*domain.Hook, error)
 	SaveHook(hook *domain.Hook) error
 	DeleteHook(id string) error
+	// DeleteHookKeepScripts removes hook.json, secrets.sfenc, and the catalog index
+	// entry while leaving scripts/ intact for detached native installations.
+	DeleteHookKeepScripts(id string) error
 	HookDir(id string) string
 
 	ListScripts(hookID string) ([]string, error)

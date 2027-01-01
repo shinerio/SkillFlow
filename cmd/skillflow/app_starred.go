@@ -808,10 +808,12 @@ func (a *App) ImportStarHooks(items []ImportStarHookItem, overwrite bool) (*hook
 			return nil, scanErr
 		}
 		wanted := wantedByRepo[repoURL]
+		found := make(map[string]bool, len(wanted))
 		for _, cand := range candidates {
 			if _, ok := wanted[cand.CandidateID]; !ok {
 				continue
 			}
+			found[cand.CandidateID] = true
 			saved, impErr := hookSvc.ImportHookBundle(cand.Hook, cand.Scripts, overwrite)
 			if impErr != nil {
 				if !overwrite && errors.Is(impErr, hookdomain.ErrHookExists) {
@@ -824,6 +826,16 @@ func (a *App) ImportStarHooks(items []ImportStarHookItem, overwrite bool) (*hook
 			res.Imported++
 			res.HookIDs = append(res.HookIDs, saved.ID)
 		}
+		for cid := range wanted {
+			if !found[cid] {
+				msg := fmt.Sprintf("starred hook candidate %q in %s was not found after rescan (stale list); refresh and retry", cid, repoURL)
+				res.Errors = append(res.Errors, msg)
+				a.logErrorf("import star hook failed: %s", msg)
+			}
+		}
+	}
+	if len(res.Errors) > 0 && res.Imported == 0 && res.Skipped == 0 {
+		return res, errors.New(strings.Join(res.Errors, "; "))
 	}
 	if res.Imported > 0 {
 		a.scheduleAutoBackup()

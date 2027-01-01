@@ -195,6 +195,26 @@ func (r *FilesystemRepository) DeleteHook(id string) error {
 	})
 }
 
+func (r *FilesystemRepository) DeleteHookKeepScripts(id string) error {
+	cleanID := domain.SanitizeHookID(id)
+	if cleanID == "" {
+		return domain.ErrHookNotFound
+	}
+	return configfile.WithPathLock(r.indexPath(), func() error {
+		defPath := r.hookDefPath(cleanID)
+		if _, err := os.Stat(defPath); os.IsNotExist(err) {
+			return domain.ErrHookNotFound
+		}
+		if err := os.Remove(defPath); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("remove hook definition %s: %w", cleanID, err)
+		}
+		if err := os.Remove(r.secretsPath(cleanID)); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("remove hook secrets %s: %w", cleanID, err)
+		}
+		return r.rebuildIndexUnlocked()
+	})
+}
+
 func (r *FilesystemRepository) rebuildIndexUnlocked() error {
 	hooks, err := r.listHooksUnlocked()
 	if err != nil {

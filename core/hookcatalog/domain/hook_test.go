@@ -30,10 +30,29 @@ func TestHookValidationAndNormalization(t *testing.T) {
 	assert.Equal(t, "local:my-secret-guard", h.LogicalKey)
 	require.NoError(t, h.Validate())
 
-	// Reject machine-specific user home path in synced command.
+	// Reject machine-specific user home path in synced command (including forward-slash Windows paths).
 	bad := h
 	bad.Handler.Command = "/Users/alice/my-script.sh"
 	assert.ErrorIs(t, bad.Validate(), domain.ErrInvalidHook)
+	badWinSlash := h
+	badWinSlash.Handler.Command = "C:/Users/alice/check.ps1"
+	assert.ErrorIs(t, badWinSlash.Validate(), domain.ErrInvalidHook)
+
+	// Reject env keys with surrounding whitespace.
+	badEnvKey := h
+	badEnvKey.Env = map[string]string{"TOKEN ": "abc"}
+	assert.ErrorIs(t, badEnvKey.Validate(), domain.ErrInvalidHook)
+
+	// Case-insensitive SecretHeaderKeys stripping in NormalizeHook.
+	httpHook := domain.Hook{
+		Name:             "HTTP Audit",
+		Event:            domain.EventStop,
+		Handler:          domain.HookHandler{Type: domain.HandlerHTTP, URL: "https://example.com/hook", Headers: map[string]string{"authorization": "Bearer leaked", "X-Keep": "ok"}},
+		SecretHeaderKeys: []string{"Authorization"},
+	}
+	domain.NormalizeHook(&httpHook)
+	assert.NotContains(t, httpHook.Handler.Headers, "authorization")
+	assert.Equal(t, "ok", httpHook.Handler.Headers["X-Keep"])
 
 	// Reject invalid regex.
 	badRegex := h

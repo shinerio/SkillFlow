@@ -117,6 +117,7 @@ export default function Hooks() {
   const [showSecrets, setShowSecrets] = useState(false)
   const [isDirty, setIsDirty] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [detailLoading, setDetailLoading] = useState(false)
   const [showOverrides, setShowOverrides] = useState(false)
   const [newOverrideAgent, setNewOverrideAgent] = useState('claude-code')
 
@@ -125,6 +126,7 @@ export default function Hooks() {
   const [scriptContent, setScriptContent] = useState('')
   const [isScriptDirty, setIsScriptDirty] = useState(false)
   const [scriptBusy, setScriptBusy] = useState(false)
+  const [scriptLoading, setScriptLoading] = useState(false)
   const [newScriptName, setNewScriptName] = useState('')
   const [showNewScript, setShowNewScript] = useState(false)
   const [pendingDeleteScript, setPendingDeleteScript] = useState<string | null>(null)
@@ -138,6 +140,7 @@ export default function Hooks() {
   const [vaultDialogMode, setVaultDialogMode] = useState<VaultDialogMode>('unlock')
   const [showPresetsDialog, setShowPresetsDialog] = useState(false)
   const [importingPresetID, setImportingPresetID] = useState<string | null>(null)
+  const [pendingOverwritePreset, setPendingOverwritePreset] = useState<HookPreset | null>(null)
 
   const [showAdoptDialog, setShowAdoptDialog] = useState(false)
   const [scannedHooks, setScannedHooks] = useState<ObservedNativeHook[]>([])
@@ -161,8 +164,13 @@ export default function Hooks() {
   const [dryRunning, setDryRunning] = useState(false)
   const [dryRunResult, setDryRunResult] = useState<HookDryRunResult | null>(null)
 
-  // Monotonic request ID to discard out-of-order GetHookDetail responses
+  // Monotonic request IDs to discard out-of-order GetHookDetail / ReadHookScript responses
   const detailReqIDRef = useRef(0)
+  const scriptReqIDRef = useRef(0)
+  const selectedHookIDRef = useRef<string | null>(null)
+  selectedHookIDRef.current = selectedHookID
+  const activeScriptNameRef = useRef<string | null>(null)
+  activeScriptNameRef.current = activeScriptName
   const isCreatingRef = useRef(isCreating)
   isCreatingRef.current = isCreating
 
@@ -195,42 +203,66 @@ export default function Hooks() {
     void loadAll()
   }, [loadAll])
 
-  const loadHookDetail = useCallback(async (id: string) => {
+  const loadHookDetail = useCallback(async (
+    id: string,
+    opts?: { preserveDraft?: boolean; preserveScript?: boolean },
+  ) => {
     const reqID = ++detailReqIDRef.current
+    setDetailLoading(true)
     try {
       const d = await GetHookDetail(id)
       if (reqID !== detailReqIDRef.current) return
       setDetail(d)
-      setDraft({
-        ...d.hook,
-        matcher: d.hook.matcher ?? { capabilities: [], pattern: '' },
-        handler: d.hook.handler ?? { type: 'command', command: '' },
-        agentOverrides: d.hook.agentOverrides ?? {},
-      })
-      setEnvText(kvToText(d.hook.env))
-      setHeadersText(kvToText(d.hook.handler?.headers))
-      setSecretEnvText(d.vaultLocked ? '' : kvToText(d.secretEnv))
-      setSecretHeadersText(d.vaultLocked ? '' : kvToText(d.secretHeaders))
-      setSecretsTouched(false)
-      setShowSecrets(false)
-      setIsDirty(false)
-      setIsScriptDirty(false)
-      setShowOverrides(Object.keys(d.hook.agentOverrides ?? {}).length > 0)
-      setDryRunStdin(defaultDryRunStdin(d.hook.event))
-      setDryRunResult(null)
-      if (d.scripts && d.scripts.length > 0) {
-        const firstScript = d.scripts[0]
-        setActiveScriptName(firstScript)
-        const content = await ReadHookScript(id, firstScript).catch(() => '')
-        if (reqID !== detailReqIDRef.current) return
-        setScriptContent(content)
-      } else {
-        setActiveScriptName(null)
-        setScriptContent('')
+      if (!opts?.preserveDraft) {
+        setDraft({
+          ...d.hook,
+          matcher: d.hook.matcher ?? { capabilities: [], pattern: '' },
+          handler: d.hook.handler ?? { type: 'command', command: '' },
+          agentOverrides: d.hook.agentOverrides ?? {},
+        })
+        setEnvText(kvToText(d.hook.env))
+        setHeadersText(kvToText(d.hook.handler?.headers))
+        setSecretEnvText(d.vaultLocked ? '' : kvToText(d.secretEnv))
+        setSecretHeadersText(d.vaultLocked ? '' : kvToText(d.secretHeaders))
+        setSecretsTouched(false)
+        setShowSecrets(false)
+        setIsDirty(false)
+        setShowOverrides(Object.keys(d.hook.agentOverrides ?? {}).length > 0)
+        setDryRunStdin(defaultDryRunStdin(d.hook.event))
+        setDryRunResult(null)
+      }
+      if (!opts?.preserveScript) {
+        setIsScriptDirty(false)
+        const scripts = d.scripts ?? []
+        if (scripts.length > 0) {
+          const curActive = activeScriptNameRef.current
+          const nextScript = curActive && scripts.includes(curActive) ? curActive : scripts[0]
+          setActiveScriptName(nextScript)
+          const sReqID = ++scriptReqIDRef.current
+          setScriptLoading(true)
+          try {
+            const content = await ReadHookScript(id, nextScript)
+            if (reqID !== detailReqIDRef.current || sReqID !== scriptReqIDRef.current) return
+            setScriptContent(content)
+          } catch {
+            if (reqID === detailReqIDRef.current && sReqID === scriptReqIDRef.current) {
+              setScriptContent('')
+            }
+          } finally {
+            if (sReqID === scriptReqIDRef.current) setScriptLoading(false)
+          }
+        } else {
+          scriptReqIDRef.current++
+          setActiveScriptName(null)
+          setScriptContent('')
+          setScriptLoading(false)
+        }
       }
     } catch (e: any) {
       if (reqID !== detailReqIDRef.current) return
       toast.error(String(e?.message ?? e))
+    } finally {
+      if (reqID === detailReqIDRef.current) setDetailLoading(false)
     }
   }, [])
 
@@ -294,6 +326,14 @@ export default function Hooks() {
   const selectHook = (hookID: string) => {
     if (!isCreating && selectedHookID === hookID) return
     confirmIfDirty(() => {
+      // Clear stale detail/script buffers immediately so mutations cannot write the previous hook's script into the newly selected hook.
+      detailReqIDRef.current++
+      scriptReqIDRef.current++
+      setDetail(null)
+      setActiveScriptName(null)
+      setScriptContent('')
+      setIsScriptDirty(false)
+      setDetailLoading(true)
       setIsCreating(false)
       setSelectedHookID(hookID)
     })
@@ -349,7 +389,7 @@ export default function Hooks() {
       const idChanged = saved.id !== selectedHookID
       await loadAll(saved.id)
       if (!idChanged) {
-        await loadHookDetail(saved.id)
+        await loadHookDetail(saved.id, { preserveScript: isScriptDirty })
       }
     } catch (e: any) {
       toast.error(String(e?.message ?? e))
@@ -362,8 +402,8 @@ export default function Hooks() {
     try {
       await SetHookEnabled(h.id, !h.enabled)
       await loadAll()
-      if (selectedHookID === h.id && !isDirty) {
-        await loadHookDetail(h.id)
+      if (selectedHookID === h.id) {
+        await loadHookDetail(h.id, { preserveDraft: isDirty, preserveScript: isScriptDirty })
       }
     } catch (e: any) {
       toast.error(String(e?.message ?? e))
@@ -388,22 +428,29 @@ export default function Hooks() {
     }
   }
 
-  const handleImportPreset = async (preset: HookPreset) => {
+  const handleImportPreset = async (preset: HookPreset, overwrite = false) => {
     if (importingPresetID) return
     setImportingPresetID(preset.id)
     try {
-      const saved = await ImportHookPreset(preset.id, true)
+      const saved = await ImportHookPreset(preset.id, overwrite)
       toast.success(t('hooks.presetImported', { name: preset.name }))
+      setPendingOverwritePreset(null)
       setShowPresetsDialog(false)
       setIsCreating(false)
       setIsDirty(false)
+      setIsScriptDirty(false)
       const sameID = saved.id === selectedHookID
       await loadAll(saved.id)
       if (sameID) {
         await loadHookDetail(saved.id)
       }
     } catch (e: any) {
-      toast.error(String(e?.message ?? e))
+      const msg = String(e?.message ?? e)
+      if (!overwrite && msg.toLowerCase().includes('already exists')) {
+        setPendingOverwritePreset(preset)
+      } else {
+        toast.error(msg)
+      }
     } finally {
       setImportingPresetID(null)
     }
@@ -452,23 +499,36 @@ export default function Hooks() {
   }
 
   const handleSelectScript = async (name: string) => {
-    if (!selectedHookID || name === activeScriptName) return
-    confirmIfDirty(() => {
+    if (!selectedHookID || detail?.hook.id !== selectedHookID || name === activeScriptName) return
+    const runSwitch = () => {
+      const targetHookID = selectedHookID
+      const sReqID = ++scriptReqIDRef.current
+      setActiveScriptName(name)
+      setScriptContent('')
+      setIsScriptDirty(false)
+      setScriptLoading(true)
       void (async () => {
-        setActiveScriptName(name)
-        setIsScriptDirty(false)
         try {
-          const content = await ReadHookScript(selectedHookID, name)
+          const content = await ReadHookScript(targetHookID, name)
+          if (sReqID !== scriptReqIDRef.current || selectedHookIDRef.current !== targetHookID) return
           setScriptContent(content)
         } catch (e: any) {
+          if (sReqID !== scriptReqIDRef.current || selectedHookIDRef.current !== targetHookID) return
           toast.error(String(e?.message ?? e))
+        } finally {
+          if (sReqID === scriptReqIDRef.current) setScriptLoading(false)
         }
       })()
-    })
+    }
+    if (isScriptDirty) {
+      setPendingAction(() => runSwitch)
+      return
+    }
+    runSwitch()
   }
 
   const handleSaveScript = async () => {
-    if (!selectedHookID || !activeScriptName || scriptBusy) return
+    if (!selectedHookID || detail?.hook.id !== selectedHookID || !activeScriptName || scriptBusy || scriptLoading || detailLoading) return
     setScriptBusy(true)
     try {
       await SaveHookScript(selectedHookID, activeScriptName, scriptContent)
@@ -483,18 +543,23 @@ export default function Hooks() {
   }
 
   const handleCreateScript = async () => {
-    if (!selectedHookID || !newScriptName.trim() || scriptBusy) return
+    if (!selectedHookID || detail?.hook.id !== selectedHookID || !newScriptName.trim() || scriptBusy || detailLoading) return
     const name = newScriptName.trim()
+    if ((detail?.scripts ?? []).some(s => s.toLowerCase() === name.toLowerCase())) {
+      toast.error(t('hooks.scriptAlreadyExists', { name }))
+      return
+    }
+    const targetHookID = selectedHookID
+    const starter = '#!/bin/sh\nset -eu\ncat >/dev/null\nexit 0\n'
     setScriptBusy(true)
     try {
-      await SaveHookScript(selectedHookID, name, '#!/bin/sh\nset -eu\ncat >/dev/null\nexit 0\n')
+      await SaveHookScript(targetHookID, name, starter)
       setNewScriptName('')
       setShowNewScript(false)
-      setIsScriptDirty(false)
-      await loadHookDetail(selectedHookID)
       setActiveScriptName(name)
-      const content = await ReadHookScript(selectedHookID, name).catch(() => '')
-      setScriptContent(content)
+      setScriptContent(starter)
+      setIsScriptDirty(false)
+      await loadHookDetail(targetHookID, { preserveDraft: isDirty, preserveScript: true })
       await loadAll()
     } catch (e: any) {
       toast.error(String(e?.message ?? e))
@@ -504,7 +569,8 @@ export default function Hooks() {
   }
 
   const handleUploadScript = async (file: File) => {
-    if (!selectedHookID || scriptBusy) return
+    if (!selectedHookID || detail?.hook.id !== selectedHookID || scriptBusy || detailLoading) return
+    const targetHookID = selectedHookID
     setScriptBusy(true)
     try {
       const text = await file.text()
@@ -515,12 +581,12 @@ export default function Hooks() {
         else toast.error(t('hooks.scriptInvalidName'))
         return
       }
-      await SaveHookScript(selectedHookID, file.name, text)
-      setIsScriptDirty(false)
-      toast.success(t('hooks.scriptUploaded', { name: file.name }))
-      await loadHookDetail(selectedHookID)
+      await SaveHookScript(targetHookID, file.name, text)
       setActiveScriptName(file.name)
       setScriptContent(text)
+      setIsScriptDirty(false)
+      toast.success(t('hooks.scriptUploaded', { name: file.name }))
+      await loadHookDetail(targetHookID, { preserveDraft: isDirty, preserveScript: true })
       await loadAll()
     } catch (e: any) {
       toast.error(String(e?.message ?? e))
@@ -530,13 +596,17 @@ export default function Hooks() {
   }
 
   const handleDeleteScript = async (name: string) => {
-    if (!selectedHookID || scriptBusy) return
+    if (!selectedHookID || detail?.hook.id !== selectedHookID || scriptBusy || detailLoading) return
+    const targetHookID = selectedHookID
     setScriptBusy(true)
     try {
-      await DeleteHookScript(selectedHookID, name)
+      await DeleteHookScript(targetHookID, name)
       setPendingDeleteScript(null)
-      setIsScriptDirty(false)
-      await loadHookDetail(selectedHookID)
+      const preserveOtherScript = isScriptDirty && activeScriptName !== name
+      if (activeScriptName === name) {
+        setIsScriptDirty(false)
+      }
+      await loadHookDetail(targetHookID, { preserveDraft: isDirty, preserveScript: preserveOtherScript })
       await loadAll()
     } catch (e: any) {
       toast.error(String(e?.message ?? e))
@@ -1244,10 +1314,10 @@ export default function Hooks() {
                               e.target.value = ''
                             }}
                           />
-                          <GlassButton size="sm" icon={<Plus />} disabled={scriptBusy} onClick={() => setShowNewScript(v => !v)}>
+                          <GlassButton size="sm" icon={<Plus />} disabled={scriptBusy || detailLoading || detail?.hook.id !== selectedHookID} onClick={() => setShowNewScript(v => !v)}>
                             {t('hooks.newScript')}
                           </GlassButton>
-                          <GlassButton size="sm" icon={<Upload />} disabled={scriptBusy} onClick={() => fileUploadRef.current?.click()}>
+                          <GlassButton size="sm" icon={<Upload />} disabled={scriptBusy || detailLoading || detail?.hook.id !== selectedHookID} onClick={() => fileUploadRef.current?.click()}>
                             {t('hooks.uploadScript')}
                           </GlassButton>
                           <GlassButton size="sm" icon={isWeb ? <Copy /> : <FolderOpen />} onClick={() => void handleOpenHookDir()}>
@@ -1306,11 +1376,12 @@ export default function Hooks() {
                           <textarea
                             rows={8}
                             value={scriptContent}
+                            disabled={scriptLoading || detailLoading || detail?.hook.id !== selectedHookID}
                             onChange={e => { setScriptContent(e.target.value); setIsScriptDirty(true) }}
                             className="input-base w-full font-mono text-xs"
                           />
                           <div className="flex justify-end">
-                            <GlassButton size="sm" icon={<Save />} disabled={scriptBusy} onClick={() => void handleSaveScript()}>
+                            <GlassButton size="sm" icon={<Save />} disabled={scriptBusy || scriptLoading || detailLoading || detail?.hook.id !== selectedHookID} onClick={() => void handleSaveScript()}>
                               {t('hooks.saveScriptBtn', { name: activeScriptName })}
                             </GlassButton>
                           </div>
@@ -1623,7 +1694,7 @@ export default function Hooks() {
                   </div>
                   <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>{p.description}</p>
                 </div>
-                <GlassButton size="sm" disabled={importingPresetID !== null} onClick={() => void handleImportPreset(p)}>
+                <GlassButton size="sm" disabled={importingPresetID !== null} onClick={() => void handleImportPreset(p, false)}>
                   {t('hooks.importPreset')}
                 </GlassButton>
               </div>
@@ -1631,6 +1702,28 @@ export default function Hooks() {
           </div>
           <GlassDialogFooter>
             <GlassDialogClose>{t('common.close')}</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Confirm Overwrite Existing Preset Dialog */}
+      <GlassDialog open={pendingOverwritePreset !== null} onOpenChange={(open) => { if (!open) setPendingOverwritePreset(null) }}>
+        <GlassDialogContent className="w-[min(28rem,calc(100%-2rem))]">
+          <GlassDialogTitle>{t('hooks.presetOverwriteTitle')}</GlassDialogTitle>
+          <GlassDialogDescription>
+            {t('hooks.presetOverwriteDesc', { name: pendingOverwritePreset?.name ?? '' })}
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>{t('common.cancel')}</GlassDialogClose>
+            <GlassButton
+              size="sm"
+              material="tinted"
+              className="bg-[var(--btn-primary-bg)] text-white"
+              disabled={importingPresetID !== null}
+              onClick={() => { if (pendingOverwritePreset) void handleImportPreset(pendingOverwritePreset, true) }}
+            >
+              {t('hooks.presetOverwriteConfirm')}
+            </GlassButton>
           </GlassDialogFooter>
         </GlassDialogContent>
       </GlassDialog>

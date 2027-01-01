@@ -283,32 +283,40 @@ func TestServiceDryRunSinglePassRedactionHTTPPromptAndOutputCap(t *testing.T) {
 	repo := hookrepo.NewFilesystemRepository(root, vm)
 	svc := hookapp.NewService(repo, adapters.NewRegistry(), filepath.Join(root, "backups")).WithMinDryRunInterval(0)
 
-	// 1. Single-pass redaction must not corrupt "[REDACTED]" when a secret is "RED".
+	// 1. Single-pass redaction must not corrupt "[REDACTED]" when a secret is "RED" (and masks short secrets < 3 chars).
+	redCmd := `echo "val=$TOK1 $TOK2 $TOK3"`
+	if runtime.GOOS == "windows" {
+		redCmd = `echo val=%TOK1% %TOK2% %TOK3%`
+	}
 	_, err := svc.SaveHook(hookapp.SaveHookCommand{
 		Hook: domain.Hook{
 			ID:      "red-secret",
 			Name:    "Red Secret",
 			Enabled: true,
 			Event:   domain.EventStop,
-			Handler: domain.HookHandler{Type: domain.HandlerCommand, Command: `echo "val=$TOK1 $TOK2"`},
+			Handler: domain.HookHandler{Type: domain.HandlerCommand, Command: redCmd},
 		},
-		SecretEnv:     map[string]string{"TOK1": "alpha-secret", "TOK2": "RED"},
+		SecretEnv:     map[string]string{"TOK1": "alpha-secret", "TOK2": "RED", "TOK3": "xy"},
 		UpdateSecrets: true,
 	})
 	require.NoError(t, err)
 
 	drRed, err := svc.DryRunHook(context.Background(), domain.DryRunRequest{HookID: "red-secret"})
 	require.NoError(t, err)
-	assert.Equal(t, "val=[REDACTED] [REDACTED]\n", drRed.Stdout)
+	assert.Equal(t, "val=[REDACTED] [REDACTED] [REDACTED]", strings.TrimSpace(drRed.Stdout))
 
-	// 2. Output cap truncates huge stdout cleanly at 256 KiB.
+	// 2. Output cap truncates huge stdout cleanly at 256 KiB (platform-aware).
+	hugeCmd := `head -c 350000 /dev/zero | tr '\0' 'a'`
+	if runtime.GOOS == "windows" {
+		hugeCmd = `powershell -NoProfile -Command "[Console]::Write('a' * 350000)"`
+	}
 	_, err = svc.SaveHook(hookapp.SaveHookCommand{
 		Hook: domain.Hook{
 			ID:      "huge-output",
 			Name:    "Huge Output",
 			Enabled: true,
 			Event:   domain.EventStop,
-			Handler: domain.HookHandler{Type: domain.HandlerCommand, Command: `head -c 350000 /dev/zero | tr '\0' 'a'`},
+			Handler: domain.HookHandler{Type: domain.HandlerCommand, Command: hugeCmd},
 		},
 	})
 	require.NoError(t, err)
@@ -534,4 +542,60 @@ func TestAutoCrossReviewPresetEndToEndLoop(t *testing.T) {
 	assert.Contains(t, fbParsed["reason"], `C:\win\path.go`)
 	assert.Contains(t, fbParsed["reason"], `"quoted"`)
 	assert.Contains(t, fbParsed["reason"], "second line")
+}
+
+func TestSecretPushPolicyOverridesLockedVaultAndDeleteKeepDetaches(t *testing.T) {
+	root := t.TempDir()
+	vm := vault.NewManager(root)
+	require.NoError(t, vm.Initialize("master-pass-123"))
+
+	repo := hookrepo.NewFilesystemRepository(root, vm)
+	svc := hookapp.NewService(repo, adapters.NewRegistry(), filepath.Join(root, "backups"))
+
+	_, err := svc.SaveHook(hookapp.SaveHookCommand{
+		Hook: domain.Hook{
+			ID:      "sec-policy",
+			Name:    "Sec Policy",
+			Enabled: true,
+			Event:   domain.EventStop,
+			Handler: domain.HookHandler{Type: domain.HandlerCommand, Command: `sh "${HOOK_DIR}/scripts/run.sh"`},
+		},
+		SecretEnv:     map[string]string{"API_KEY": "secret-val"},
+		UpdateSecrets: true,
+	})
+	require.NoError(t, err)
+	require.NoError(t, svc.SaveScript("sec-policy", "run.sh", "#!/bin/sh\necho ok\n"))
+
+	claudePath := filepath.Join(root, "settings.json")
+	targets := []hookapp.AgentTarget{{Name: "claude-code", HooksConfigPath: claudePath, Enabled: true}}
+	require.NoError(t, svc.SaveTargetConfig("claude-code", true, true, []string{"sec-policy"}, targets))
+	pushRes, err := svc.PushTarget("claude-code", false, targets)
+	require.NoError(t, err)
+	assert.Equal(t, 1, pushRes.ManagedCount)
+
+	// Disabling AllowSecrets while Vault is LOCKED must remove the secret hook (policy wins over vault preservation).
+	vm.Lock()
+	require.NoError(t, svc.SaveTargetConfig("claude-code", false, false, []string{"sec-policy"}, targets))
+	optOutRes, err := svc.PushTarget("claude-code", false, targets)
+	require.NoError(t, err)
+	assert.Equal(t, 0, optOutRes.ManagedCount)
+	require.NotEmpty(t, optOutRes.Warnings)
+	assert.Equal(t, "secret_push_blocked", optOutRes.Warnings[0].Code)
+
+	// Re-enable and push, then DeleteHook(removeFromAgents=false): entry & script stay on disk and AutoPush does NOT remove them.
+	require.NoError(t, vm.Unlock("master-pass-123"))
+	require.NoError(t, svc.SaveTargetConfig("claude-code", true, true, []string{"sec-policy"}, targets))
+	_, err = svc.PushTarget("claude-code", false, targets)
+	require.NoError(t, err)
+
+	require.NoError(t, svc.DeleteHook("sec-policy", false, targets))
+	_, err = svc.SyncAutoPushTargets(targets)
+	require.NoError(t, err)
+
+	preview, err := svc.GetAgentPreview(targets[0])
+	require.NoError(t, err)
+	require.Len(t, preview.Hooks, 1, "detached hook must remain in native config even after AutoPush sync")
+	assert.False(t, preview.Hooks[0].IsManaged)
+	_, statErr := os.Stat(filepath.Join(repo.HookDir("sec-policy"), "scripts", "run.sh"))
+	assert.NoError(t, statErr, "retained detached hook script must remain on disk")
 }

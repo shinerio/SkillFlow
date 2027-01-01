@@ -1127,9 +1127,9 @@ SkillFlow 提供统一的记忆管理工作台，支持在一处编写、组织�
 - **多 Agent 适配器与成熟度标识**：已按官方规范核实并支持 **Claude Code**（`~/.claude/settings.json`）、**Antigravity**（`~/.gemini/config/hooks.json` 顶层命名 Hook 映射）、**Codex**（`~/.codex/hooks.json`）、**OpenCode**（自动发现 `plugins/skillflow-hooks.ts` + `sf-hooks-manifest.json` 桥接插件，经 `event` 分发并支持 `session.idle` 续跑）、**Copilot**（`~/.copilot/hooks/sf-managed.json` `version: 1` 平铺结构，双写 `bash`/`powershell` 与 `timeoutSec`）及 **自定义 Agent**（标准 JSON）；在 UI 中将 **OpenClaw / Pi / DeepSeek Harness** 标记为 **Unsupported** 且明确标示“无阻断保护”。
 - **推送触发与远程同步**：各本地与远程目标均支持 **自动推送** 与手动 **推送**（状态涵盖 `neverPushed` / `pendingPush` / `synced` / `error` / `unsupported`）及原生配置实时预览（**查看配置**）。新设备首次同步默认不自动勾选（opt-in）。远程推送通过 SFTP 镜像 `scripts/` 并自动清理过期脚本（POSIX 设可执行位、Windows 远端跳过），经 `managed_state.json`（`0600`）的 `revision` 乐观锁更新状态。
 
-### Dry-Run 沙箱试运行
+### 试运行测试（受信任代码执行）
 
-- `command` 类型在当前 SkillFlow 宿主机独立临时目录中执行，采用最小 OS 环境变量隔离（保留 Windows 系统变量）、硬超时上限（`min(timeoutSec, 30)s`）、频率限制与已解锁密文自动 `[REDACTED]` 脱敏。
+- `command` 类型在当前 SkillFlow 宿主机/服务端临时工作目录中直接执行，采用最小 OS 环境变量（保留 Windows 系统变量）、硬超时上限（`min(timeoutSec, 30)s`）、并发与频率限制、子进程树清理与已解锁密文自动 `[REDACTED]` 脱敏。**注意：这并非安全隔离沙箱**，命令可访问宿主机文件与网络（Linux Web 模式下在服务端主机执行），仅用于测试受信任 Hook。
 - `http` 类型默认仅做静态校验，支持显式勾选发送真实 HTTP 请求；`prompt` 类型执行静态校验并返回渲染预览（`simulated`）。
 
 ---

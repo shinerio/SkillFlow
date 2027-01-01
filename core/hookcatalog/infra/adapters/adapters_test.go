@@ -645,6 +645,101 @@ func TestOpenCodeClearAllHooksRemovesBothSidecars(t *testing.T) {
 	assert.True(t, os.IsNotExist(errBridge))
 }
 
+func TestClaudePreservesOpaqueAgentHandlerAndHTTPDriftIsolation(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "settings.json")
+	// Include an opaque Claude "agent" handler + an unrelated HTTP hook on host b.example/hook.
+	require.NoError(t, os.WriteFile(cfgPath, []byte(`{
+  "hooks": {
+    "Stop": [
+      { "hooks": [{ "type": "agent", "prompt": "verify everything" }] },
+      { "hooks": [{ "type": "http", "url": "https://b.example/hook" }] }
+    ]
+  }
+}`), 0o600))
+
+	ad := adapters.NewClaudeHooksAdapter()
+	managedHTTP := domain.ResolvedHook{
+		Hook: domain.Hook{
+			ID:      "audit-a",
+			Name:    "Audit A",
+			Enabled: true,
+			Event:   domain.EventStop,
+			Handler: domain.HookHandler{Type: domain.HandlerHTTP, URL: "https://a.example/hook"},
+		},
+	}
+	res1, err := ad.ApplyHooks(gateway.ApplyRequest{
+		ConfigPath:      cfgPath,
+		AgentName:       "claude-code",
+		Desired:         []domain.ResolvedHook{managedHTTP},
+		AllowSecretPush: true,
+	})
+	require.NoError(t, err)
+	raw1, _ := os.ReadFile(cfgPath)
+	assert.Contains(t, string(raw1), `"type": "agent"`, "opaque Claude agent handler must be preserved")
+	assert.Contains(t, string(raw1), "https://b.example/hook")
+	assert.Contains(t, string(raw1), "https://a.example/hook")
+
+	// Remove managed a.example/hook manually; ForceOverwrite=true must NOT delete unrelated b.example/hook!
+	require.NoError(t, os.WriteFile(cfgPath, []byte(`{
+  "hooks": {
+    "Stop": [
+      { "hooks": [{ "type": "agent", "prompt": "verify everything" }] },
+      { "hooks": [{ "type": "http", "url": "https://b.example/hook" }] }
+    ]
+  }
+}`), 0o600))
+	_, err = ad.ApplyHooks(gateway.ApplyRequest{
+		ConfigPath:      cfgPath,
+		AgentName:       "claude-code",
+		Desired:         []domain.ResolvedHook{managedHTTP},
+		PrevManaged:     res1.ManagedSignatures,
+		ForceOverwrite:  true,
+		AllowSecretPush: true,
+	})
+	require.NoError(t, err)
+	raw2, _ := os.ReadFile(cfgPath)
+	assert.Contains(t, string(raw2), "https://b.example/hook", "unrelated HTTP host sharing path /hook must NOT be overwritten")
+	assert.Contains(t, string(raw2), `"type": "agent"`)
+}
+
+func TestOpenCodeBridgeIncludesToolInputArgsAndFailsOnCorruptManifestWhenPreserving(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "opencode.jsonc")
+	require.NoError(t, os.WriteFile(cfgPath, []byte("{\n  // JSONC comment supported by OpenCode\n  \"mcp\": {}\n}\n"), 0o600))
+
+	ad := adapters.NewOpenCodeHooksAdapter()
+	res, err := ad.ApplyHooks(gateway.ApplyRequest{
+		ConfigPath: cfgPath,
+		AgentName:  "opencode",
+		Desired: []domain.ResolvedHook{{
+			Hook: domain.Hook{
+				ID:      "secret-guard",
+				Name:    "Secret Guard",
+				Enabled: true,
+				Event:   domain.EventPreToolUse,
+				Handler: domain.HookHandler{Type: domain.HandlerCommand, Command: "echo check"},
+			},
+		}},
+		AllowSecretPush: true,
+	})
+	require.NoError(t, err)
+	bridgeBytes, _ := os.ReadFile(filepath.Join(dir, "plugins", "skillflow-hooks.ts"))
+	assert.Contains(t, string(bridgeBytes), "tool_input: args")
+
+	// Corrupt manifest while Vault is locked (PreserveHookIDs non-empty) must return an error instead of wiping rules.
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "plugins", "sf-hooks-manifest.json"), []byte("{corrupt"), 0o600))
+	_, err = ad.ApplyHooks(gateway.ApplyRequest{
+		ConfigPath:      cfgPath,
+		AgentName:       "opencode",
+		Desired:         nil,
+		PrevManaged:     res.ManagedSignatures,
+		PreserveHookIDs: []string{"secret-guard"},
+		AllowSecretPush: true,
+	})
+	require.Error(t, err)
+}
+
 func TestAntigravityAndCopilotPreserveUnrecognizedAndFutureEntries(t *testing.T) {
 	dir := t.TempDir()
 

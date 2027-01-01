@@ -206,11 +206,11 @@ var (
 	hookIDRe      = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 	envKeyRe      = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	nonSlugRe     = regexp.MustCompile(`[^a-z0-9_-]+`)
-	homeAbsPathRe = regexp.MustCompile(`(?i)(^|[\s"'=])(/Users/[^/\s]+|/home/[^/\s]+|[A-Z]:\\Users\\[^\\\s]+)`)
+	homeAbsPathRe = regexp.MustCompile(`(?i)(^|[\s"'=])(/Users/[^/\s]+|/home/[^/\s]+|[A-Z]:[/\\]Users[/\\][^/\\\s]+)`)
 )
 
 func IsValidEnvKey(key string) bool {
-	return envKeyRe.MatchString(strings.TrimSpace(key))
+	return envKeyRe.MatchString(key)
 }
 
 func ContainsMachineHomePath(raw string) bool {
@@ -276,14 +276,20 @@ func NormalizeHook(h *Hook) {
 	h.SecretHeaderKeys = normalizeStringSlice(h.SecretHeaderKeys, false)
 
 	// Never allow secret keys to also persist in plaintext Env or Headers inside synced hook.json.
+	// HTTP header names are case-insensitive; env keys remain case-sensitive.
 	if len(h.Env) > 0 && len(h.SecretEnvKeys) > 0 {
 		for _, sk := range h.SecretEnvKeys {
 			delete(h.Env, sk)
 		}
 	}
 	if len(h.Handler.Headers) > 0 && len(h.SecretHeaderKeys) > 0 {
-		for _, sk := range h.SecretHeaderKeys {
-			delete(h.Handler.Headers, sk)
+		for hk := range h.Handler.Headers {
+			for _, sk := range h.SecretHeaderKeys {
+				if strings.EqualFold(hk, sk) {
+					delete(h.Handler.Headers, hk)
+					break
+				}
+			}
 		}
 	}
 	if h.Handler.Type != HandlerHTTP {
