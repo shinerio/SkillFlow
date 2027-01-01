@@ -58,6 +58,7 @@ type App struct {
 	remoteHostsMu      sync.Mutex
 	hookDryRunMu       sync.Mutex
 	hookLastDryRunAt   time.Time
+	hookDryRunSem      chan struct{}
 
 	// Git sync state
 	gitConflictMu      sync.Mutex

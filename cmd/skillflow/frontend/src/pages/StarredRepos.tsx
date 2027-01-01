@@ -2241,8 +2241,17 @@ function MCPCandidateGrid({ items, loading, selectMode, selectedKeys, onToggle, 
         return (
           <div
             key={key}
+            role="button"
+            tabIndex={0}
             onClick={() => selectMode ? onToggle(key) : onOpenDetail(item)}
-            className="card-base relative flex min-h-[132px] flex-col gap-1.5 p-3.5 cursor-pointer select-none"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                if (selectMode) onToggle(key)
+                else onOpenDetail(item)
+              }
+            }}
+            className="card-base relative flex min-h-[132px] flex-col gap-1.5 p-3.5 cursor-pointer select-none focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]"
             style={selected ? {
               background: 'var(--accent-glow)',
               borderColor: 'var(--border-accent)',
@@ -2346,8 +2355,17 @@ function HookCandidateGrid({
         return (
           <div
             key={key}
+            role="button"
+            tabIndex={0}
             onClick={() => selectMode ? onToggle(key) : onOpenDetail(item)}
-            className="card-base relative flex min-h-[132px] flex-col gap-1.5 p-3.5 cursor-pointer select-none"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                if (selectMode) onToggle(key)
+                else onOpenDetail(item)
+              }
+            }}
+            className="card-base relative flex min-h-[132px] flex-col gap-1.5 p-3.5 cursor-pointer select-none focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]"
             style={selected ? {
               background: 'var(--accent-glow)',
               borderColor: 'var(--border-accent)',

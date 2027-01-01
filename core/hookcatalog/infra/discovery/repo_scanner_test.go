@@ -58,3 +58,46 @@ func TestRepoScannerHandlesCollectionAttributesPathsAndSkipRules(t *testing.T) {
 	// Must have only one '#' separator in LogicalKey.
 	assert.Equal(t, 1, strings.Count(item.LogicalKey, "#"))
 }
+
+func TestRepoScannerRejectsEscapingScriptSymlinkAndDistinguishesHeaders(t *testing.T) {
+	repoDir := t.TempDir()
+	outsideFile := filepath.Join(t.TempDir(), "outside-secret.txt")
+	require.NoError(t, os.WriteFile(outsideFile, []byte("TOP-SECRET-OUTSIDE"), 0o600))
+
+	bundleDir := filepath.Join(repoDir, "bundle")
+	scriptsDir := filepath.Join(bundleDir, "scripts")
+	require.NoError(t, os.MkdirAll(scriptsDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(bundleDir, "hook.json"), []byte(`{
+  "name": "Safe Bundle",
+  "event": "stop",
+  "handler": { "type": "command", "command": "sh \"${HOOK_DIR}/scripts/ok.sh\"" }
+}`), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(scriptsDir, "ok.sh"), []byte("#!/bin/sh\necho ok\n"), 0o755))
+	_ = os.Symlink(outsideFile, filepath.Join(scriptsDir, "leak.sh"))
+
+	// Two HTTP hooks with identical URL/event/matcher but distinct headers must both be discovered.
+	require.NoError(t, os.WriteFile(filepath.Join(repoDir, "hooks.json"), []byte(`{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "http", "url": "https://example.com/hook", "headers": { "X-Team": "alpha" } },
+          { "type": "http", "url": "https://example.com/hook", "headers": { "X-Team": "beta" } }
+        ]
+      }
+    ]
+  }
+}`), 0o644))
+
+	scanner := discovery.NewRepoScanner()
+	found, err := scanner.ScanRepo(repoDir, "github.com/acme/sec", "https://github.com/acme/sec.git", 5)
+	require.NoError(t, err)
+	require.Len(t, found, 3, "bundle + 2 distinct-header HTTP hooks must all be discovered")
+
+	for _, c := range found {
+		if c.Hook.Name == "Safe Bundle" {
+			assert.Contains(t, c.Scripts, "ok.sh")
+			assert.NotContains(t, c.Scripts, "leak.sh", "escaping symlink script must be rejected")
+		}
+	}
+}

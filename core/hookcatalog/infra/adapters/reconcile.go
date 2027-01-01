@@ -68,6 +68,7 @@ func planSurgicalReconcile(
 	}
 
 	matchedPrevSigs := make(map[string]bool, len(prevManaged))
+	removedSigCounts := make(map[string]int)
 	preservedManaged := make([]domain.ManagedSignature, 0)
 	preservedSigSeen := map[string]bool{}
 	unmanaged := make([]nativeEntry, 0, len(existing))
@@ -86,13 +87,15 @@ func planSurgicalReconcile(
 				continue
 			}
 			removedCount++
+			removedSigCounts[ex.Signature]++
 			continue
 		}
 		unmanaged = append(unmanaged, ex)
 	}
-	// If a preserved hook signature wasn't currently on disk, still keep its metadata if needed.
+	// Retain managed metadata for preserved hooks even when their on-disk entry was edited
+	// (e.g. user changed a locked secret hook's timeout) so drift can still be detected once unlocked.
 	for _, pm := range prevManaged {
-		if preserveSet[pm.HookID] && !preservedSigSeen[pm.Signature] && matchedPrevSigs[pm.Signature] {
+		if preserveSet[pm.HookID] && !preservedSigSeen[pm.Signature] {
 			preservedSigSeen[pm.Signature] = true
 			preservedManaged = append(preservedManaged, pm)
 		}
@@ -123,6 +126,7 @@ func planSurgicalReconcile(
 				if forceOverwrite {
 					removeUnmanagedIdx[idx] = true
 					removedCount++
+					removedSigCounts[ex.Signature]++
 				} else {
 					driftedHookIDs[prev.HookID] = true
 					driftedPrevByHookID[prev.HookID] = prev
@@ -205,11 +209,15 @@ func planSurgicalReconcile(
 		}
 	}
 
-	// Determine whether the target config file actually changes.
-	hasChanges := removedCount != len(toWrite)
-	if !hasChanges && len(toWrite) > 0 {
-		for _, w := range toWrite {
-			if !matchedPrevSigs[w.Signature] {
+	// Determine whether the target config file actually changes using exact signature multiset equality.
+	toWriteSigCounts := make(map[string]int, len(toWrite))
+	for _, w := range toWrite {
+		toWriteSigCounts[w.Signature]++
+	}
+	hasChanges := removedCount != len(toWrite) || len(removedSigCounts) != len(toWriteSigCounts)
+	if !hasChanges {
+		for sig, cnt := range toWriteSigCounts {
+			if removedSigCounts[sig] != cnt {
 				hasChanges = true
 				break
 			}
@@ -237,28 +245,57 @@ func entriesLookSimilar(prev domain.ManagedSignature, ex nativeEntry) bool {
 	if prevTarget == "" || exTarget == "" {
 		return false
 	}
-	if prevTarget == exTarget {
+	// Route HTTP handlers strictly through HTTP scheme+host+path comparison
+	// (never script-token or substring matching across unrelated hosts).
+	if strings.EqualFold(prev.HandlerType, string(domain.HandlerHTTP)) || ex.HandlerType == domain.HandlerHTTP {
+		u1, err1 := url.Parse(prevTarget)
+		u2, err2 := url.Parse(exTarget)
+		if err1 == nil && err2 == nil && u1.Host != "" && strings.EqualFold(u1.Scheme, u2.Scheme) && strings.EqualFold(u1.Host, u2.Host) && u1.Path == u2.Path {
+			return true
+		}
+		return false
+	}
+	// Unwrap inline env wrappers (POSIX `env ... sh -c '...'` and Windows `set "..." && ...`)
+	// before comparing command targets so wrapped hooks match cleanly when timeout/env changes.
+	unwrappedPrev := unwrapInlineEnvCommand(prevTarget)
+	unwrappedEx := unwrapInlineEnvCommand(exTarget)
+	if prevTarget == exTarget || unwrappedPrev == unwrappedEx {
 		return true
 	}
 	// Match by HookID token appearing inside the command/target path.
-	if prev.HookID != "" && len(prev.HookID) >= 3 && strings.Contains(exTarget, prev.HookID) {
+	if prev.HookID != "" && len(prev.HookID) >= 3 && strings.Contains(unwrappedEx, prev.HookID) {
 		return true
 	}
-	// Match by script filename (e.g. secret-guard.sh / check.ps1).
-	prevBase := extractScriptToken(prevTarget)
-	exBase := extractScriptToken(exTarget)
-	if prevBase != "" && prevBase == exBase {
-		return true
-	}
-	// For HTTP handlers, match by same scheme+host+path.
-	if strings.EqualFold(prev.HandlerType, string(domain.HandlerHTTP)) {
-		u1, err1 := url.Parse(prevTarget)
-		u2, err2 := url.Parse(exTarget)
-		if err1 == nil && err2 == nil && u1.Host != "" && strings.EqualFold(u1.Host, u2.Host) && u1.Path == u2.Path {
+	// Match by script filename (command handlers only, e.g. secret-guard.sh / check.ps1).
+	if strings.EqualFold(prev.HandlerType, string(domain.HandlerCommand)) || ex.HandlerType == domain.HandlerCommand {
+		prevBase := extractScriptToken(unwrappedPrev)
+		exBase := extractScriptToken(unwrappedEx)
+		if prevBase != "" && prevBase == exBase {
 			return true
 		}
 	}
 	return false
+}
+
+func unwrapInlineEnvCommand(cmd string) string {
+	trimmed := strings.TrimSpace(cmd)
+	if strings.HasPrefix(trimmed, "env ") {
+		if idx := strings.Index(trimmed, " sh -c "); idx > 0 {
+			inner := strings.TrimSpace(trimmed[idx+len(" sh -c "):])
+			if len(inner) >= 2 && inner[0] == '\'' && inner[len(inner)-1] == '\'' {
+				inner = strings.ReplaceAll(inner[1:len(inner)-1], `'\''`, `'`)
+			}
+			return strings.TrimSpace(inner)
+		}
+	}
+	for strings.HasPrefix(strings.ToLower(trimmed), `set "`) {
+		idx := strings.Index(trimmed, `" && `)
+		if idx < 0 {
+			break
+		}
+		trimmed = strings.TrimSpace(trimmed[idx+len(`" && `):])
+	}
+	return trimmed
 }
 
 func extractScriptToken(cmd string) string {
@@ -288,12 +325,28 @@ func summarizeTarget(matcher, target string) string {
 	return t
 }
 
-// redactInlineEnvValues masks KEY='...' or set "KEY=..." assignments in summaries/signatures.
+// redactInlineEnvValues masks POSIX `env KEY='...' sh -c ...` and Windows `set "KEY=..." && ...`
+// assignments in summaries/signatures so secret values never leak into UI or local state.
 func redactInlineEnvValues(cmd string) string {
 	trimmed := strings.TrimSpace(cmd)
 	if strings.HasPrefix(trimmed, "env ") {
 		if idx := strings.Index(trimmed, " sh -c "); idx > 0 {
 			return "env [REDACTED]" + trimmed[idx:]
+		}
+	}
+	if strings.HasPrefix(strings.ToLower(trimmed), `set "`) {
+		rest := trimmed
+		redactedAny := false
+		for strings.HasPrefix(strings.ToLower(rest), `set "`) {
+			idx := strings.Index(rest, `" && `)
+			if idx < 0 {
+				break
+			}
+			redactedAny = true
+			rest = strings.TrimSpace(rest[idx+len(`" && `):])
+		}
+		if redactedAny {
+			return "set [REDACTED] && " + rest
 		}
 	}
 	return trimmed

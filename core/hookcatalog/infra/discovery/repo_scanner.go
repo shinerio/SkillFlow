@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	repoPort "github.com/shinerio/skillflow/core/hookcatalog/app/port/repository"
@@ -75,7 +76,7 @@ func (s *RepoScanner) ScanRepo(repoDir, repoSource, repoURL string, maxDepth int
 		lowerBase := strings.ToLower(d.Name())
 		switch {
 		case lowerBase == "hook.json":
-			cand, ok := parseBundleHook(current, relSlash, repoSource, repoURL)
+			cand, ok := parseBundleHook(cleanRoot, current, relSlash, repoSource, repoURL)
 			if ok && !seenLogical[cand.LogicalKey] {
 				seenLogical[cand.LogicalKey] = true
 				out = append(out, cand)
@@ -104,7 +105,17 @@ func (s *RepoScanner) ScanRepo(repoDir, repoSource, repoURL string, maxDepth int
 	return out, nil
 }
 
-func parseBundleHook(filePath, relSlash, repoSource, repoURL string) (DiscoveredHookCandidate, bool) {
+func parseBundleHook(repoRoot, filePath, relSlash, repoSource, repoURL string) (DiscoveredHookCandidate, bool) {
+	realRoot, err := filepath.EvalSymlinks(repoRoot)
+	if err != nil {
+		realRoot = filepath.Clean(repoRoot)
+	}
+	if !pathWithinRoot(realRoot, filePath) {
+		return DiscoveredHookCandidate{}, false
+	}
+	if fi, lerr := os.Lstat(filePath); lerr != nil || !fi.Mode().IsRegular() {
+		return DiscoveredHookCandidate{}, false
+	}
 	data, err := os.ReadFile(filePath)
 	if err != nil {
 		return DiscoveredHookCandidate{}, false
@@ -135,17 +146,24 @@ func parseBundleHook(filePath, relSlash, repoSource, repoURL string) (Discovered
 
 	scripts := map[string]string{}
 	scriptsDir := filepath.Join(filepath.Dir(filePath), "scripts")
-	if entries, err := os.ReadDir(scriptsDir); err == nil {
-		for _, e := range entries {
-			if e.IsDir() || domain.ValidateScriptName(e.Name()) != nil {
-				continue
-			}
-			info, statErr := e.Info()
-			if statErr != nil || info.Size() > repoPort.MaxScriptSizeBytes {
-				continue
-			}
-			if b, rErr := os.ReadFile(filepath.Join(scriptsDir, e.Name())); rErr == nil && bytes.IndexByte(b, 0) < 0 {
-				scripts[e.Name()] = string(b)
+	if dirInfo, lerr := os.Lstat(scriptsDir); lerr == nil && dirInfo.IsDir() && dirInfo.Mode()&os.ModeSymlink == 0 && pathWithinRoot(realRoot, scriptsDir) {
+		if entries, err := os.ReadDir(scriptsDir); err == nil {
+			for _, e := range entries {
+				if e.IsDir() || domain.ValidateScriptName(e.Name()) != nil {
+					continue
+				}
+				fullPath := filepath.Join(scriptsDir, e.Name())
+				// Reject symlinks and non-regular files to prevent repository-boundary escapes.
+				linfo, statErr := os.Lstat(fullPath)
+				if statErr != nil || linfo.Mode()&os.ModeSymlink != 0 || !linfo.Mode().IsRegular() || linfo.Size() > repoPort.MaxScriptSizeBytes {
+					continue
+				}
+				if !pathWithinRoot(realRoot, fullPath) {
+					continue
+				}
+				if b, rErr := os.ReadFile(fullPath); rErr == nil && int64(len(b)) <= repoPort.MaxScriptSizeBytes && bytes.IndexByte(b, 0) < 0 {
+					scripts[e.Name()] = string(b)
+				}
 			}
 		}
 	}
@@ -158,6 +176,21 @@ func parseBundleHook(filePath, relSlash, repoSource, repoURL string) (Discovered
 		SubPath:     relSlash,
 		LogicalKey:  h.LogicalKey,
 	}, true
+}
+
+func pathWithinRoot(realRoot, candidate string) bool {
+	resolved, err := filepath.EvalSymlinks(candidate)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(realRoot, resolved)
+	if err != nil {
+		return false
+	}
+	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return false
+	}
+	return true
 }
 
 func parseHooksCollectionFile(filePath, relSlash, repoSource, repoURL string) []DiscoveredHookCandidate {
@@ -242,7 +275,20 @@ func parseHooksCollectionFile(filePath, relSlash, repoSource, repoURL string) []
 				headers := asStringMap(hm["headers"])
 				env := asStringMap(hm["env"])
 
-				sig := domain.ComputeEntrySignature(evName, matcher, string(ht), cmd+u+prompt)
+				var sigExtras []string
+				if timeoutSec > 0 {
+					sigExtras = append(sigExtras, "timeout="+strconv.Itoa(timeoutSec))
+				}
+				if failClosed {
+					sigExtras = append(sigExtras, "failClosed=true")
+				}
+				if len(headers) > 0 {
+					sigExtras = append(sigExtras, "headers="+domain.CanonicalMapDigest(headers))
+				}
+				if len(env) > 0 {
+					sigExtras = append(sigExtras, "env="+domain.CanonicalMapDigest(env))
+				}
+				sig := domain.ComputeEntrySignature(evName, matcher, string(ht), cmd+u+prompt, sigExtras...)
 				// Use ":" instead of "#" so BuildGitLogicalKey produces a single "#" separator.
 				sub := relSlash + ":" + evName + "-" + sig[:8]
 				name := strings.TrimSuffix(filepath.Base(relSlash), filepath.Ext(relSlash)) + "-" + strings.ToLower(evName)

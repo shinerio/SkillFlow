@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -23,6 +24,7 @@ import (
 	"github.com/shinerio/skillflow/core/hookcatalog/app/port/gateway"
 	"github.com/shinerio/skillflow/core/hookcatalog/app/port/repository"
 	"github.com/shinerio/skillflow/core/hookcatalog/domain"
+	"github.com/shinerio/skillflow/core/platform/configfile"
 )
 
 const (
@@ -156,6 +158,13 @@ func NewService(repo repository.HookRepository, registry gateway.AdapterRegistry
 
 func (s *Service) WithMinDryRunInterval(d time.Duration) *Service {
 	s.minDryRunInterval = d
+	return s
+}
+
+func (s *Service) WithDryRunSemaphore(sem chan struct{}) *Service {
+	if sem != nil {
+		s.dryRunSem = sem
+	}
 	return s
 }
 
@@ -346,74 +355,92 @@ func (s *Service) SaveHook(cmd SaveHookCommand) (*HookSummary, error) {
 	}
 	h.UpdatedAt = now
 
-	// Write secrets first if updating/carrying non-empty secrets so a locked vault
-	// fails cleanly before hook.json is written or origID is deleted.
-	if cmd.UpdateSecrets && nextSecrets != nil && (len(nextSecrets.Env) > 0 || len(nextSecrets.Headers) > 0) {
-		if err := s.repo.WriteSecrets(h.ID, nextSecrets); err != nil {
-			return nil, err
+	// Serialize save/delete per hook ID so secrets + hook.json cannot interleave with DeleteHook.
+	var summary *HookSummary
+	saveErr := configfile.WithPathLock("hook-bundle:"+h.ID, func() error {
+		// Write secrets first if updating/carrying non-empty secrets so a locked vault
+		// fails cleanly before hook.json is written or origID is deleted.
+		if cmd.UpdateSecrets && nextSecrets != nil && (len(nextSecrets.Env) > 0 || len(nextSecrets.Headers) > 0) {
+			if err := s.repo.WriteSecrets(h.ID, nextSecrets); err != nil {
+				return err
+			}
+		} else if carrySecrets != nil && (len(carrySecrets.Env) > 0 || len(carrySecrets.Headers) > 0) {
+			if err := s.repo.WriteSecrets(h.ID, carrySecrets); err != nil {
+				return err
+			}
 		}
-	} else if carrySecrets != nil && (len(carrySecrets.Env) > 0 || len(carrySecrets.Headers) > 0) {
-		if err := s.repo.WriteSecrets(h.ID, carrySecrets); err != nil {
-			return nil, err
+
+		if err := s.repo.SaveHook(&h); err != nil {
+			return err
 		}
-	}
 
-	if err := s.repo.SaveHook(&h); err != nil {
-		return nil, err
-	}
+		if cmd.UpdateSecrets && (nextSecrets == nil || (len(nextSecrets.Env) == 0 && len(nextSecrets.Headers) == 0)) {
+			if err := s.repo.DeleteSecrets(h.ID); err != nil {
+				return err
+			}
+		}
 
-	if cmd.UpdateSecrets && (nextSecrets == nil || (len(nextSecrets.Env) == 0 && len(nextSecrets.Headers) == 0)) {
-		_ = s.repo.DeleteSecrets(h.ID)
-	}
-
-	if isRename {
-		if scripts, err := s.repo.ListScripts(origID); err == nil {
+		if isRename {
+			scripts, listErr := s.repo.ListScripts(origID)
+			if listErr != nil {
+				return fmt.Errorf("list scripts of %s during rename: %w", origID, listErr)
+			}
 			for _, name := range scripts {
-				if content, rErr := s.repo.ReadScript(origID, name); rErr == nil {
-					_ = s.repo.WriteScript(h.ID, name, content)
+				content, rErr := s.repo.ReadScript(origID, name)
+				if rErr != nil {
+					return fmt.Errorf("read script %s/%s during rename: %w", origID, name, rErr)
 				}
+				if wErr := s.repo.WriteScript(h.ID, name, content); wErr != nil {
+					return fmt.Errorf("copy script %s->%s/%s during rename: %w", origID, h.ID, name, wErr)
+				}
+			}
+			if err := s.repo.UpdateLocalState(func(st *domain.LocalHooksState) error {
+				for agName, ts := range st.Targets {
+					for i, sel := range ts.SelectedHookIDs {
+						if sel == origID {
+							ts.SelectedHookIDs[i] = h.ID
+						}
+					}
+					ts.SelectedHookIDs = uniqueSorted(ts.SelectedHookIDs)
+					for i, sig := range ts.ManagedSignatures {
+						if sig.HookID == origID {
+							ts.ManagedSignatures[i].HookID = h.ID
+						}
+					}
+					st.Targets[agName] = ts
+				}
+				return nil
+			}); err != nil {
+				return err
+			}
+			if err := s.repo.DeleteHook(origID); err != nil {
+				return err
 			}
 		}
-		_ = s.repo.DeleteHook(origID)
-		_ = s.repo.UpdateLocalState(func(st *domain.LocalHooksState) error {
-			for agName, ts := range st.Targets {
-				for i, sel := range ts.SelectedHookIDs {
-					if sel == origID {
-						ts.SelectedHookIDs[i] = h.ID
-					}
-				}
-				ts.SelectedHookIDs = uniqueSorted(ts.SelectedHookIDs)
-				for i, sig := range ts.ManagedSignatures {
-					if sig.HookID == origID {
-						ts.ManagedSignatures[i].HookID = h.ID
-					}
-				}
-				st.Targets[agName] = ts
-			}
-			return nil
-		})
-	}
 
-	scripts, _ := s.repo.ListScripts(h.ID)
-	return &HookSummary{
-		ID:               h.ID,
-		Name:             h.Name,
-		Description:      h.Description,
-		Category:         h.Category,
-		Enabled:          h.Enabled,
-		Event:            h.Event,
-		HandlerType:      h.Handler.Type,
-		Capabilities:     append([]string(nil), h.Matcher.Capabilities...),
-		Pattern:          h.Matcher.Pattern,
-		HasSecrets:       h.HasSecrets() || s.repo.HasSecrets(h.ID),
-		SecretEnvKeys:    append([]string(nil), h.SecretEnvKeys...),
-		SecretHeaderKeys: append([]string(nil), h.SecretHeaderKeys...),
-		ScriptCount:      len(scripts),
-		LogicalKey:       h.LogicalKey,
-		SourceRepoURL:    h.SourceRepoURL,
-		Tags:             append([]string(nil), h.Tags...),
-		UpdatedAt:        h.UpdatedAt.UTC().Format(time.RFC3339),
-	}, nil
+		scripts, _ := s.repo.ListScripts(h.ID)
+		summary = &HookSummary{
+			ID:               h.ID,
+			Name:             h.Name,
+			Description:      h.Description,
+			Category:         h.Category,
+			Enabled:          h.Enabled,
+			Event:            h.Event,
+			HandlerType:      h.Handler.Type,
+			Capabilities:     append([]string(nil), h.Matcher.Capabilities...),
+			Pattern:          h.Matcher.Pattern,
+			HasSecrets:       h.HasSecrets() || s.repo.HasSecrets(h.ID),
+			SecretEnvKeys:    append([]string(nil), h.SecretEnvKeys...),
+			SecretHeaderKeys: append([]string(nil), h.SecretHeaderKeys...),
+			ScriptCount:      len(scripts),
+			LogicalKey:       h.LogicalKey,
+			SourceRepoURL:    h.SourceRepoURL,
+			Tags:             append([]string(nil), h.Tags...),
+			UpdatedAt:        h.UpdatedAt.UTC().Format(time.RFC3339),
+		}
+		return nil
+	})
+	return summary, saveErr
 }
 
 func (s *Service) DeleteHook(id string, removeFromAgents bool, targets []AgentTarget) error {
@@ -421,34 +448,61 @@ func (s *Service) DeleteHook(id string, removeFromAgents bool, targets []AgentTa
 	if cleanID == "" {
 		return domain.ErrHookNotFound
 	}
-	if err := s.repo.DeleteHook(cleanID); err != nil {
-		return err
-	}
 	var affectedTargets []string
-	err := s.repo.UpdateLocalState(func(st *domain.LocalHooksState) error {
-		for agName, ts := range st.Targets {
-			nextSel := make([]string, 0, len(ts.SelectedHookIDs))
-			changed := false
-			for _, sel := range ts.SelectedHookIDs {
-				if sel == cleanID {
-					changed = true
-					continue
-				}
-				nextSel = append(nextSel, sel)
-			}
-			for _, sig := range ts.ManagedSignatures {
-				if sig.HookID == cleanID {
-					changed = true
-					break
-				}
-			}
-			if changed {
-				ts.SelectedHookIDs = nextSel
-				st.Targets[agName] = ts
-				affectedTargets = append(affectedTargets, agName)
-			}
+	err := configfile.WithPathLock("hook-bundle:"+cleanID, func() error {
+		hasScripts := false
+		if scripts, lErr := s.repo.ListScripts(cleanID); lErr == nil && len(scripts) > 0 {
+			hasScripts = true
 		}
-		return nil
+
+		hadAnyPushed := false
+		if err := s.repo.UpdateLocalState(func(st *domain.LocalHooksState) error {
+			for agName, ts := range st.Targets {
+				nextSel := make([]string, 0, len(ts.SelectedHookIDs))
+				changed := false
+				for _, sel := range ts.SelectedHookIDs {
+					if sel == cleanID {
+						changed = true
+						continue
+					}
+					nextSel = append(nextSel, sel)
+				}
+				hasSig := false
+				nextSigs := make([]domain.ManagedSignature, 0, len(ts.ManagedSignatures))
+				for _, sig := range ts.ManagedSignatures {
+					if sig.HookID == cleanID {
+						hasSig = true
+						hadAnyPushed = true
+						changed = true
+						// When removeFromAgents is false, detach the signature from management
+						// so subsequent AutoPush reconciliations leave the retained native entry intact.
+						if !removeFromAgents {
+							continue
+						}
+					}
+					nextSigs = append(nextSigs, sig)
+				}
+				if changed {
+					ts.SelectedHookIDs = nextSel
+					if !removeFromAgents {
+						ts.ManagedSignatures = nextSigs
+					}
+					st.Targets[agName] = ts
+					if hasSig || removeFromAgents {
+						affectedTargets = append(affectedTargets, agName)
+					}
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+
+		if !removeFromAgents && hasScripts && hadAnyPushed {
+			// Retain scripts/ on disk so detached native hooks referencing ${HOOK_DIR}/scripts/* keep working.
+			return s.repo.DeleteHookKeepScripts(cleanID)
+		}
+		return s.repo.DeleteHook(cleanID)
 	})
 	if err != nil {
 		return err
@@ -506,9 +560,17 @@ func (s *Service) ImportHookBundle(hook domain.Hook, scripts map[string]string, 
 	if err := hook.Validate(); err != nil {
 		return nil, err
 	}
-	if !overwrite {
-		if _, err := s.repo.GetHook(hook.ID); err == nil {
-			return nil, fmt.Errorf("%w: %s", domain.ErrHookExists, hook.ID)
+	if existing, err := s.repo.GetHook(hook.ID); err == nil {
+		// Same logical hook (or no distinct logical key): honor overwrite flag.
+		if existing.LogicalKey == hook.LogicalKey || hook.LogicalKey == "" || existing.LogicalKey == "" {
+			if !overwrite {
+				return nil, fmt.Errorf("%w: %s", domain.ErrHookExists, hook.ID)
+			}
+		} else {
+			// Distinct repo bundle derived the same Hook.ID slug: allocate a collision-free ID
+			// instead of overwriting or falsely skipping an unrelated hook.
+			sum := sha256.Sum256([]byte(hook.LogicalKey))
+			hook.ID = s.allocateUniqueHookID(hook.ID, hex.EncodeToString(sum[:3]))
 		}
 	}
 	now := time.Now().UTC()
@@ -773,7 +835,8 @@ func (s *Service) applyTarget(agentName string, forceOverwrite, dryRun bool, tar
 	}
 	ts := st.Targets[target.Name]
 
-	resolved, vaultLockedIDs, vaultWarnings, err := s.ResolveHooksForPush(ts.SelectedHookIDs, func(id string) string {
+	allowSecretPush := ts.SecretPushAllowed()
+	resolved, vaultLockedIDs, vaultWarnings, appliedHash, err := s.ResolveHooksForPushWithPolicy(ts.SelectedHookIDs, allowSecretPush, func(id string) string {
 		return s.repo.HookDir(id)
 	})
 	if err != nil {
@@ -790,7 +853,7 @@ func (s *Service) applyTarget(agentName string, forceOverwrite, dryRun bool, tar
 		PreserveHookIDs: vaultLockedIDs,
 		ForceOverwrite:  forceOverwrite,
 		DryRun:          dryRun,
-		AllowSecretPush: ts.SecretPushAllowed(),
+		AllowSecretPush: allowSecretPush,
 	})
 	if applyErr != nil {
 		if !dryRun {
@@ -811,12 +874,12 @@ func (s *Service) applyTarget(agentName string, forceOverwrite, dryRun bool, tar
 
 	allWarnings := append(vaultWarnings, applyRes.Warnings...)
 	if !dryRun {
-		desiredHash, _ := s.ComputeDesiredHash(ts.SelectedHookIDs, ts.SecretPushAllowed())
-		// Only mark LastPushedHash == desiredHash when reconciliation completed cleanly
+		// Record the hash of the exact snapshot that was resolved and applied above.
+		// Only mark LastPushedHash == appliedHash when reconciliation completed cleanly
 		// with no unresolved drift conflicts and no hooks skipped due to locked vault.
-		pushedHash := desiredHash
+		pushedHash := appliedHash
 		if len(applyRes.Conflicts) > 0 || len(vaultLockedIDs) > 0 {
-			pushedHash = "incomplete:" + desiredHash
+			pushedHash = "incomplete:" + appliedHash
 		}
 		if err := s.repo.UpdateLocalState(func(cur *domain.LocalHooksState) error {
 			tstate := cur.Targets[target.Name]
@@ -841,12 +904,21 @@ func (s *Service) applyTarget(agentName string, forceOverwrite, dryRun bool, tar
 	}, nil
 }
 
-// ResolveHooksForPush expands selected enabled hooks, returning the list of hook IDs
-// skipped due to a locked Vault so adapters preserve their previously pushed entries
-// untouched instead of silently uninstalling them.
+// ResolveHooksForPush expands selected enabled hooks assuming secret push is allowed.
 func (s *Service) ResolveHooksForPush(selectedHookIDs []string, hookDirFn func(hookID string) string) ([]domain.ResolvedHook, []string, []domain.CompatibilityWarning, error) {
+	resolved, locked, warnings, _, err := s.ResolveHooksForPushWithPolicy(selectedHookIDs, true, hookDirFn)
+	return resolved, locked, warnings, err
+}
+
+// ResolveHooksForPushWithPolicy expands selected enabled hooks, applying allowSecretPush
+// policy BEFORE checking vault-locked preservation so disabling Allow Secrets removes
+// previously installed secret hooks even when the Master Password Vault is locked.
+// It also returns the deterministic snapshot hash matching ComputeDesiredHash.
+func (s *Service) ResolveHooksForPushWithPolicy(selectedHookIDs []string, allowSecretPush bool, hookDirFn func(hookID string) string) ([]domain.ResolvedHook, []string, []domain.CompatibilityWarning, string, error) {
+	hasher := sha256.New()
+	_, _ = hasher.Write([]byte(fmt.Sprintf("allowSecret=%t\n", allowSecretPush)))
 	if len(selectedHookIDs) == 0 {
-		return nil, nil, nil, nil
+		return nil, nil, nil, hex.EncodeToString(hasher.Sum(nil))[:24], nil
 	}
 	var resolved []domain.ResolvedHook
 	var vaultLockedIDs []string
@@ -860,12 +932,38 @@ func (s *Service) ResolveHooksForPush(selectedHookIDs []string, hookDirFn func(h
 		if !h.Enabled {
 			continue
 		}
+		raw, _ := json.Marshal(h)
+		_, _ = hasher.Write(raw)
+		_, _ = hasher.Write([]byte{'\n'})
+		if allowSecretPush {
+			if fp := s.repo.SecretsFingerprint(h.ID); fp != "" {
+				_, _ = hasher.Write([]byte("secrets:" + fp + "\n"))
+			}
+		}
+		scripts, _ := s.repo.ListScripts(h.ID)
+		for _, sc := range scripts {
+			content, _ := s.repo.ReadScript(h.ID, sc)
+			_, _ = hasher.Write([]byte(sc + ":" + content + "\n"))
+		}
+
 		rh := domain.ResolvedHook{
 			Hook:    *h,
 			HookDir: hookDirFn(h.ID),
+			Scripts: scripts,
 		}
-		rh.Scripts, _ = s.repo.ListScripts(h.ID)
-		if h.HasSecrets() || s.repo.HasSecrets(h.ID) {
+		hasSec := h.HasSecrets() || s.repo.HasSecrets(h.ID)
+		if hasSec {
+			if !allowSecretPush {
+				// Enforce secret opt-out before vault-lock preservation so disabled targets
+				// cleanly remove secret hooks even while the Vault is locked.
+				warnings = append(warnings, domain.CompatibilityWarning{
+					HookID:   h.ID,
+					HookName: h.Name,
+					Code:     "secret_push_blocked",
+					Message:  fmt.Sprintf("hook %q contains secrets and secret push is disabled for this target", h.Name),
+				})
+				continue
+			}
 			sec, secErr := s.repo.ReadSecrets(h.ID)
 			if secErr != nil {
 				if errors.Is(secErr, domain.ErrVaultLocked) || errors.Is(secErr, domain.ErrVaultNotInitialized) {
@@ -878,7 +976,7 @@ func (s *Service) ResolveHooksForPush(selectedHookIDs []string, hookDirFn func(h
 					})
 					continue
 				}
-				return nil, vaultLockedIDs, warnings, secErr
+				return nil, vaultLockedIDs, warnings, "", secErr
 			}
 			if sec != nil {
 				rh.SecretEnv = sec.Env
@@ -887,7 +985,7 @@ func (s *Service) ResolveHooksForPush(selectedHookIDs []string, hookDirFn func(h
 		}
 		resolved = append(resolved, rh)
 	}
-	return resolved, vaultLockedIDs, warnings, nil
+	return resolved, vaultLockedIDs, warnings, hex.EncodeToString(hasher.Sum(nil))[:24], nil
 }
 
 func (s *Service) ComputeDesiredHash(selectedHookIDs []string, allowSecretPush bool) (string, error) {
@@ -1078,6 +1176,17 @@ func (s *Service) AdoptAgentHooks(items []AdoptHookItem, targets []AgentTarget) 
 			bundledScripts = scripts
 		}
 
+		// Classify sensitive headers/env so credentials are encrypted in Vault rather than
+		// persisted in plaintext synced hook.json. Refuse adoption when credentials exist
+		// and cannot be protected (locked/uninitialized vault or credential-bearing command text).
+		plainHeaders, secretHeaders := splitSensitiveMap(obs.Headers)
+		plainEnv, secretEnv := splitSensitiveMap(obs.Env)
+		if obs.HandlerType == domain.HandlerCommand && commandLooksCredentialBearing(cmdToSave) {
+			res.Skipped++
+			res.Errors = append(res.Errors, fmt.Sprintf("%s (%s): command appears to contain inline credentials/secrets; move secrets to SecretEnv after creating manually", target.Name, obs.NativeEvent))
+			continue
+		}
+
 		id := domain.SanitizeHookID(name)
 		if id == "" {
 			id = "adopted-" + sigPrefix
@@ -1096,13 +1205,15 @@ func (s *Service) AdoptAgentHooks(items []AdoptHookItem, targets []AgentTarget) 
 				Type:       obs.HandlerType,
 				Command:    cmdToSave,
 				URL:        obs.URL,
-				Headers:    obs.Headers,
+				Headers:    plainHeaders,
 				Prompt:     obs.Prompt,
 				TimeoutSec: obs.TimeoutSec,
 				FailClosed: obs.FailClosed,
 			},
-			Env:        obs.Env,
-			LogicalKey: "local:" + id,
+			Env:              plainEnv,
+			SecretEnvKeys:    mapKeysSorted(secretEnv),
+			SecretHeaderKeys: mapKeysSorted(secretHeaders),
+			LogicalKey:       "local:" + id,
 		}
 		domain.NormalizeHook(&h)
 		if err := h.Validate(); err != nil {
@@ -1111,10 +1222,25 @@ func (s *Service) AdoptAgentHooks(items []AdoptHookItem, targets []AgentTarget) 
 			continue
 		}
 
+		if len(secretEnv) > 0 || len(secretHeaders) > 0 {
+			if secErr := s.repo.WriteSecrets(h.ID, &domain.HookSecretPayload{
+				Version: 1,
+				Env:     secretEnv,
+				Headers: secretHeaders,
+			}); secErr != nil {
+				res.Skipped++
+				res.Errors = append(res.Errors, fmt.Sprintf("%s (%s): cannot protect sensitive headers/env (%v); unlock Vault and retry", target.Name, obs.NativeEvent, secErr))
+				continue
+			}
+		}
+
 		now := time.Now().UTC()
 		h.CreatedAt = now
 		h.UpdatedAt = now
 		if err := s.repo.SaveHook(&h); err != nil {
+			if len(secretEnv) > 0 || len(secretHeaders) > 0 {
+				_ = s.repo.DeleteSecrets(h.ID)
+			}
 			res.Skipped++
 			res.Errors = append(res.Errors, fmt.Sprintf("%s (%s): %v", target.Name, obs.NativeEvent, err))
 			continue
@@ -1244,12 +1370,12 @@ func (s *Service) DryRunHook(ctx context.Context, req domain.DryRunRequest) (*do
 			secretEnv = sec.Env
 			secretHeaders = sec.Headers
 			for _, v := range sec.Env {
-				if len(v) >= 3 {
+				if v != "" {
 					secretsToMask = append(secretsToMask, v)
 				}
 			}
 			for _, v := range sec.Headers {
-				if len(v) >= 3 {
+				if v != "" {
 					secretsToMask = append(secretsToMask, v)
 				}
 			}
@@ -1328,7 +1454,17 @@ func (s *Service) DryRunHook(ctx context.Context, req domain.DryRunRequest) (*do
 			}, nil
 		}
 		defer resp.Body.Close()
-		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+		bodyBytes, readErr := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+		if readErr != nil {
+			maskedErr, count := maskSecrets(fmt.Sprintf("read HTTP response body failed: %v", readErr), secretsToMask)
+			return &domain.DryRunResult{
+				ExitCode:           1,
+				Stderr:             maskedErr,
+				DurationMs:         time.Since(start).Milliseconds(),
+				HTTPStatus:         resp.StatusCode,
+				MaskedSecretsCount: count,
+			}, nil
+		}
 		maskedBody, count := maskSecrets(string(bodyBytes), secretsToMask)
 		blocked := resp.StatusCode == http.StatusForbidden || strings.Contains(maskedBody, `"permissionDecision":"deny"`) || strings.Contains(maskedBody, `"permissionDecision": "deny"`)
 		exitCode := 0
@@ -1367,7 +1503,6 @@ func (s *Service) DryRunHook(ctx context.Context, req domain.DryRunRequest) (*do
 		} else {
 			cmd = exec.CommandContext(runCtx, "sh", "-c", expandedCmd)
 		}
-		configureDryRunCmd(cmd)
 		cmd.Dir = tmpDir
 		cmd.Stdin = strings.NewReader(stdinPayload)
 		cmd.Env = buildIsolatedEnv(hookDir, h.Env, secretEnv)
@@ -1377,7 +1512,7 @@ func (s *Service) DryRunHook(ctx context.Context, req domain.DryRunRequest) (*do
 		cmd.Stdout = stdoutBuf
 		cmd.Stderr = stderrBuf
 
-		runErr := cmd.Run()
+		runErr := runDryRunCmd(runCtx, cmd)
 		exitCode := 0
 		if runErr != nil {
 			if runCtx.Err() == context.DeadlineExceeded {
@@ -1402,7 +1537,7 @@ func (s *Service) DryRunHook(ctx context.Context, req domain.DryRunRequest) (*do
 			DurationMs:         time.Since(start).Milliseconds(),
 			MaskedSecretsCount: c1 + c2,
 			Blocked:            blocked,
-			Notes:              "Executed locally in an isolated temporary sandbox directory.",
+			Notes:              "Executed trusted hook command on the SkillFlow host in a temporary working directory (not a security sandbox).",
 		}, nil
 	}
 }
@@ -1422,8 +1557,24 @@ func adaptDryRunCommandForLocalOS(cmd string, scripts []string) string {
 		}
 		ps1 := strings.TrimSuffix(sc, path.Ext(sc)) + ".ps1"
 		for _, cand := range scripts {
-			if strings.EqualFold(cand, ps1) && (strings.Contains(trimmed, "scripts/"+sc) || strings.Contains(trimmed, `scripts\`+sc)) {
-				return fmt.Sprintf(`powershell -NoProfile -ExecutionPolicy Bypass -File "${HOOK_DIR}\scripts\%s"`, cand)
+			if !strings.EqualFold(cand, ps1) {
+				continue
+			}
+			for _, sep := range []string{"scripts/" + sc, `scripts\` + sc} {
+				idx := strings.Index(trimmed, sep)
+				if idx < 0 {
+					continue
+				}
+				after := trimmed[idx+len(sep):]
+				if strings.HasPrefix(after, `"`) || strings.HasPrefix(after, `'`) {
+					after = after[1:]
+				}
+				after = strings.TrimSpace(after)
+				base := fmt.Sprintf(`powershell -NoProfile -ExecutionPolicy Bypass -File "${HOOK_DIR}\scripts\%s"`, cand)
+				if after != "" {
+					return base + " " + after
+				}
+				return base
 			}
 		}
 	}
@@ -1527,7 +1678,7 @@ func maskSecrets(text string, secrets []string) (string, int) {
 	seen := map[string]bool{}
 	uniq := make([]string, 0, len(secrets))
 	for _, s := range secrets {
-		if len(s) < 3 || seen[s] {
+		if s == "" || seen[s] {
 			continue
 		}
 		seen[s] = true
@@ -1625,6 +1776,38 @@ func mapKeysSorted(m map[string]string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+var (
+	sensitiveKeyRe = regexp.MustCompile(`(?i)(auth|token|secret|key|pass|cookie|cred|bearer|private|session|jwt|sig)`)
+	sensitiveValRe = regexp.MustCompile(`(?i)(^bearer\s+|^basic\s+|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|-----BEGIN\s+[A-Z ]*PRIVATE KEY-----)`)
+	cmdSecretRe    = regexp.MustCompile(`(?i)(AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|-----BEGIN\s+[A-Z ]*PRIVATE KEY-----|Authorization:\s*[^\s"']+|Bearer\s+[A-Za-z0-9._\-]{8,}|\b[A-Za-z0-9_]*(TOKEN|SECRET|PASSWORD|API_KEY|AUTH_KEY)[A-Za-z0-9_]*=[^\s&;]+)`)
+)
+
+func splitSensitiveMap(in map[string]string) (map[string]string, map[string]string) {
+	if len(in) == 0 {
+		return nil, nil
+	}
+	plain := map[string]string{}
+	secret := map[string]string{}
+	for k, v := range in {
+		if sensitiveKeyRe.MatchString(k) || sensitiveValRe.MatchString(strings.TrimSpace(v)) {
+			secret[k] = v
+		} else {
+			plain[k] = v
+		}
+	}
+	if len(plain) == 0 {
+		plain = nil
+	}
+	if len(secret) == 0 {
+		secret = nil
+	}
+	return plain, secret
+}
+
+func commandLooksCredentialBearing(cmd string) bool {
+	return cmdSecretRe.MatchString(cmd)
 }
 
 func cleanStringMap(m map[string]string) map[string]string {

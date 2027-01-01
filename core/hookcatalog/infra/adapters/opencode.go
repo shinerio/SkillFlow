@@ -13,6 +13,7 @@ import (
 	"github.com/shinerio/skillflow/core/hookcatalog/app/port/gateway"
 	"github.com/shinerio/skillflow/core/hookcatalog/domain"
 	"github.com/shinerio/skillflow/core/platform/configfile"
+	"github.com/shinerio/skillflow/core/platform/json5util"
 )
 
 const (
@@ -250,28 +251,48 @@ func (a *OpenCodeHooksAdapter) ApplyHooks(req gateway.ApplyRequest) (*gateway.Ap
 		bridgePath := filepath.Join(pluginsDir, openCodeBridgeFileName)
 		manifestPath := filepath.Join(pluginsDir, openCodeManifestName)
 
-		// Preserve existing rules belonging to vault-locked hooks.
+		// Preserve existing rules belonging to vault-locked hooks (matched by HookID or signature,
+		// so a hook renamed while unlocked and later pushed while locked is still preserved).
+		preservedHookBySig := make(map[string]string)
+		for _, pm := range req.PrevManaged {
+			if preserveSet[pm.HookID] && pm.Signature != "" {
+				preservedHookBySig[pm.Signature] = pm.HookID
+			}
+		}
 		rules := make([]openCodeHookRule, 0, len(compiledRules)+len(preserveSet))
 		if len(preserveSet) > 0 {
-			if prevBytes, rErr := os.ReadFile(manifestPath); rErr == nil {
+			prevBytes, rErr := os.ReadFile(manifestPath)
+			if rErr != nil {
+				if !os.IsNotExist(rErr) || len(preservedHookBySig) > 0 {
+					return fmt.Errorf("read existing opencode manifest to preserve locked hooks: %w", rErr)
+				}
+			} else if len(strings.TrimSpace(string(prevBytes))) > 0 {
 				var prevManifest openCodeManifest
-				if json.Unmarshal(prevBytes, &prevManifest) == nil {
-					for _, pr := range prevManifest.Rules {
-						if preserveSet[pr.HookID] {
-							rules = append(rules, pr)
-							safeT := pr.Command
-							if domain.HookHandlerType(pr.HandlerType) == domain.HandlerHTTP {
-								safeT = pr.URL
-							}
-							sigs = append(sigs, domain.ManagedSignature{
-								HookID:      pr.HookID,
-								NativeEvent: pr.Event,
-								Matcher:     pr.Matcher,
-								HandlerType: pr.HandlerType,
-								Target:      safeT,
-								Signature:   pr.Signature,
-							})
+				if uErr := json.Unmarshal(prevBytes, &prevManifest); uErr != nil {
+					return fmt.Errorf("parse existing opencode manifest to preserve locked hooks: %w", uErr)
+				}
+				for _, pr := range prevManifest.Rules {
+					matchedID := ""
+					if preserveSet[pr.HookID] {
+						matchedID = pr.HookID
+					} else if renamedID, ok := preservedHookBySig[pr.Signature]; ok {
+						matchedID = renamedID
+						pr.HookID = renamedID
+					}
+					if matchedID != "" {
+						rules = append(rules, pr)
+						safeT := pr.Command
+						if domain.HookHandlerType(pr.HandlerType) == domain.HandlerHTTP {
+							safeT = pr.URL
 						}
+						sigs = append(sigs, domain.ManagedSignature{
+							HookID:      matchedID,
+							NativeEvent: pr.Event,
+							Matcher:     pr.Matcher,
+							HandlerType: pr.HandlerType,
+							Target:      safeT,
+							Signature:   pr.Signature,
+						})
 					}
 				}
 			}
@@ -279,11 +300,16 @@ func (a *OpenCodeHooksAdapter) ApplyHooks(req gateway.ApplyRequest) (*gateway.Ap
 		rules = append(rules, compiledRules...)
 
 		// OpenCode auto-discovers local plugins from ~/.config/opencode/plugins/*.ts.
+		// Accept both JSON and JSONC comments (opencode.json / opencode.jsonc) via json5util.
 		// Only touch opencode.json if a legacy ./plugins/skillflow-hooks.ts entry needs cleanup.
 		root := map[string]any{}
 		configChanged := false
 		if data, readErr := os.ReadFile(req.ConfigPath); readErr == nil && len(strings.TrimSpace(string(data))) > 0 {
-			if unmErr := json.Unmarshal(data, &root); unmErr != nil {
+			normalized, normErr := json5util.NormalizeToJSON(data)
+			if normErr != nil {
+				return fmt.Errorf("parse %s: %w", req.ConfigPath, normErr)
+			}
+			if unmErr := json.Unmarshal(normalized, &root); unmErr != nil {
 				return fmt.Errorf("parse %s: %w", req.ConfigPath, unmErr)
 			}
 			for _, field := range []string{"plugin", "plugins"} {
@@ -373,8 +399,12 @@ func (a *OpenCodeHooksAdapter) ApplyHooks(req gateway.ApplyRequest) (*gateway.Ap
 				return err
 			}
 		} else {
-			_ = os.Remove(manifestPath)
-			_ = os.Remove(bridgePath)
+			if rmErr := os.Remove(manifestPath); rmErr != nil && !os.IsNotExist(rmErr) {
+				return fmt.Errorf("remove opencode manifest %s: %w", manifestPath, rmErr)
+			}
+			if rmErr := os.Remove(bridgePath); rmErr != nil && !os.IsNotExist(rmErr) {
+				return fmt.Errorf("remove opencode bridge %s: %w", bridgePath, rmErr)
+			}
 		}
 
 		if configChanged {
@@ -594,10 +624,26 @@ export const SkillFlowHooksPlugin = async (ctx?: {
     if (sid) idleContinuationRounds.delete(sid);
     return runRules("chat.message", input);
   },
-  "tool.execute.before": async (input: Record<string, unknown>) =>
-    runRules("tool.execute.before", input, String(input?.tool || input?.toolName || "")),
-  "tool.execute.after": async (input: Record<string, unknown>) =>
-    runRules("tool.execute.after", input, String(input?.tool || input?.toolName || "")),
+  "tool.execute.before": async (input: Record<string, unknown>, output?: Record<string, unknown>) => {
+    const args = (output && typeof output === "object" && "args" in output)
+      ? (output as Record<string, unknown>).args
+      : input?.args;
+    return runRules(
+      "tool.execute.before",
+      { ...input, tool_input: args ?? {}, output: output ?? {} },
+      String(input?.tool || input?.toolName || ""),
+    );
+  },
+  "tool.execute.after": async (input: Record<string, unknown>, output?: Record<string, unknown>) => {
+    const args = (output && typeof output === "object" && "args" in output)
+      ? (output as Record<string, unknown>).args
+      : input?.args;
+    return runRules(
+      "tool.execute.after",
+      { ...input, tool_input: args ?? {}, output: output ?? {} },
+      String(input?.tool || input?.toolName || ""),
+    );
+  },
   "permission.ask": async (input: Record<string, unknown>) =>
     runRules("permission.ask", input, String(input?.tool || input?.toolName || "")),
 });

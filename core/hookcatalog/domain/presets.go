@@ -134,7 +134,29 @@ is_antigravity_payload() {
   printf '%s' "$1" | grep -Eq '(\{|,)[[:space:]]*"conversationId"[[:space:]]*:[[:space:]]*"' \
     && printf '%s' "$1" | grep -Eq '(\{|,)[[:space:]]*"hookEventName"[[:space:]]*:[[:space:]]*"(PreToolUse|PostToolUse|Stop|SessionStart|PreInvocation|PostInvocation)"'
 }
-if printf '%s' "$PAYLOAD" | grep -Eiq '(rm[[:space:]]+-rf[[:space:]]+/([[:space:]"'"'"']|$)|git[[:space:]]+push[[:space:]]+.*(--force|-f)[[:space:]]+.*(main|master)|curl[[:space:]].*\|[[:space:]]*(sh|bash)|wget[[:space:]].*\|[[:space:]]*(sh|bash)|mkfs\.|dd[[:space:]]+if=)'; then
+extract_command_text() {
+  if command -v jq >/dev/null 2>&1; then
+    printf '%s' "$1" | jq -r '(.tool_input.command // .toolCall.args.CommandLine // .toolCall.args.command // .command // empty)' 2>/dev/null || true
+    return
+  elif command -v node >/dev/null 2>&1; then
+    printf '%s' "$1" | node -e 'const fs=require("fs");try{const o=JSON.parse(fs.readFileSync(0,"utf8"));const c=o?.tool_input?.command??o?.toolCall?.args?.CommandLine??o?.toolCall?.args?.command??o?.command??"";if(typeof c==="string")process.stdout.write(c);}catch{}' 2>/dev/null || true
+    return
+  elif command -v python3 >/dev/null 2>&1; then
+    printf '%s' "$1" | python3 -c 'import json,sys
+try:
+ o=json.load(sys.stdin)
+ c=(o.get("tool_input") or {}).get("command") or ((o.get("toolCall") or {}).get("args") or {}).get("CommandLine") or ((o.get("toolCall") or {}).get("args") or {}).get("command") or o.get("command") or ""
+ if isinstance(c,str): sys.stdout.write(c)
+except Exception: pass' 2>/dev/null || true
+    return
+  fi
+}
+CMD_TEXT="$(extract_command_text "$PAYLOAD")"
+CHECK_TARGET="$PAYLOAD"
+if [ -n "$CMD_TEXT" ]; then
+  CHECK_TARGET="$CMD_TEXT"
+fi
+if printf '%s' "$CHECK_TARGET" | grep -Eiq '(rm[[:space:]]+-rf[[:space:]]+/([[:space:]"'"'"']|$)|git[[:space:]]+push[[:space:]]+.*(--force|-f)[[:space:]]+.*(main|master)|curl[[:space:]].*\|[[:space:]]*(sh|bash)|wget[[:space:]].*\|[[:space:]]*(sh|bash)|mkfs\.|dd[[:space:]]+if=)'; then
   if is_antigravity_payload "$PAYLOAD"; then
     printf '{"decision":"deny","reason":"Blocked by SkillFlow Dangerous Shell Guard: destructive command pattern matched."}\n'
     exit 0
@@ -146,17 +168,27 @@ fi
 exit 0
 `,
 				"dangerous-shell-guard.ps1": `$payload = [Console]::In.ReadToEnd()
-if ($payload -imatch '(rm\s+-rf\s+/(\s|["'']|$)|git\s+push\s+.*(--force|-f)\s+.*(main|master)|curl\s.*\|\s*(sh|bash)|wget\s.*\|\s*(sh|bash)|mkfs\.|dd\s+if=|Remove-Item\s+.*-Recurse.*-Force\s+[A-Z]:\\)') {
+$checkTarget = $payload
+$parsedJson = $null
+try {
+  if ($payload.Trim()) {
+    $parsedJson = $payload | ConvertFrom-Json
+    $cmdText = $null
+    if ($parsedJson.tool_input -and $parsedJson.tool_input.command) { $cmdText = [string]$parsedJson.tool_input.command }
+    elseif ($parsedJson.toolCall -and $parsedJson.toolCall.args -and $parsedJson.toolCall.args.CommandLine) { $cmdText = [string]$parsedJson.toolCall.args.CommandLine }
+    elseif ($parsedJson.toolCall -and $parsedJson.toolCall.args -and $parsedJson.toolCall.args.command) { $cmdText = [string]$parsedJson.toolCall.args.command }
+    elseif ($parsedJson.command) { $cmdText = [string]$parsedJson.command }
+    if ($cmdText) { $checkTarget = $cmdText }
+  }
+} catch {}
+if ($checkTarget -imatch '(rm\s+-rf\s+/(\s|["'']|$)|git\s+push\s+.*(--force|-f)\s+.*(main|master)|curl\s.*\|\s*(sh|bash)|wget\s.*\|\s*(sh|bash)|mkfs\.|dd\s+if=|Remove-Item\s+.*-Recurse.*-Force\s+[A-Z]:\\)') {
   $isAntigravity = $false
-  try {
-    if ($payload.Trim()) {
-      $j = $payload | ConvertFrom-Json
-      $props = $j.PSObject.Properties.Name
-      if (($props -contains 'conversationId') -and -not ($props -contains 'session_id') -and -not ($props -contains 'transcript_path')) {
-        $isAntigravity = $true
-      }
+  if ($parsedJson) {
+    $props = $parsedJson.PSObject.Properties.Name
+    if (($props -contains 'conversationId') -and -not ($props -contains 'session_id') -and -not ($props -contains 'transcript_path')) {
+      $isAntigravity = $true
     }
-  } catch {}
+  }
   if ($isAntigravity) {
     Write-Output '{"decision":"deny","reason":"Blocked by SkillFlow Dangerous Shell Guard: destructive command pattern matched."}'
     exit 0
@@ -196,7 +228,22 @@ exit 0
 				"auto-format.sh": `#!/bin/sh
 set -eu
 PAYLOAD="$(cat)"
-FILE_PATH="$(printf '%s' "$PAYLOAD" | sed -n 's/.*"file_path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+FILE_PATH=""
+if command -v jq >/dev/null 2>&1; then
+  FILE_PATH="$(printf '%s' "$PAYLOAD" | jq -r '(.tool_input.file_path // .toolCall.args.Path // .toolCall.args.TargetFile // .toolCall.args.AbsolutePath // empty)' 2>/dev/null || true)"
+elif command -v node >/dev/null 2>&1; then
+  FILE_PATH="$(printf '%s' "$PAYLOAD" | node -e 'const fs=require("fs");try{const o=JSON.parse(fs.readFileSync(0,"utf8"));const p=o?.tool_input?.file_path??o?.toolCall?.args?.Path??o?.toolCall?.args?.TargetFile??o?.toolCall?.args?.AbsolutePath??"";if(typeof p==="string")process.stdout.write(p);}catch{}' 2>/dev/null || true)"
+elif command -v python3 >/dev/null 2>&1; then
+  FILE_PATH="$(printf '%s' "$PAYLOAD" | python3 -c 'import json,sys
+try:
+ o=json.load(sys.stdin)
+ a=(o.get("toolCall") or {}).get("args") or {}
+ p=(o.get("tool_input") or {}).get("file_path") or a.get("Path") or a.get("TargetFile") or a.get("AbsolutePath") or ""
+ if isinstance(p,str): sys.stdout.write(p)
+except Exception: pass' 2>/dev/null || true)"
+else
+  FILE_PATH="$(printf '%s' "$PAYLOAD" | sed -n 's/.*"file_path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+fi
 if [ -z "$FILE_PATH" ] || [ ! -f "$FILE_PATH" ]; then
   exit 0
 fi

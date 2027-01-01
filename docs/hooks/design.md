@@ -177,9 +177,8 @@ core/
    - 不向目标 Agent 配置文件注入 `_managedBy` 等非标 JSON 字段。
    - 在 `hooks_local.json` 的 `targets[agentName].managedSignatures`（本机）或 `<remoteHome>/.skillflow/managed_state.json` 的 `hookStates[agentName].managedSignatures`（远程）中维护每 Agent 独立的 `ManagedSignature`（包含 `hookId`、`nativeEvent`、`matcher`、`handlerType`、`target`、`signature`，其中 `target` 已脱敏，绝不保存明文密文）。
 2. **并发与原子写保障**：
-   - 所有本地配置文件读写必须经过 `core/platform/configfile.WithPathLock(configPath, ...)`（与 `mcpcatalog` 共享同一路径锁，杜绝 `opencode.json`、`openclaw.json` 并发写互踩）。
-   - 写入统一通过 `configfile.WriteAtomicWithBackup` 落盘，并在锁内执行“读 → 计划 → 写”原子临界区（防止 Claude Code 等工具外部并发修改）。
-   - OpenClaw 使用 `json5util.NormalizeToJSON` 读取、标准 JSON 写回，定位为**条目级无损、文本级归一化**。
+   - 所有本地配置文件读写必须经过 `core/platform/configfile.WithPathLock(configPath, ...)`（与 `mcpcatalog` 共享同一进程内路径锁，避免同进程并发写互踩；远程主机同样在 `remote_hooks.go` 与 `remote_mcp.go` 共享 `remote-host:<hostId>:<path>` 锁）。
+   - 写入统一通过 `configfile.WriteAtomicWithBackup` 落盘，降低写入撕裂风险；注意 `WithPathLock` 仅串行化 SkillFlow 进程内写入，无法阻止外部进程（如 Claude Code 自身）在读与替换之间并发修改，因此写前保留原子备份。
 3. **Reconcile 与漂移冲突处理**：
    - 精确匹配 `managedSignatures` 的旧托管条目直接替换或移除（当 Hook 被取消勾选/禁用/删除时清理）。
    - 若某 `managedSignature` 精确匹配缺失，但目标文件中存在“同事件 + 同 matcher 或相似 command/url”的条目，判定为**用户手改漂移冲突（Drift Conflict）**：
@@ -220,11 +219,11 @@ core/
   - 复用 `core/remotehost`、`hostfs.FS` 与 `remotestate.Update`：
     - 将启用且含 `scripts/` 的 Hook Bundle 通过 `hostfs.FS` 同步至 `<remoteHome>/.skillflow/hooks/<hook-id>/scripts/`，并自动清理远端过期脚本（无脚本或删除 Hook 时自动回收远端目录）。
     - 编译远程配置时将 `${HOOK_DIR}` 展开为远程绝对路径（按 `rfs.RemoteOS()` 拼接）。
-    - 在 `<remoteHome>/.skillflow/managed_state.json`（权限 `0600`）中扩展 `hookStates: map[agentName]RemoteHookState`（包含 `autoPush`、`allowSecretPush`、`selectedHookIds`、`managedSignatures`、`lastPushedAt`、`lastPushedHash`、`lastError`、`warnings`），沿用 `EnsureMaps()` 兼容演进与 **`revision` 乐观锁（`ErrRevisionConflict` 自动重试）**，确保多控端操作幂等且不误删远程非托管 Hook。
+    - 在 `<remoteHome>/.skillflow/managed_state.json`（权限 `0600`）中扩展 `hookStates: map[agentName]RemoteHookState`（包含 `autoPush`、`allowSecretPush`、`selectedHookIds`、`managedSignatures`、`lastPushedAt`、`lastPushedHash`、`lastError`、`warnings`），沿用 `EnsureMaps()` 兼容演进与 `revision` 乐观检查（`ErrRevisionConflict` 自动重试；注意 SFTP 上检查与原子替换非跨主机事务原子操作，属尽力而为的冲突检测）。
 
-### 5.6 Dry-Run 沙箱试运行器
+### 5.6 试运行执行器（受信任代码测试）
 
-- **执行位置**：始终在当前 SkillFlow daemon / server 宿主机本地临时目录执行（远程 Hook 同样在本地以当前 Bundle `HOOK_DIR` 试运行，UI 明确提示）。
+- **执行位置与安全边界**：始终在当前 SkillFlow daemon / server 宿主机临时目录执行（远程 Hook 同样在控制端宿主机以当前 Bundle `HOOK_DIR` 试运行，UI 明确提示）。**注意：临时目录与精简环境变量并非安全隔离沙箱**，命令可访问宿主机文件与网络（Web 模式下运行在服务端主机），仅用于测试受信任 Hook。
 - **按 Handler 类型分治**：
   - `command`：在 `os.MkdirTemp("", "sf-hook-test-*")` 中执行，结束后自动清理；环境变量隔离（保留最小 `PATH`，Windows 额外保留 `SystemRoot` / `COMSPEC` / `PATHEXT` / `TEMP`，注入 `HOOK_DIR`、Hook `Env` 与已解锁的 `SecretEnv`）；超时硬上限 `min(timeoutSec, 30)s`（默认 10s）。
   - `http`：默认执行静态校验与请求预览（`executeHttp: false`）；仅当用户显式勾选“发送真实 HTTP 请求”时发出受超时限制的 POST 请求。

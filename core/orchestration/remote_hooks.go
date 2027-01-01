@@ -309,16 +309,28 @@ func (r *RemoteHooksOps) DeleteHook(ctx context.Context, svc *hookapp.Service, h
 					nextSel = append(nextSel, id)
 				}
 				hasSig := false
+				nextSigs := make([]remotehostdomain.RemoteHookSignature, 0, len(cur.ManagedSignatures))
 				for _, sig := range cur.ManagedSignatures {
 					if sig.HookID == hookID {
 						hasSig = true
-						break
+						changed = true
+						// When removeFromAgents is false, detach from ManagedSignatures so later
+						// AutoPush syncs do not remove the retained remote entry.
+						if !removeFromAgents {
+							continue
+						}
 					}
+					nextSigs = append(nextSigs, sig)
 				}
 				if changed || hasSig {
 					cur.SelectedHookIDs = nextSel
+					if !removeFromAgents {
+						cur.ManagedSignatures = nextSigs
+					}
 					st.HookStates[agName] = cur
-					affectedAgents = append(affectedAgents, agName)
+					if hasSig || removeFromAgents {
+						affectedAgents = append(affectedAgents, agName)
+					}
 				}
 			}
 			return nil
@@ -328,16 +340,25 @@ func (r *RemoteHooksOps) DeleteHook(ctx context.Context, svc *hookapp.Service, h
 			continue
 		}
 		if removeFromAgents {
+			allRemovedCleanly := true
 			for _, agName := range affectedAgents {
 				tkey := targetkey.Remote(h.ID, agName).Key()
-				if _, pErr := r.PushTarget(ctx, svc, tkey, false); pErr != nil {
+				pRes, pErr := r.PushTarget(ctx, svc, tkey, false)
+				if pErr != nil {
+					allRemovedCleanly = false
 					errs = append(errs, fmt.Errorf("remove hook on %s: %w", tkey, pErr))
+				} else if pRes != nil && (!pRes.Success || len(pRes.Conflicts) > 0) {
+					allRemovedCleanly = false
+				}
+			}
+			// Only delete remote bundle scripts once every affected agent cleanly removed the hook.
+			if allRemovedCleanly {
+				remoteHookDir := hostfs.JoinForOS(rfs.RemoteOS(), rfs.HomeDir(), ".skillflow", "hooks", hookID)
+				if rmErr := rfs.RemoveAll(ctx, remoteHookDir); rmErr != nil && !hostfs.IsNotExist(rmErr) {
+					errs = append(errs, fmt.Errorf("cleanup remote hook dir %s: %w", remoteHookDir, rmErr))
 				}
 			}
 		}
-		// Clean up remote bundle directory once removed from state.
-		remoteHookDir := hostfs.JoinForOS(rfs.RemoteOS(), rfs.HomeDir(), ".skillflow", "hooks", hookID)
-		_ = rfs.RemoveAll(ctx, remoteHookDir)
 	}
 	return errors.Join(errs...)
 }
@@ -470,10 +491,11 @@ func (r *RemoteHooksOps) applyRemoteTarget(
 		}
 		curState := st.HookStates[ag.Name]
 
+		allowSecretPush := curState.SecretPushAllowed()
 		remoteHookDirFn := func(hookID string) string {
 			return hostfs.JoinForOS(rfs.RemoteOS(), rfs.HomeDir(), ".skillflow", "hooks", hookID)
 		}
-		resolved, vaultLockedIDs, vaultWarnings, err := svc.ResolveHooksForPush(curState.SelectedHookIDs, remoteHookDirFn)
+		resolved, vaultLockedIDs, vaultWarnings, appliedHash, err := svc.ResolveHooksForPushWithPolicy(curState.SelectedHookIDs, allowSecretPush, remoteHookDirFn)
 		if err != nil {
 			finalRes = &hookapp.PushTargetResult{AgentName: targetKey, Success: false, Error: err.Error(), Warnings: vaultWarnings}
 			return err
@@ -485,7 +507,10 @@ func (r *RemoteHooksOps) applyRemoteTarget(
 			for _, rh := range resolved {
 				remoteScriptsDir := hostfs.JoinForOS(rfs.RemoteOS(), rh.HookDir, "scripts")
 				if len(rh.Scripts) == 0 {
-					_ = rfs.RemoveAll(ctx, remoteScriptsDir)
+					if rmErr := rfs.RemoveAll(ctx, remoteScriptsDir); rmErr != nil && !hostfs.IsNotExist(rmErr) {
+						finalRes = &hookapp.PushTargetResult{AgentName: targetKey, Success: false, Error: rmErr.Error()}
+						return rmErr
+					}
 					continue
 				}
 				perm := os.FileMode(0o755)
@@ -506,13 +531,20 @@ func (r *RemoteHooksOps) applyRemoteTarget(
 						return writeErr
 					}
 				}
-				// Prune stale scripts no longer present in local bundle.
+				// Prune stale scripts no longer present in local bundle; propagate non-not-found errors.
 				if existingEntries, rdErr := rfs.ReadDir(ctx, remoteScriptsDir); rdErr == nil {
 					for _, e := range existingEntries {
 						if !e.IsDir && !desiredNames[e.Name] {
-							_ = rfs.Remove(ctx, hostfs.JoinForOS(rfs.RemoteOS(), remoteScriptsDir, e.Name))
+							stalePath := hostfs.JoinForOS(rfs.RemoteOS(), remoteScriptsDir, e.Name)
+							if rmErr := rfs.Remove(ctx, stalePath); rmErr != nil && !hostfs.IsNotExist(rmErr) {
+								finalRes = &hookapp.PushTargetResult{AgentName: targetKey, Success: false, Error: rmErr.Error()}
+								return rmErr
+							}
 						}
 					}
+				} else if !hostfs.IsNotExist(rdErr) {
+					finalRes = &hookapp.PushTargetResult{AgentName: targetKey, Success: false, Error: rdErr.Error()}
+					return rdErr
 				}
 			}
 		}
@@ -532,11 +564,20 @@ func (r *RemoteHooksOps) applyRemoteTarget(
 			return readErr
 		}
 		// For OpenCode remote targets, stage existing manifest so PreserveHookIDs and diffing work accurately.
+		// Propagate non-not-found read errors and staging errors so a failed read never wipes locked rules.
 		if strings.EqualFold(ag.Kind, "opencode") && !ag.Custom {
 			remoteManifest := hostfs.JoinForOS(rfs.RemoteOS(), rfs.Dir(remoteConfigPath), "plugins", "sf-hooks-manifest.json")
-			if mData, mErr := rfs.ReadFile(ctx, remoteManifest); mErr == nil {
-				_ = os.MkdirAll(filepath.Join(tmpDir, "plugins"), 0o755)
-				_ = os.WriteFile(filepath.Join(tmpDir, "plugins", "sf-hooks-manifest.json"), mData, 0o600)
+			mData, mErr := rfs.ReadFile(ctx, remoteManifest)
+			if mErr == nil {
+				if mkErr := os.MkdirAll(filepath.Join(tmpDir, "plugins"), 0o755); mkErr != nil {
+					return mkErr
+				}
+				if wErr := os.WriteFile(filepath.Join(tmpDir, "plugins", "sf-hooks-manifest.json"), mData, 0o600); wErr != nil {
+					return wErr
+				}
+			} else if !hostfs.IsNotExist(mErr) {
+				finalRes = &hookapp.PushTargetResult{AgentName: targetKey, Success: false, Error: mErr.Error(), Warnings: vaultWarnings}
+				return fmt.Errorf("read remote opencode manifest %s: %w", remoteManifest, mErr)
 			}
 		}
 
@@ -551,7 +592,7 @@ func (r *RemoteHooksOps) applyRemoteTarget(
 			PreserveHookIDs: vaultLockedIDs,
 			ForceOverwrite:  forceOverwrite,
 			DryRun:          dryRun,
-			AllowSecretPush: curState.SecretPushAllowed(),
+			AllowSecretPush: allowSecretPush,
 		})
 		if applyErr != nil {
 			if !dryRun {
@@ -610,13 +651,16 @@ func (r *RemoteHooksOps) applyRemoteTarget(
 		for _, relPath := range applyRes.SidecarDeletes {
 			parts := append([]string{remoteConfigDir}, strings.Split(filepath.ToSlash(relPath), "/")...)
 			dest := hostfs.JoinForOS(rfs.RemoteOS(), parts...)
-			_ = rfs.Remove(ctx, dest)
+			if rmErr := rfs.Remove(ctx, dest); rmErr != nil && !hostfs.IsNotExist(rmErr) {
+				finalRes = &hookapp.PushTargetResult{AgentName: targetKey, Success: false, Error: rmErr.Error()}
+				return rmErr
+			}
 		}
 
-		desiredHash, _ := svc.ComputeDesiredHash(curState.SelectedHookIDs, curState.SecretPushAllowed())
-		pushedHash := desiredHash
+		// Record the hash of the exact snapshot resolved and applied above.
+		pushedHash := appliedHash
 		if len(applyRes.Conflicts) > 0 || len(vaultLockedIDs) > 0 {
-			pushedHash = "incomplete:" + desiredHash
+			pushedHash = "incomplete:" + appliedHash
 		}
 		_, err = r.hosts.UpdateManagedState(ctx, ref.HostID, func(st *remotehostdomain.RemoteManagedState) error {
 			cur := st.HookStates[ag.Name]
