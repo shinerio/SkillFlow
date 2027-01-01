@@ -1109,7 +1109,7 @@ SkillFlow 提供统一的记忆管理工作台，支持在一处编写、组织�
 
 ### 统一 Hook 库与开箱即用预设
 
-- **规范化模型**：使用统一生命周期事件（`session_start`、`session_end`、`user_prompt_submit`、`pre_tool_use`、`post_tool_use`、`permission_request`、`stop`、`error`）、语义工具能力标签（`shell`、`file_write`、`file_read`、`mcp`，编译时自动展开为各 Agent 原生工具正则）+ 可选原生正则、三类 Handler（`command`、`http`、`prompt`）以及页内可折叠的 **按 Agent 覆盖配置（`AgentOverrides`）** 定义规则。
+- **规范化模型**：使用统一生命周期事件（`session_start`、`session_end`、`user_prompt_submit`、`pre_tool_use`、`post_tool_use`、`permission_request`、`stop`、`error`）、语义工具能力标签（`shell`、`file_write`、`file_read`、`mcp`，编译时自动展开为各 Agent 原生工具正则）+ 可选原生正则、三类 Handler（`command`、`http`、`prompt`）、动态自适应逐行键值编辑的环境变量与请求头表单（既有变量固定只读 key 并配独立可编辑 value 输入框，新增行支持自定义 key 与删除）以及页内可折叠的 **按 Agent 覆盖配置（`AgentOverrides`）** 定义规则。
 - **Bundle 配套脚本（`${HOOK_DIR}/scripts/`）**：每条 Hook 存放在 `<AppDataDir>/hooks/<id>/` 下，支持随云备份同步的 `scripts/` 目录（内置预设同时附带 `.sh` 与 `.ps1` 双脚本覆盖 POSIX 与 Windows）；可在界面直接新建、编辑、上传（≤ 512 KB 文本）、删除脚本。桌面端提供 **打开目录**，Linux Web 端提供 **复制服务端路径** 并在浏览器内完成脚本编辑与上传。
 - **内置安全与自动化预设**：一键导入 **Secret Guard**（`pre_tool_use`，检测到密钥泄漏以 `exit 2` 阻断）、**Dangerous Shell Guard**（`pre_tool_use`，拦截高危 Shell 命令并以 `exit 2` 阻断）、**Auto-Format on Write**（`post_tool_use`）、**Session Completion Log**（`stop`）与 **Auto Cross-Model Review Loop**（`stop`，在会话停止时自动拉起只读跨模型独立 Reviewer 进行 Claude ↔ Codex / OpenCode 交叉评审，支持通过 `SF_REVIEW_SKILL` 注入 SkillFlow Skill、diff 哈希缓存、轮次上限与工具异常 fail-open，存在缺陷时返回 `exit 2` 驱动自动修复直至 `LGTM`）。
 - **Hook 收藏仓库**：仓库收藏页内置 **Hooks** 分组（`kind: "hook"`），自动扫描仓库内的 `hook.json` Bundle（含同级 `scripts/`）及 `hooks.json` / `.claude/settings.json`，按 `git:<repo-source>#<subpath>` 规范逻辑键去重，点击卡片先弹出详情预览再确认导入。
@@ -1125,7 +1125,7 @@ SkillFlow 提供统一的记忆管理工作台，支持在一处编写、组织�
 - **Adopt 闭环收编**：扫描本机 Agent 配置中未纳管的原生 Hook（若命令引用用户主目录脚本会自动收编拷贝至 `${HOOK_DIR}/scripts/`），一键导入同时自动登记原条目指纹并勾选该目标，下次推送原位替换，彻底避免同一 Hook 重复执行。
 - **漂移冲突检测**：检测到用户手动修改托管条目时，保留用户修改、不重复写入，并在 UI 展示冲突明细与 **强制覆盖漂移** 确认按钮。
 - **多 Agent 适配器与成熟度标识**：已按官方规范核实并支持 **Claude Code**（`~/.claude/settings.json`）、**Antigravity**（`~/.gemini/config/hooks.json` 顶层命名 Hook 映射）、**Codex**（`~/.codex/hooks.json`）、**OpenCode**（自动发现 `plugins/skillflow-hooks.ts` + `sf-hooks-manifest.json` 桥接插件，经 `event` 分发并支持 `session.idle` 续跑）、**Copilot**（`~/.copilot/hooks/sf-managed.json` `version: 1` 平铺结构，双写 `bash`/`powershell` 与 `timeoutSec`）及 **自定义 Agent**（标准 JSON）；在 UI 中将 **OpenClaw / Pi / DeepSeek Harness** 标记为 **Unsupported** 且明确标示“无阻断保护”。
-- **推送触发与远程同步**：各本地与远程目标均支持 **自动推送** 与手动 **推送**（状态涵盖 `neverPushed` / `pendingPush` / `synced` / `error` / `unsupported`）及原生配置实时预览（**查看配置**）。新设备首次同步默认不自动勾选（opt-in）。远程推送通过 SFTP 镜像 `scripts/` 并自动清理过期脚本（POSIX 设可执行位、Windows 远端跳过），经 `managed_state.json`（`0600`）的 `revision` 乐观锁更新状态。
+- **单键推送、按 Hook 精准移除与远程同步**：在 **Agent 分发矩阵** 中，每个本机与远程目标均无需额外前置勾选框，直接点击 **推送** / **更新推送** / **重新推送**（`PushHookToTarget`）即可将当前选中的 Hook 下发至该智能体；已推送后可直接点击 **移除**（`RemoveHookFromTarget`）从该智能体配置中删除当前 Hook。每个目标卡片同时以标签形式展示其已推送的 Hook 列表（支持逐条点击 `×` 移除），在 **查看配置** 原生配置预览弹窗中也支持对任意已托管 Hook 逐条移除。各目标继续支持 **自动推送** 与 **允许推送密文** 策略。新设备首次同步默认不自动推送（opt-in）。远程推送通过 SFTP 镜像 `scripts/` 并自动清理过期脚本（POSIX 设可执行位、Windows 远端跳过），当远端主机不再有智能体引用某 Hook 时自动清理其远端脚本目录，并经 `managed_state.json`（`0600`）的 `revision` 乐观锁更新状态。
 
 ### 试运行测试（受信任代码执行）
 
@@ -1134,4 +1134,4 @@ SkillFlow 提供统一的记忆管理工作台，支持在一处编写、组织�
 
 ---
 
-*最后更新：2026-12-31*
+*最后更新：2027-01-01*

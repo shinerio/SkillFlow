@@ -84,6 +84,7 @@ func (r *RemoteHooksOps) ListTargetStatuses(svc *hookapp.Service) []*hookapp.Tar
 				AutoPush:          st.AutoPush,
 				AllowSecretPush:   st.SecretPushAllowed(),
 				SelectedHookIDs:   append([]string(nil), st.SelectedHookIDs...),
+				PushedHookIDs:     remoteManagedHookIDs(st.ManagedSignatures),
 				Status:            status,
 				ManagedCount:      len(st.ManagedSignatures),
 				LastPushedAt:      lastPushed,
@@ -450,6 +451,161 @@ func (r *RemoteHooksOps) PreviewPushTarget(ctx context.Context, svc *hookapp.Ser
 
 func (r *RemoteHooksOps) PushTarget(ctx context.Context, svc *hookapp.Service, targetKey string, forceOverwrite bool) (*hookapp.PushTargetResult, error) {
 	return r.applyRemoteTarget(ctx, svc, targetKey, forceOverwrite, false)
+}
+
+func (r *RemoteHooksOps) PushHookToTarget(ctx context.Context, svc *hookapp.Service, hookID, targetKey string, forceOverwrite bool) (*hookapp.PushTargetResult, error) {
+	cleanID := strings.TrimSpace(hookID)
+	if cleanID == "" {
+		return nil, fmt.Errorf("hook id is required")
+	}
+	detail, err := svc.GetHookDetail(cleanID)
+	if err != nil {
+		return nil, err
+	}
+	if !detail.Hook.Enabled {
+		return nil, fmt.Errorf("hook %q is disabled; enable it before pushing", detail.Hook.ID)
+	}
+	ref := targetkey.Parse(targetKey)
+	host, ag, err := r.hosts.ResolveTarget(ref.Key())
+	if err != nil {
+		return nil, err
+	}
+	canonKey := targetkey.Remote(host.ID, ag.Name).Key()
+	if !svc.AdapterFor(ag.Kind, ag.Custom).Capability().SupportsHooks {
+		return &hookapp.PushTargetResult{AgentName: canonKey, Success: false, Error: hookdomain.ErrUnsupportedAgent.Error()}, hookdomain.ErrUnsupportedAgent
+	}
+	if strings.TrimSpace(effectiveRemoteHooksPath(*host, *ag)) == "" {
+		err := fmt.Errorf("agent %s has no hooksConfigPath on host %s", ag.Name, host.Name)
+		return &hookapp.PushTargetResult{AgentName: canonKey, Success: false, Error: err.Error()}, err
+	}
+
+	added := false
+	if _, err := r.hosts.UpdateManagedState(ctx, host.ID, func(st *remotehostdomain.RemoteManagedState) error {
+		cur := st.HookStates[ag.Name]
+		for _, id := range cur.SelectedHookIDs {
+			if id == detail.Hook.ID {
+				return nil
+			}
+		}
+		cur.SelectedHookIDs = uniqueSortedStrings(append(cur.SelectedHookIDs, detail.Hook.ID))
+		st.HookStates[ag.Name] = cur
+		added = true
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+
+	res, err := r.PushTarget(ctx, svc, canonKey, forceOverwrite)
+	if err != nil && added {
+		_, _ = r.hosts.UpdateManagedState(ctx, host.ID, func(st *remotehostdomain.RemoteManagedState) error {
+			cur := st.HookStates[ag.Name]
+			next := make([]string, 0, len(cur.SelectedHookIDs))
+			for _, id := range cur.SelectedHookIDs {
+				if id != detail.Hook.ID {
+					next = append(next, id)
+				}
+			}
+			cur.SelectedHookIDs = next
+			st.HookStates[ag.Name] = cur
+			return nil
+		})
+	}
+	return res, err
+}
+
+func (r *RemoteHooksOps) RemoveHookFromTarget(ctx context.Context, svc *hookapp.Service, hookID, targetKey string, forceOverwrite bool) (*hookapp.PushTargetResult, error) {
+	cleanID := strings.TrimSpace(hookID)
+	if cleanID == "" {
+		return nil, fmt.Errorf("hook id is required")
+	}
+	ref := targetkey.Parse(targetKey)
+	host, ag, err := r.hosts.ResolveTarget(ref.Key())
+	if err != nil {
+		return nil, err
+	}
+	canonKey := targetkey.Remote(host.ID, ag.Name).Key()
+	if !svc.AdapterFor(ag.Kind, ag.Custom).Capability().SupportsHooks {
+		return &hookapp.PushTargetResult{AgentName: canonKey, Success: false, Error: hookdomain.ErrUnsupportedAgent.Error()}, hookdomain.ErrUnsupportedAgent
+	}
+	if strings.TrimSpace(effectiveRemoteHooksPath(*host, *ag)) == "" {
+		err := fmt.Errorf("agent %s has no hooksConfigPath on host %s", ag.Name, host.Name)
+		return &hookapp.PushTargetResult{AgentName: canonKey, Success: false, Error: err.Error()}, err
+	}
+
+	wasSelected := false
+	if _, err := r.hosts.UpdateManagedState(ctx, host.ID, func(st *remotehostdomain.RemoteManagedState) error {
+		cur := st.HookStates[ag.Name]
+		next := make([]string, 0, len(cur.SelectedHookIDs))
+		for _, id := range cur.SelectedHookIDs {
+			if id == cleanID {
+				wasSelected = true
+				continue
+			}
+			next = append(next, id)
+		}
+		if wasSelected {
+			cur.SelectedHookIDs = next
+			st.HookStates[ag.Name] = cur
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+
+	res, err := r.PushTarget(ctx, svc, canonKey, forceOverwrite)
+	if err != nil && wasSelected {
+		_, _ = r.hosts.UpdateManagedState(ctx, host.ID, func(st *remotehostdomain.RemoteManagedState) error {
+			cur := st.HookStates[ag.Name]
+			cur.SelectedHookIDs = uniqueSortedStrings(append(cur.SelectedHookIDs, cleanID))
+			st.HookStates[ag.Name] = cur
+			return nil
+		})
+		return res, err
+	}
+
+	// If cleanly removed and no agent on this host references cleanID anymore, clean up remote bundle scripts.
+	if err == nil && res != nil && res.Success && len(res.Conflicts) == 0 {
+		if st, loadErr := r.hosts.LoadManagedState(ctx, host.ID); loadErr == nil && st != nil {
+			stillUsed := false
+			for _, hs := range st.HookStates {
+				for _, id := range hs.SelectedHookIDs {
+					if id == cleanID {
+						stillUsed = true
+						break
+					}
+				}
+				for _, sig := range hs.ManagedSignatures {
+					if sig.HookID == cleanID {
+						stillUsed = true
+						break
+					}
+				}
+				if stillUsed {
+					break
+				}
+			}
+			if !stillUsed {
+				if rfs, _, openErr := r.hosts.OpenHostFS(ctx, host.ID); openErr == nil && rfs != nil {
+					remoteHookDir := hostfs.JoinForOS(rfs.RemoteOS(), rfs.HomeDir(), ".skillflow", "hooks", cleanID)
+					_ = rfs.RemoveAll(ctx, remoteHookDir)
+				}
+			}
+		}
+	}
+	return res, err
+}
+
+func remoteManagedHookIDs(sigs []remotehostdomain.RemoteHookSignature) []string {
+	if len(sigs) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(sigs))
+	for _, sig := range sigs {
+		if id := strings.TrimSpace(sig.HookID); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return uniqueSortedStrings(ids)
 }
 
 func (r *RemoteHooksOps) applyRemoteTarget(

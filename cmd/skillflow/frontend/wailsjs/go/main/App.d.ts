@@ -277,6 +277,8 @@ export function PullFromAgent(arg1:string,arg2:Array<string>,arg3:string):Promis
 
 export function PullFromAgentForce(arg1:string,arg2:Array<string>,arg3:string):Promise<void>;
 
+export function PushHookToTarget(arg1:string,arg2:string,arg3:boolean):Promise<app.PushTargetResult>;
+
 export function PushHooksTarget(arg1:string,arg2:boolean):Promise<app.PushTargetResult>;
 
 export function PushMCPServers(arg1:app.PushCommand):Promise<Array<app.PushAgentResult>>;
@@ -300,6 +302,8 @@ export function RefreshRemoteHostState(arg1:string):Promise<domain.RemoteHostSum
 export function RemoveAgentMCPServer(arg1:string,arg2:string):Promise<void>;
 
 export function RemoveAgentSubagent(arg1:string,arg2:string):Promise<void>;
+
+export function RemoveHookFromTarget(arg1:string,arg2:string,arg3:boolean):Promise<app.PushTargetResult>;
 
 export function RemovePersonaSkill(arg1:string,arg2:string):Promise<domain.PersonaDetail>;
 

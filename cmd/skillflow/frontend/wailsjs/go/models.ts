@@ -1022,6 +1022,7 @@ export namespace app {
 	    autoPush: boolean;
 	    allowSecretPush: boolean;
 	    selectedHookIds: string[];
+	    pushedHookIds: string[];
 	    status: string;
 	    managedCount: number;
 	    lastPushedAt?: string;
@@ -1049,6 +1050,7 @@ export namespace app {
 	        this.autoPush = source["autoPush"];
 	        this.allowSecretPush = source["allowSecretPush"];
 	        this.selectedHookIds = source["selectedHookIds"];
+	        this.pushedHookIds = source["pushedHookIds"];
 	        this.status = source["status"];
 	        this.managedCount = source["managedCount"];
 	        this.lastPushedAt = source["lastPushedAt"];

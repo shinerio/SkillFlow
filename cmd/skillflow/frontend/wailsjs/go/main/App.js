@@ -538,6 +538,10 @@ export function PullFromAgentForce(arg1, arg2, arg3) {
   return window['go']['main']['App']['PullFromAgentForce'](arg1, arg2, arg3);
 }
 
+export function PushHookToTarget(arg1, arg2, arg3) {
+  return window['go']['main']['App']['PushHookToTarget'](arg1, arg2, arg3);
+}
+
 export function PushHooksTarget(arg1, arg2) {
   return window['go']['main']['App']['PushHooksTarget'](arg1, arg2);
 }
@@ -584,6 +588,10 @@ export function RemoveAgentMCPServer(arg1, arg2) {
 
 export function RemoveAgentSubagent(arg1, arg2) {
   return window['go']['main']['App']['RemoveAgentSubagent'](arg1, arg2);
+}
+
+export function RemoveHookFromTarget(arg1, arg2, arg3) {
+  return window['go']['main']['App']['RemoveHookFromTarget'](arg1, arg2, arg3);
 }
 
 export function RemovePersonaSkill(arg1, arg2) {

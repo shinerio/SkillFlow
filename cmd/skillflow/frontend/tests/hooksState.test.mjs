@@ -2,9 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   cleanAgentOverrides,
+  createKVRow,
   defaultDryRunStdin,
   filterHooksList,
+  isValidHookEnvKey,
+  kvRowsToMap,
   kvToText,
+  mapToKVRows,
   MAX_HOOK_SCRIPT_BYTES,
   parseKVText,
   pickNextSelectedHookID,
@@ -58,4 +62,54 @@ test('cleanAgentOverrides strips empty override objects', () => {
     }),
     { 'claude-code': { command: 'echo hi' } },
   )
+})
+
+test('mapToKVRows locks existing keys, preserves empty values, and includes locked fallback keys', () => {
+  const rows = mapToKVRows(
+    { SF_REVIEW_RUNNER: 'auto', SF_REVIEW_SKILL: '' },
+    ['SF_REVIEW_TOKEN'],
+  )
+  assert.equal(rows.length, 3)
+  assert.deepEqual(
+    rows.map(r => ({ key: r.key, value: r.value, keyLocked: r.keyLocked })),
+    [
+      { key: 'SF_REVIEW_RUNNER', value: 'auto', keyLocked: true },
+      { key: 'SF_REVIEW_SKILL', value: '', keyLocked: true },
+      { key: 'SF_REVIEW_TOKEN', value: '', keyLocked: true },
+    ],
+  )
+})
+
+test('kvRowsToMap validates env keys, skips blank rows, preserves empty values, and flags duplicates', () => {
+  assert.equal(isValidHookEnvKey('SF_REVIEW_RUNNER'), true)
+  assert.equal(isValidHookEnvKey('1BAD'), false)
+  assert.equal(isValidHookEnvKey('BAD '), false)
+
+  const ok = kvRowsToMap(
+    [
+      createKVRow('SF_REVIEW_RUNNER', 'claude', true),
+      createKVRow('SF_REVIEW_SKILL', '', true),
+      createKVRow('', '', false),
+    ],
+    { isEnvKey: true },
+  )
+  assert.deepEqual(ok.map, { SF_REVIEW_RUNNER: 'claude', SF_REVIEW_SKILL: '' })
+  assert.deepEqual(ok.emptyKeyRows, [])
+  assert.deepEqual(ok.invalidKeys, [])
+  assert.deepEqual(ok.duplicateKeys, [])
+
+  const bad = kvRowsToMap(
+    [
+      createKVRow('', 'orphan', false),
+      createKVRow('9INVALID', 'x', false),
+      createKVRow('X-Api', '1', false),
+      createKVRow('x-api', '2', false),
+    ],
+    { isEnvKey: false, caseInsensitiveKeys: true },
+  )
+  assert.deepEqual(bad.emptyKeyRows, [1])
+  assert.deepEqual(bad.duplicateKeys, ['x-api'])
+
+  const badEnv = kvRowsToMap([createKVRow('9INVALID', 'x', false)], { isEnvKey: true })
+  assert.deepEqual(badEnv.invalidKeys, ['9INVALID'])
 })

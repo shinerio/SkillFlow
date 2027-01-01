@@ -27,6 +27,7 @@ import {
   Trash2,
   Upload,
   Webhook,
+  X,
 } from 'lucide-react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import {
@@ -47,13 +48,15 @@ import {
   HOOK_EVENTS,
   OVERRIDE_AGENT_KINDS,
   cleanAgentOverrides,
+  createKVRow,
   defaultDryRunStdin,
   emptyHookDraft,
   filterHooksList,
-  kvToText,
-  parseKVText,
+  kvRowsToMap,
+  mapToKVRows,
   pickNextSelectedHookID,
   validateUploadedScriptContent,
+  type HookKVRow,
 } from '../lib/hooksState'
 import {
   AdoptAgentHooks,
@@ -68,8 +71,10 @@ import {
   ListHookPresets,
   ListHookPushTargets,
   ListHooks,
+  PushHookToTarget,
   PushHooksTarget,
   ReadHookScript,
+  RemoveHookFromTarget,
   SaveHook,
   SaveHookScript,
   SaveHookTargetConfig,
@@ -109,10 +114,10 @@ export default function Hooks() {
   const [isCreating, setIsCreating] = useState(false)
   const [draft, setDraft] = useState<HookDefinition>(emptyHookDraft())
   const [detail, setDetail] = useState<HookDetail | null>(null)
-  const [envText, setEnvText] = useState('')
-  const [headersText, setHeadersText] = useState('')
-  const [secretEnvText, setSecretEnvText] = useState('')
-  const [secretHeadersText, setSecretHeadersText] = useState('')
+  const [envRows, setEnvRows] = useState<HookKVRow[]>([])
+  const [headerRows, setHeaderRows] = useState<HookKVRow[]>([])
+  const [secretEnvRows, setSecretEnvRows] = useState<HookKVRow[]>([])
+  const [secretHeaderRows, setSecretHeaderRows] = useState<HookKVRow[]>([])
   const [secretsTouched, setSecretsTouched] = useState(false)
   const [showSecrets, setShowSecrets] = useState(false)
   const [isDirty, setIsDirty] = useState(false)
@@ -154,7 +159,12 @@ export default function Hooks() {
   const [deleting, setDeleting] = useState(false)
 
   const [previewTarget, setPreviewTarget] = useState<AgentHooksPreview | null>(null)
-  const [pushConflictsByAgent, setPushConflictsByAgent] = useState<Record<string, PushHookTargetResult>>({})
+  const [previewBusyHookId, setPreviewBusyHookId] = useState<string | null>(null)
+  const [pushConflictsByAgent, setPushConflictsByAgent] = useState<Record<string, {
+    res: PushHookTargetResult
+    action: 'push-hook' | 'remove-hook' | 'sync-target'
+    hookId?: string
+  }>>({})
   const [pushingAgent, setPushingAgent] = useState<string | null>(null)
   const [busyTargets, setBusyTargets] = useState<Record<string, boolean>>({})
 
@@ -220,10 +230,10 @@ export default function Hooks() {
           handler: d.hook.handler ?? { type: 'command', command: '' },
           agentOverrides: d.hook.agentOverrides ?? {},
         })
-        setEnvText(kvToText(d.hook.env))
-        setHeadersText(kvToText(d.hook.handler?.headers))
-        setSecretEnvText(d.vaultLocked ? '' : kvToText(d.secretEnv))
-        setSecretHeadersText(d.vaultLocked ? '' : kvToText(d.secretHeaders))
+        setEnvRows(mapToKVRows(d.hook.env))
+        setHeaderRows(mapToKVRows(d.hook.handler?.headers))
+        setSecretEnvRows(d.vaultLocked ? mapToKVRows(undefined, d.hook.secretEnvKeys) : mapToKVRows(d.secretEnv, d.hook.secretEnvKeys))
+        setSecretHeaderRows(d.vaultLocked ? mapToKVRows(undefined, d.hook.secretHeaderKeys) : mapToKVRows(d.secretHeaders, d.hook.secretHeaderKeys))
         setSecretsTouched(false)
         setShowSecrets(false)
         setIsDirty(false)
@@ -290,6 +300,19 @@ export default function Hooks() {
     [targets, t],
   )
 
+  const hookNameById = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const h of hooks) {
+      map.set(h.id, h.name || h.id)
+    }
+    return map
+  }, [hooks])
+
+  const selectedHookSummary = useMemo(
+    () => (selectedHookID ? hooks.find(h => h.id === selectedHookID) ?? null : null),
+    [hooks, selectedHookID],
+  )
+
   const confirmIfDirty = (action: () => void) => {
     if (isDirty || isScriptDirty) {
       setPendingAction(() => action)
@@ -306,10 +329,10 @@ export default function Hooks() {
       setDetail(null)
       const fresh = emptyHookDraft()
       setDraft(fresh)
-      setEnvText('')
-      setHeadersText('')
-      setSecretEnvText('')
-      setSecretHeadersText('')
+      setEnvRows([])
+      setHeaderRows([])
+      setSecretEnvRows([])
+      setSecretHeaderRows([])
       setSecretsTouched(false)
       setShowSecrets(false)
       setIsDirty(false)
@@ -339,47 +362,59 @@ export default function Hooks() {
     })
   }
 
+  const validateKVSection = (
+    rows: readonly HookKVRow[],
+    options?: { isEnvKey?: boolean; caseInsensitiveKeys?: boolean },
+  ): Record<string, string> | null => {
+    const parsed = kvRowsToMap(rows, options)
+    if (parsed.emptyKeyRows.length > 0) {
+      toast.error(t('hooks.kvEmptyKeyRows', { rows: parsed.emptyKeyRows.join(', ') }))
+      return null
+    }
+    if (parsed.invalidKeys.length > 0) {
+      toast.error(t('hooks.kvInvalidEnvKeys', { keys: parsed.invalidKeys.join(', ') }))
+      return null
+    }
+    if (parsed.duplicateKeys.length > 0) {
+      toast.error(t('hooks.kvDuplicateKeys', { keys: parsed.duplicateKeys.join(', ') }))
+      return null
+    }
+    return parsed.map
+  }
+
   const handleSaveHook = async () => {
-    const parsedEnv = parseKVText(envText)
-    if (parsedEnv.invalidLines.length > 0) {
-      toast.error(t('hooks.invalidKVLines', { lines: parsedEnv.invalidLines.join(', ') }))
-      return
-    }
-    const parsedHeaders = draft.handler.type === 'http' ? parseKVText(headersText) : { map: {}, invalidLines: [] }
-    if (parsedHeaders.invalidLines.length > 0) {
-      toast.error(t('hooks.invalidKVLines', { lines: parsedHeaders.invalidLines.join(', ') }))
-      return
-    }
-    const parsedSecEnv = secretsTouched ? parseKVText(secretEnvText) : { map: {}, invalidLines: [] }
-    if (parsedSecEnv.invalidLines.length > 0) {
-      toast.error(t('hooks.invalidKVLines', { lines: parsedSecEnv.invalidLines.join(', ') }))
-      return
-    }
-    const parsedSecHeaders = secretsTouched && draft.handler.type === 'http'
-      ? parseKVText(secretHeadersText)
-      : { map: {}, invalidLines: [] }
-    if (parsedSecHeaders.invalidLines.length > 0) {
-      toast.error(t('hooks.invalidKVLines', { lines: parsedSecHeaders.invalidLines.join(', ') }))
-      return
-    }
+    const parsedEnvMap = validateKVSection(envRows, { isEnvKey: true })
+    if (!parsedEnvMap) return
+    const parsedHeadersMap = draft.handler.type === 'http'
+      ? validateKVSection(headerRows, { caseInsensitiveKeys: true })
+      : {}
+    if (!parsedHeadersMap) return
+    const parsedSecEnvMap = secretsTouched
+      ? validateKVSection(secretEnvRows, { isEnvKey: true })
+      : {}
+    if (!parsedSecEnvMap) return
+    const parsedSecHeadersMap = secretsTouched && draft.handler.type === 'http'
+      ? validateKVSection(secretHeaderRows, { caseInsensitiveKeys: true })
+      : {}
+    if (!parsedSecHeadersMap) return
 
     setSaving(true)
     try {
       const nextHook: HookDefinition = {
         ...draft,
-        env: parsedEnv.map,
+        env: parsedEnvMap,
         agentOverrides: cleanAgentOverrides(draft.agentOverrides),
         handler: {
           ...draft.handler,
-          headers: draft.handler.type === 'http' ? parsedHeaders.map : undefined,
+          headers: draft.handler.type === 'http' ? parsedHeadersMap : undefined,
         },
       }
       const prevID = isCreating ? '' : (detail?.hook.id ?? '')
       const saved = await SaveHook({
         originalId: prevID,
         hook: nextHook,
-        secretEnv: secretsTouched ? parsedSecEnv.map : undefined,
-        secretHeaders: secretsTouched ? (draft.handler.type === 'http' ? parsedSecHeaders.map : {}) : undefined,
+        secretEnv: secretsTouched ? parsedSecEnvMap : undefined,
+        secretHeaders: secretsTouched ? (draft.handler.type === 'http' ? parsedSecHeadersMap : {}) : undefined,
         updateSecrets: secretsTouched,
         allowOverwrite: !isCreating && prevID === nextHook.id,
       })
@@ -625,24 +660,6 @@ export default function Hooks() {
     }
   }
 
-  // Update only the clicked target via SaveHookTargetConfig to prevent race conditions and offline-host blocking.
-  const handleToggleTargetSelection = async (target: HookTargetStatus, checked: boolean) => {
-    if (!selectedHookID || busyTargets[target.agentName]) return
-    setBusyTargets(prev => ({ ...prev, [target.agentName]: true }))
-    try {
-      const existing = target.selectedHookIds ?? []
-      const nextSelected = checked
-        ? Array.from(new Set([...existing, selectedHookID]))
-        : existing.filter(id => id !== selectedHookID)
-      await SaveHookTargetConfig(target.agentName, target.autoPush, target.allowSecretPush, nextSelected)
-      await loadAll()
-    } catch (e: any) {
-      toast.error(String(e?.message ?? e))
-    } finally {
-      setBusyTargets(prev => ({ ...prev, [target.agentName]: false }))
-    }
-  }
-
   const handleUpdateTargetFlags = async (target: HookTargetStatus, autoPush: boolean, allowSecretPush: boolean) => {
     if (busyTargets[target.agentName]) return
     setBusyTargets(prev => ({ ...prev, [target.agentName]: true }))
@@ -661,7 +678,7 @@ export default function Hooks() {
     try {
       const res = await PushHooksTarget(agentName, forceOverwrite)
       if (res.conflicts && res.conflicts.length > 0) {
-        setPushConflictsByAgent(prev => ({ ...prev, [agentName]: res }))
+        setPushConflictsByAgent(prev => ({ ...prev, [agentName]: { res, action: 'sync-target' } }))
         toast.error(t('hooks.pushDriftToast', { agent: agentName, count: res.conflicts.length }))
       } else {
         setPushConflictsByAgent(prev => {
@@ -676,6 +693,69 @@ export default function Hooks() {
       toast.error(String(e?.message ?? e))
     } finally {
       setPushingAgent(null)
+    }
+  }
+
+  const handlePushHookToTarget = async (hookID: string, agentName: string, forceOverwrite = false) => {
+    setPushingAgent(agentName)
+    try {
+      const res = await PushHookToTarget(hookID, agentName, forceOverwrite)
+      if (res.conflicts && res.conflicts.length > 0) {
+        setPushConflictsByAgent(prev => ({ ...prev, [agentName]: { res, action: 'push-hook', hookId: hookID } }))
+        toast.error(t('hooks.pushDriftToast', { agent: agentName, count: res.conflicts.length }))
+      } else {
+        setPushConflictsByAgent(prev => {
+          const next = { ...prev }
+          delete next[agentName]
+          return next
+        })
+        toast.success(t('hooks.pushHookSuccessToast', {
+          agent: agentName,
+          hook: hookNameById.get(hookID) ?? hookID,
+        }))
+      }
+      await loadAll()
+    } catch (e: any) {
+      toast.error(String(e?.message ?? e))
+    } finally {
+      setPushingAgent(null)
+    }
+  }
+
+  const handleRemoveHookFromTarget = async (
+    hookID: string,
+    agentName: string,
+    forceOverwrite = false,
+    opts?: { refreshPreview?: boolean },
+  ) => {
+    setPushingAgent(agentName)
+    if (opts?.refreshPreview) setPreviewBusyHookId(hookID)
+    try {
+      const res = await RemoveHookFromTarget(hookID, agentName, forceOverwrite)
+      if (res.conflicts && res.conflicts.length > 0) {
+        setPushConflictsByAgent(prev => ({ ...prev, [agentName]: { res, action: 'remove-hook', hookId: hookID } }))
+        toast.error(t('hooks.pushDriftToast', { agent: agentName, count: res.conflicts.length }))
+      } else {
+        setPushConflictsByAgent(prev => {
+          const next = { ...prev }
+          delete next[agentName]
+          return next
+        })
+        toast.success(t('hooks.removeHookSuccessToast', {
+          agent: agentName,
+          hook: hookNameById.get(hookID) ?? hookID,
+        }))
+      }
+      await loadAll()
+      if (opts?.refreshPreview) {
+        const refreshed = await GetAgentHooksPreview(agentName)
+        setPreviewTarget(refreshed)
+      }
+    } catch (e: any) {
+      toast.error(String(e?.message ?? e))
+    } finally {
+      setPushingAgent(null)
+      if (opts?.refreshPreview) setPreviewBusyHookId(null)
     }
   }
 
@@ -1020,8 +1100,8 @@ export default function Hooks() {
                             const nextType = e.target.value as HookHandlerType
                             setDraft(prev => ({ ...prev, handler: { ...prev.handler, type: nextType } }))
                             if (nextType !== 'http') {
-                              setHeadersText('')
-                              setSecretHeadersText('')
+                              setHeaderRows([])
+                              setSecretHeaderRows([])
                             }
                             setIsDirty(true)
                           }}
@@ -1088,15 +1168,16 @@ export default function Hooks() {
                             className="input-base w-full font-mono"
                           />
                         </label>
-                        <label className="block space-y-1">
-                          <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{t('hooks.fieldHeaders')}</span>
-                          <textarea
-                            rows={2}
-                            value={headersText}
-                            onChange={e => { setHeadersText(e.target.value); setIsDirty(true) }}
-                            className="input-base w-full font-mono text-xs"
-                          />
-                        </label>
+                        <HookKVEditor
+                          title={t('hooks.fieldHeaders')}
+                          rows={headerRows}
+                          keyPlaceholder="X-Custom-Header"
+                          valuePlaceholder={t('hooks.kvValuePlaceholder')}
+                          emptyHint={t('hooks.kvEmptyHeaders')}
+                          addLabel={t('hooks.kvAddHeader')}
+                          deleteLabel={t('common.delete')}
+                          onChange={rows => { setHeaderRows(rows); setIsDirty(true) }}
+                        />
                       </div>
                     )}
 
@@ -1151,48 +1232,50 @@ export default function Hooks() {
                       )}
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      <label className="block space-y-1">
-                        <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{t('hooks.fieldEnv')}</span>
-                        <textarea
-                          rows={3}
-                          value={envText}
-                          onChange={e => { setEnvText(e.target.value); setIsDirty(true) }}
-                          placeholder={t('hooks.fieldEnvPlaceholder')}
-                          className="input-base w-full font-mono text-xs"
-                        />
-                      </label>
-                      <label className="block space-y-1">
-                        <span className="text-xs font-medium flex items-center gap-1" style={{ color: 'var(--text-secondary)' }}>
-                          <Lock size={11} /> {t('hooks.fieldSecretEnv')}
-                        </span>
-                        <textarea
-                          rows={3}
+                    <div className="space-y-4">
+                      <HookKVEditor
+                        title={t('hooks.fieldEnv')}
+                        rows={envRows}
+                        keyPlaceholder="LOG_LEVEL"
+                        valuePlaceholder={t('hooks.kvValuePlaceholder')}
+                        emptyHint={t('hooks.kvEmptyEnv')}
+                        addLabel={t('hooks.kvAddEnv')}
+                        deleteLabel={t('common.delete')}
+                        onChange={rows => { setEnvRows(rows); setIsDirty(true) }}
+                      />
+
+                      <HookKVEditor
+                        title={t('hooks.fieldSecretEnv')}
+                        rows={secretEnvRows}
+                        secret
+                        showSecrets={showSecrets}
+                        disabled={secretsDisabled}
+                        locked={secretsDisabled}
+                        keyPlaceholder="API_TOKEN"
+                        valuePlaceholder={secretsDisabled ? t('hooks.unlockToEditSecrets') : t('hooks.kvSecretValuePlaceholder')}
+                        emptyHint={secretsDisabled ? t('hooks.unlockToEditSecrets') : t('hooks.kvEmptySecretEnv')}
+                        addLabel={t('hooks.kvAddSecretEnv')}
+                        deleteLabel={t('common.delete')}
+                        onChange={rows => { setSecretEnvRows(rows); setSecretsTouched(true); setIsDirty(true) }}
+                      />
+
+                      {draft.handler.type === 'http' && (
+                        <HookKVEditor
+                          title={t('hooks.fieldSecretHeaders')}
+                          rows={secretHeaderRows}
+                          secret
+                          showSecrets={showSecrets}
                           disabled={secretsDisabled}
-                          value={secretEnvText}
-                          onChange={e => { setSecretEnvText(e.target.value); setSecretsTouched(true); setIsDirty(true) }}
-                          placeholder={secretsDisabled ? t('hooks.unlockToEditSecrets') : 'API_TOKEN=...'}
-                          className="input-base w-full font-mono text-xs"
-                          style={!showSecrets && !secretsDisabled ? { WebkitTextSecurity: 'disc' } as any : undefined}
+                          locked={secretsDisabled}
+                          keyPlaceholder="Authorization"
+                          valuePlaceholder={secretsDisabled ? t('hooks.unlockToEditSecrets') : t('hooks.kvSecretValuePlaceholder')}
+                          emptyHint={secretsDisabled ? t('hooks.unlockToEditSecrets') : t('hooks.kvEmptySecretHeaders')}
+                          addLabel={t('hooks.kvAddSecretHeader')}
+                          deleteLabel={t('common.delete')}
+                          onChange={rows => { setSecretHeaderRows(rows); setSecretsTouched(true); setIsDirty(true) }}
                         />
-                      </label>
+                      )}
                     </div>
-                    {draft.handler.type === 'http' && (
-                      <label className="block space-y-1">
-                        <span className="text-xs font-medium flex items-center gap-1" style={{ color: 'var(--text-secondary)' }}>
-                          <Lock size={11} /> {t('hooks.fieldSecretHeaders')}
-                        </span>
-                        <textarea
-                          rows={2}
-                          disabled={secretsDisabled}
-                          value={secretHeadersText}
-                          onChange={e => { setSecretHeadersText(e.target.value); setSecretsTouched(true); setIsDirty(true) }}
-                          placeholder={secretsDisabled ? t('hooks.unlockToEditSecrets') : 'Authorization=Bearer ...'}
-                          className="input-base w-full font-mono text-xs"
-                          style={!showSecrets && !secretsDisabled ? { WebkitTextSecurity: 'disc' } as any : undefined}
-                        />
-                      </label>
-                    )}
                   </div>
 
                   {/* Per-Agent Overrides */}
@@ -1395,6 +1478,28 @@ export default function Hooks() {
 
             {detailTab === 'targets' && (
               <div className="max-w-5xl space-y-5">
+                {selectedHookID && selectedHookSummary && (
+                  <div
+                    className="rounded-lg px-4 py-3 flex items-center justify-between gap-3 flex-wrap text-xs"
+                    style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-base)' }}
+                  >
+                    <div className="flex items-center gap-2 flex-wrap min-w-0">
+                      <span style={{ color: 'var(--text-muted)' }}>{t('hooks.activeTargetHookLabel')}</span>
+                      <span className="font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                        {selectedHookSummary.name}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded font-mono text-[10px]" style={{ background: 'var(--bg-surface)', color: 'var(--accent-primary)' }}>
+                        {selectedHookSummary.id}
+                      </span>
+                    </div>
+                    {!selectedHookSummary.enabled && (
+                      <span className="inline-flex items-center gap-1 text-[11px]" style={{ color: 'var(--color-warning)' }}>
+                        <AlertTriangle size={12} /> {t('hooks.hookDisabledPushHint')}
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 {groupedTargets.length === 0 ? (
                   <div className="text-sm py-8 text-center" style={{ color: 'var(--text-muted)' }}>
                     {t('hooks.targetsEmpty')}
@@ -1414,60 +1519,79 @@ export default function Hooks() {
 
                     <div className="space-y-2.5">
                       {group.items.map(tg => {
-                        const isSelectedForHook = Boolean(selectedHookID && (tg.selectedHookIds ?? []).includes(selectedHookID))
-                        const conflictRes = pushConflictsByAgent[tg.agentName]
+                        const pushedHookIds = tg.pushedHookIds ?? []
+                        const isPushedForHook = Boolean(
+                          selectedHookID && (
+                            pushedHookIds.includes(selectedHookID) ||
+                            selectedHookSummary?.pushedAgents?.includes(tg.agentName)
+                          ),
+                        )
+                        const isAssignedForHook = Boolean(selectedHookID && (tg.selectedHookIds ?? []).includes(selectedHookID))
+                        const isActiveOnAgent = isPushedForHook || isAssignedForHook
+                        const needsUpdate = isPushedForHook && tg.status === 'pendingPush'
+                        const pendingConflict = pushConflictsByAgent[tg.agentName]
+                        const conflictRes = pendingConflict?.res
                         const isBusy = Boolean(busyTargets[tg.agentName]) || pushingAgent === tg.agentName
                         return (
                           <div
                             key={tg.agentName}
-                            className="rounded-lg p-3 space-y-2"
+                            className="rounded-lg p-3 space-y-2.5"
                             style={{
                               background: 'var(--bg-elevated)',
-                              border: '1px solid var(--border-base)',
+                              border: `1px solid ${isPushedForHook ? 'var(--border-accent)' : 'var(--border-base)'}`,
                               opacity: tg.supportsHooks ? 1 : 0.7,
                             }}
                           >
                             <div className="flex items-center justify-between gap-3 flex-wrap">
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                {selectedHookID && (
-                                  <input
-                                    type="checkbox"
-                                    disabled={!tg.supportsHooks || isBusy}
-                                    checked={isSelectedForHook}
-                                    aria-label={t('hooks.targetIncludeAria', { agent: tg.displayName })}
-                                    onChange={e => void handleToggleTargetSelection(tg, e.target.checked)}
-                                  />
-                                )}
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{tg.displayName}</span>
-                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-mono uppercase" style={{
-                                      background: tg.maturity === 'verified' ? 'rgba(64,181,138,0.14)' : tg.maturity === 'experimental' ? 'rgba(245,158,11,0.14)' : 'var(--bg-surface)',
-                                      color: tg.maturity === 'verified' ? 'var(--color-success)' : tg.maturity === 'experimental' ? 'var(--color-warning)' : 'var(--text-muted)',
-                                    }}>
-                                      {tg.maturity}
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{tg.displayName}</span>
+                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-mono uppercase" style={{
+                                    background: tg.maturity === 'verified' ? 'rgba(64,181,138,0.14)' : tg.maturity === 'experimental' ? 'rgba(245,158,11,0.14)' : 'var(--bg-surface)',
+                                    color: tg.maturity === 'verified' ? 'var(--color-success)' : tg.maturity === 'experimental' ? 'var(--color-warning)' : 'var(--text-muted)',
+                                  }}>
+                                    {tg.maturity}
+                                  </span>
+                                  {selectedHookID && tg.supportsHooks && (
+                                    <span
+                                      className="px-1.5 py-0.5 rounded text-[10px] font-medium"
+                                      style={isPushedForHook ? (
+                                        needsUpdate
+                                          ? { background: 'rgba(245,158,11,0.16)', color: 'var(--color-warning)' }
+                                          : { background: 'rgba(64,181,138,0.16)', color: 'var(--color-success)' }
+                                      ) : isAssignedForHook ? {
+                                        background: 'rgba(245,158,11,0.14)', color: 'var(--color-warning)',
+                                      } : {
+                                        background: 'var(--bg-surface)', color: 'var(--text-muted)',
+                                      }}
+                                    >
+                                      {isPushedForHook
+                                        ? (needsUpdate ? t('hooks.hookStateUpdatePending') : t('hooks.hookStatePushed'))
+                                        : isAssignedForHook
+                                          ? t('hooks.hookStatePendingPush')
+                                          : t('hooks.hookStateNotPushed')}
                                     </span>
-                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-mono" style={{ background: 'var(--bg-surface)', color: 'var(--text-secondary)' }}>
-                                      {t('hooks.targetStatusBadge', { status: tg.status, count: tg.managedCount })}
-                                    </span>
-                                  </div>
-                                  <p className="text-[11px] font-mono truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                                    {tg.hooksConfigPath || t('hooks.targetUnsupportedPath')}
-                                  </p>
-                                  {tg.supportsHooks ? (
-                                    <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                                      {t('hooks.blockingSemanticsLabel', { semantics: tg.blockingSemantics })}
-                                    </p>
-                                  ) : (
-                                    <p className="inline-flex items-center gap-1 text-[11px] mt-0.5" style={{ color: 'var(--color-warning)' }}>
-                                      <ShieldOff size={11} /> {t('hooks.noBlockingProtection')}
-                                    </p>
                                   )}
+                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-mono" style={{ background: 'var(--bg-surface)', color: 'var(--text-secondary)' }}>
+                                    {t('hooks.targetManagedBadge', { count: tg.managedCount })}
+                                  </span>
                                 </div>
+                                <p className="text-[11px] font-mono truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                                  {tg.hooksConfigPath || t('hooks.targetUnsupportedPath')}
+                                </p>
+                                {tg.supportsHooks ? (
+                                  <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                                    {t('hooks.blockingSemanticsLabel', { semantics: tg.blockingSemantics })}
+                                  </p>
+                                ) : (
+                                  <p className="inline-flex items-center gap-1 text-[11px] mt-0.5" style={{ color: 'var(--color-warning)' }}>
+                                    <ShieldOff size={11} /> {t('hooks.noBlockingProtection')}
+                                  </p>
+                                )}
                               </div>
 
                               {tg.supportsHooks && (
-                                <div className="flex items-center gap-3 flex-wrap">
+                                <div className="flex items-center gap-2.5 flex-wrap">
                                   <label className="inline-flex items-center gap-1 text-xs cursor-pointer">
                                     <input
                                       type="checkbox"
@@ -1489,19 +1613,88 @@ export default function Hooks() {
                                   <GlassButton size="sm" icon={<Eye />} onClick={() => void handlePreviewTarget(tg.agentName)}>
                                     {t('hooks.previewNative')}
                                   </GlassButton>
-                                  <GlassButton
-                                    size="sm"
-                                    material="tinted"
-                                    className="bg-[var(--btn-primary-bg)] text-white"
-                                    icon={<Send />}
-                                    disabled={isBusy}
-                                    onClick={() => void handlePushTarget(tg.agentName, false)}
-                                  >
-                                    {t('hooks.pushNow')}
-                                  </GlassButton>
+                                  {selectedHookID ? (
+                                    <>
+                                      {isActiveOnAgent && (
+                                        <GlassButton
+                                          size="sm"
+                                          icon={<Trash2 />}
+                                          disabled={isBusy}
+                                          className="text-[var(--color-error)]"
+                                          onClick={() => void handleRemoveHookFromTarget(selectedHookID, tg.agentName, false)}
+                                        >
+                                          {t('hooks.removeFromAgent')}
+                                        </GlassButton>
+                                      )}
+                                      <GlassButton
+                                        size="sm"
+                                        material="tinted"
+                                        className="bg-[var(--btn-primary-bg)] text-white"
+                                        icon={<Send />}
+                                        disabled={isBusy || (selectedHookSummary !== null && !selectedHookSummary.enabled)}
+                                        onClick={() => void handlePushHookToTarget(selectedHookID, tg.agentName, false)}
+                                      >
+                                        {isPushedForHook
+                                          ? (needsUpdate ? t('hooks.updatePush') : t('hooks.repushNow'))
+                                          : t('hooks.pushNow')}
+                                      </GlassButton>
+                                    </>
+                                  ) : (
+                                    <GlassButton
+                                      size="sm"
+                                      material="tinted"
+                                      className="bg-[var(--btn-primary-bg)] text-white"
+                                      icon={<Send />}
+                                      disabled={isBusy}
+                                      onClick={() => void handlePushTarget(tg.agentName, false)}
+                                    >
+                                      {t('hooks.pushNow')}
+                                    </GlassButton>
+                                  )}
                                 </div>
                               )}
                             </div>
+
+                            {tg.supportsHooks && pushedHookIds.length > 0 && (
+                              <div className="flex items-center gap-1.5 flex-wrap pt-1" style={{ borderTop: '1px solid var(--border-base)' }}>
+                                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                                  {t('hooks.pushedHooksOnAgentLabel')}
+                                </span>
+                                {pushedHookIds.map(hid => {
+                                  const label = hookNameById.get(hid) ?? hid
+                                  const isCurrent = hid === selectedHookID
+                                  return (
+                                    <span
+                                      key={hid}
+                                      className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px]"
+                                      style={{
+                                        background: isCurrent ? 'var(--accent-glow)' : 'var(--bg-surface)',
+                                        border: `1px solid ${isCurrent ? 'var(--border-accent)' : 'var(--border-base)'}`,
+                                        color: isCurrent ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                                      }}
+                                    >
+                                      <button
+                                        type="button"
+                                        className="cursor-pointer hover:underline"
+                                        onClick={() => selectHook(hid)}
+                                      >
+                                        {label}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        className="opacity-65 hover:opacity-100 cursor-pointer"
+                                        title={t('hooks.removeSpecificHookTitle', { hook: label, agent: tg.displayName })}
+                                        aria-label={t('hooks.removeSpecificHookTitle', { hook: label, agent: tg.displayName })}
+                                        onClick={() => void handleRemoveHookFromTarget(hid, tg.agentName, false)}
+                                      >
+                                        <X size={11} />
+                                      </button>
+                                    </span>
+                                  )
+                                })}
+                              </div>
+                            )}
 
                             {tg.lastError && (
                               <div className="rounded px-2.5 py-1.5 text-xs break-all" style={{ background: 'rgba(248,113,113,0.1)', color: 'var(--color-error)' }}>
@@ -1537,7 +1730,19 @@ export default function Hooks() {
                                     [{c.nativeEvent}] {c.hookName}: {c.existingSummary}
                                   </div>
                                 ))}
-                                <GlassButton size="sm" disabled={isBusy} onClick={() => void handlePushTarget(tg.agentName, true)}>
+                                <GlassButton
+                                  size="sm"
+                                  disabled={isBusy}
+                                  onClick={() => {
+                                    if (pendingConflict?.action === 'push-hook' && pendingConflict.hookId) {
+                                      void handlePushHookToTarget(pendingConflict.hookId, tg.agentName, true)
+                                    } else if (pendingConflict?.action === 'remove-hook' && pendingConflict.hookId) {
+                                      void handleRemoveHookFromTarget(pendingConflict.hookId, tg.agentName, true)
+                                    } else {
+                                      void handlePushTarget(tg.agentName, true)
+                                    }
+                                  }}
+                                >
                                   {t('hooks.forceOverwrite')}
                                 </GlassButton>
                               </div>
@@ -1875,6 +2080,19 @@ export default function Hooks() {
                     <span className="ml-auto inline-flex items-center gap-1 text-[10px]" style={{ color: h.isManaged ? 'var(--color-success)' : 'var(--text-muted)' }}>
                       {h.isManaged ? <><CheckCircle2 size={11} /> {t('hooks.previewManaged', { id: h.managedHookId ?? '' })}</> : t('hooks.previewUnmanaged')}
                     </span>
+                    {h.isManaged && h.managedHookId && previewTarget && (
+                      <button
+                        type="button"
+                        disabled={previewBusyHookId !== null || pushingAgent !== null}
+                        onClick={() => void handleRemoveHookFromTarget(h.managedHookId!, previewTarget.agentName, false, { refreshPreview: true })}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] cursor-pointer disabled:opacity-50"
+                        style={{ background: 'rgba(248,113,113,0.12)', color: 'var(--color-error)' }}
+                        title={t('hooks.removeFromAgent')}
+                      >
+                        <Trash2 size={11} />
+                        <span>{t('hooks.removeFromAgent')}</span>
+                      </button>
+                    )}
                   </div>
                   <p className="font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{h.command || h.url || h.prompt}</p>
                 </div>
@@ -1886,6 +2104,118 @@ export default function Hooks() {
           </GlassDialogFooter>
         </GlassDialogContent>
       </GlassDialog>
+    </div>
+  )
+}
+
+function HookKVEditor({
+  title,
+  rows,
+  secret = false,
+  showSecrets = false,
+  disabled = false,
+  locked = false,
+  keyPlaceholder,
+  valuePlaceholder,
+  emptyHint,
+  addLabel,
+  deleteLabel,
+  onChange,
+}: {
+  title: string
+  rows: HookKVRow[]
+  secret?: boolean
+  showSecrets?: boolean
+  disabled?: boolean
+  locked?: boolean
+  keyPlaceholder: string
+  valuePlaceholder: string
+  emptyHint: string
+  addLabel: string
+  deleteLabel: string
+  onChange: (rows: HookKVRow[]) => void
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <span className="text-xs font-medium flex items-center gap-1.5" style={{ color: 'var(--text-secondary)' }}>
+          {secret && <Lock size={11} />}
+          <span>{title}</span>
+          {rows.length > 0 && (
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-surface)', color: 'var(--text-muted)' }}>
+              {rows.length}
+            </span>
+          )}
+        </span>
+        <GlassButton
+          size="sm"
+          icon={<Plus />}
+          disabled={disabled}
+          onClick={() => onChange([...rows, createKVRow('', '', false)])}
+        >
+          {addLabel}
+        </GlassButton>
+      </div>
+
+      {rows.length === 0 ? (
+        <div
+          className="rounded-lg px-3 py-2 text-xs"
+          style={{ background: 'var(--bg-surface)', border: '1px dashed var(--border-base)', color: 'var(--text-muted)' }}
+        >
+          {emptyHint}
+        </div>
+      ) : (
+        <div
+          className="grid grid-cols-1 sm:grid-cols-[var(--hook-kv-key-col)_minmax(0,1fr)_auto] gap-2 items-center"
+          style={{
+            '--hook-kv-key-col': `${Math.min(36, Math.max(16, ...rows.map(r => (r.key || keyPlaceholder).length + 4)))}ch`,
+          } as any}
+        >
+          {rows.map(row => (
+            <div key={row.id} className="contents">
+              {row.keyLocked ? (
+                <input
+                  type="text"
+                  readOnly
+                  value={row.key}
+                  title={row.key}
+                  aria-label={row.key}
+                  className="input-base w-full font-mono text-xs select-all cursor-default"
+                  style={{ background: 'var(--bg-surface)', color: 'var(--text-secondary)' }}
+                />
+              ) : (
+                <input
+                  type="text"
+                  value={row.key}
+                  disabled={disabled}
+                  placeholder={keyPlaceholder}
+                  onChange={e => onChange(rows.map(r => (r.id === row.id ? { ...r, key: e.target.value } : r)))}
+                  className="input-base w-full font-mono text-xs"
+                />
+              )}
+              <input
+                type={secret && !showSecrets ? 'password' : 'text'}
+                value={locked ? '' : row.value}
+                disabled={disabled}
+                placeholder={locked ? '••••••••' : valuePlaceholder}
+                onChange={e => onChange(rows.map(r => (r.id === row.id ? { ...r, value: e.target.value } : r)))}
+                className="input-base w-full min-w-0 font-mono text-xs"
+              />
+              <button
+                type="button"
+                disabled={disabled}
+                title={deleteLabel}
+                aria-label={`${deleteLabel} ${row.key || keyPlaceholder}`}
+                onClick={() => onChange(rows.filter(r => r.id !== row.id))}
+                className="p-1.5 rounded-lg justify-self-end sm:justify-self-center cursor-pointer disabled:opacity-40"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <Trash2 size={13} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

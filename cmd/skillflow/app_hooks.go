@@ -411,6 +411,64 @@ func (a *App) PushHooksTarget(agentName string, forceOverwrite bool) (*hookapp.P
 	return res, nil
 }
 
+func (a *App) PushHookToTarget(hookID string, agentName string, forceOverwrite bool) (*hookapp.PushTargetResult, error) {
+	trimmedHook := strings.TrimSpace(hookID)
+	trimmedAgent := strings.TrimSpace(agentName)
+	a.logInfof("push hook to target started: hookId=%s agent=%s forceOverwrite=%t", trimmedHook, trimmedAgent, forceOverwrite)
+	svc, targets, err := a.hookServiceAndTargets()
+	if err != nil {
+		a.logErrorf("push hook to target failed: hookId=%s agent=%s err=%v", trimmedHook, trimmedAgent, err)
+		return nil, err
+	}
+	if ref := targetkey.Parse(trimmedAgent); !ref.IsLocal() {
+		ctx, cancel := a.remoteOpContext(60 * time.Second)
+		defer cancel()
+		res, rErr := a.remoteHooksOps().PushHookToTarget(ctx, svc, trimmedHook, ref.Key(), forceOverwrite)
+		if rErr != nil {
+			a.logErrorf("push hook to target failed: hookId=%s agent=%s err=%v", trimmedHook, trimmedAgent, rErr)
+			return res, rErr
+		}
+		a.logInfof("push hook to target completed: hookId=%s agent=%s managed=%d conflicts=%d warnings=%d", trimmedHook, trimmedAgent, res.ManagedCount, len(res.Conflicts), len(res.Warnings))
+		return res, nil
+	}
+	res, err := svc.PushHookToTarget(trimmedHook, trimmedAgent, forceOverwrite, targets)
+	if err != nil {
+		a.logErrorf("push hook to target failed: hookId=%s agent=%s err=%v", trimmedHook, trimmedAgent, err)
+		return res, err
+	}
+	a.logInfof("push hook to target completed: hookId=%s agent=%s managed=%d conflicts=%d warnings=%d", trimmedHook, trimmedAgent, res.ManagedCount, len(res.Conflicts), len(res.Warnings))
+	return res, nil
+}
+
+func (a *App) RemoveHookFromTarget(hookID string, agentName string, forceOverwrite bool) (*hookapp.PushTargetResult, error) {
+	trimmedHook := strings.TrimSpace(hookID)
+	trimmedAgent := strings.TrimSpace(agentName)
+	a.logInfof("remove hook from target started: hookId=%s agent=%s forceOverwrite=%t", trimmedHook, trimmedAgent, forceOverwrite)
+	svc, targets, err := a.hookServiceAndTargets()
+	if err != nil {
+		a.logErrorf("remove hook from target failed: hookId=%s agent=%s err=%v", trimmedHook, trimmedAgent, err)
+		return nil, err
+	}
+	if ref := targetkey.Parse(trimmedAgent); !ref.IsLocal() {
+		ctx, cancel := a.remoteOpContext(60 * time.Second)
+		defer cancel()
+		res, rErr := a.remoteHooksOps().RemoveHookFromTarget(ctx, svc, trimmedHook, ref.Key(), forceOverwrite)
+		if rErr != nil {
+			a.logErrorf("remove hook from target failed: hookId=%s agent=%s err=%v", trimmedHook, trimmedAgent, rErr)
+			return res, rErr
+		}
+		a.logInfof("remove hook from target completed: hookId=%s agent=%s managed=%d conflicts=%d warnings=%d", trimmedHook, trimmedAgent, res.ManagedCount, len(res.Conflicts), len(res.Warnings))
+		return res, nil
+	}
+	res, err := svc.RemoveHookFromTarget(trimmedHook, trimmedAgent, forceOverwrite, targets)
+	if err != nil {
+		a.logErrorf("remove hook from target failed: hookId=%s agent=%s err=%v", trimmedHook, trimmedAgent, err)
+		return res, err
+	}
+	a.logInfof("remove hook from target completed: hookId=%s agent=%s managed=%d conflicts=%d warnings=%d", trimmedHook, trimmedAgent, res.ManagedCount, len(res.Conflicts), len(res.Warnings))
+	return res, nil
+}
+
 func (a *App) ScanAllAgentHooks() ([]hookdomain.ObservedNativeHook, error) {
 	a.logInfof("scan all agent hooks started")
 	svc, targets, err := a.hookServiceAndTargets()

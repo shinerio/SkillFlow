@@ -155,6 +155,8 @@ var daemonAppMethodAllowlist = map[string]struct{}{
 	"SetHookTargets":                 {},
 	"PreviewPushHooksTarget":         {},
 	"PushHooksTarget":                {},
+	"PushHookToTarget":               {},
+	"RemoveHookFromTarget":           {},
 	"ScanAllAgentHooks":              {},
 	"AdoptAgentHooks":                {},
 	"GetAgentHooksPreview":           {},

@@ -569,6 +569,7 @@ export type HookTargetStatus = {
   autoPush: boolean
   allowSecretPush: boolean
   selectedHookIds?: string[]
+  pushedHookIds?: string[]
   status: 'neverPushed' | 'pendingPush' | 'synced' | 'error' | 'unsupported'
   managedCount: number
   lastPushedAt?: string
@@ -670,6 +671,10 @@ export const SaveHookTargetConfig = (agentName: string, autoPush: boolean, allow
 export const SetHookTargets = (hookID: string, agentNames: string[]) => backendClient.invoke<void>('SetHookTargets', hookID, agentNames)
 export const PreviewPushHooksTarget = (agentName: string) => backendClient.invoke<PushHookTargetResult>('PreviewPushHooksTarget', agentName)
 export const PushHooksTarget = (agentName: string, forceOverwrite: boolean) => backendClient.invoke<PushHookTargetResult>('PushHooksTarget', agentName, forceOverwrite)
+export const PushHookToTarget = (hookID: string, agentName: string, forceOverwrite: boolean) =>
+  backendClient.invoke<PushHookTargetResult>('PushHookToTarget', hookID, agentName, forceOverwrite)
+export const RemoveHookFromTarget = (hookID: string, agentName: string, forceOverwrite: boolean) =>
+  backendClient.invoke<PushHookTargetResult>('RemoveHookFromTarget', hookID, agentName, forceOverwrite)
 export const ScanAllAgentHooks = () => backendClient.invoke<ObservedNativeHook[]>('ScanAllAgentHooks')
 export const AdoptAgentHooks = (items: { agentName: string; signature: string; name?: string; category?: string }[]) =>
   backendClient.invoke<{ imported: number; skipped: number; hookIds?: string[]; errors?: string[] }>('AdoptAgentHooks', items)

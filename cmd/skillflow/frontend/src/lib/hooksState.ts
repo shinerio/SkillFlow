@@ -79,6 +79,92 @@ export function emptyHookDraft(): HookDefinition {
   }
 }
 
+export type HookKVRow = {
+  id: string
+  key: string
+  value: string
+  keyLocked: boolean
+}
+
+let kvRowSeq = 0
+
+export function createKVRow(key = '', value = '', keyLocked = false): HookKVRow {
+  kvRowSeq += 1
+  return {
+    id: `kv-${kvRowSeq}`,
+    key,
+    value,
+    keyLocked,
+  }
+}
+
+const HOOK_ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+export function isValidHookEnvKey(key: string): boolean {
+  return HOOK_ENV_KEY_RE.test(key)
+}
+
+export function mapToKVRows(
+  map?: Record<string, string>,
+  fallbackLockedKeys?: readonly string[],
+): HookKVRow[] {
+  const keys = new Set<string>()
+  if (map) {
+    for (const k of Object.keys(map)) {
+      keys.add(k)
+    }
+  }
+  if (fallbackLockedKeys) {
+    for (const k of fallbackLockedKeys) {
+      if (k) keys.add(k)
+    }
+  }
+  return Array.from(keys)
+    .sort((a, b) => a.localeCompare(b))
+    .map(k => createKVRow(k, map?.[k] ?? '', true))
+}
+
+export function kvRowsToMap(
+  rows: readonly HookKVRow[],
+  options?: { isEnvKey?: boolean; caseInsensitiveKeys?: boolean },
+): {
+  map: Record<string, string>
+  emptyKeyRows: number[]
+  invalidKeys: string[]
+  duplicateKeys: string[]
+} {
+  const map: Record<string, string> = {}
+  const seen = new Set<string>()
+  const emptyKeyRows: number[] = []
+  const invalidKeys: string[] = []
+  const duplicateKeys: string[] = []
+
+  rows.forEach((row, idx) => {
+    const rawKey = row.key
+    const trimmedKey = rawKey.trim()
+    if (!trimmedKey && row.value.trim() === '') {
+      return
+    }
+    if (!trimmedKey) {
+      emptyKeyRows.push(idx + 1)
+      return
+    }
+    if (options?.isEnvKey && !isValidHookEnvKey(rawKey)) {
+      invalidKeys.push(rawKey)
+      return
+    }
+    const normKey = options?.caseInsensitiveKeys ? trimmedKey.toLowerCase() : trimmedKey
+    if (seen.has(normKey)) {
+      duplicateKeys.push(trimmedKey)
+      return
+    }
+    seen.add(normKey)
+    map[options?.isEnvKey ? rawKey : trimmedKey] = row.value
+  })
+
+  return { map, emptyKeyRows, invalidKeys, duplicateKeys }
+}
+
 export function kvToText(map?: Record<string, string>): string {
   if (!map) return ''
   return Object.entries(map)
