@@ -96,6 +96,7 @@ type TargetStatusView struct {
 	AutoPush          bool                          `json:"autoPush"`
 	AllowSecretPush   bool                          `json:"allowSecretPush"`
 	SelectedHookIDs   []string                      `json:"selectedHookIds"`
+	PushedHookIDs     []string                      `json:"pushedHookIds"`
 	Status            string                        `json:"status"`
 	ManagedCount      int                           `json:"managedCount"`
 	LastPushedAt      string                        `json:"lastPushedAt,omitempty"`
@@ -678,6 +679,7 @@ func (s *Service) ListTargetStatuses(targets []AgentTarget) ([]*TargetStatusView
 			AutoPush:          st.AutoPush,
 			AllowSecretPush:   st.SecretPushAllowed(),
 			SelectedHookIDs:   append([]string(nil), st.SelectedHookIDs...),
+			PushedHookIDs:     managedHookIDs(st.ManagedSignatures),
 			Status:            status,
 			ManagedCount:      len(st.ManagedSignatures),
 			LastPushedAt:      lastPushed,
@@ -786,6 +788,124 @@ func (s *Service) PreviewPushTarget(agentName string, targets []AgentTarget) (*P
 
 func (s *Service) PushTarget(agentName string, forceOverwrite bool, targets []AgentTarget) (*PushTargetResult, error) {
 	return s.applyTarget(agentName, forceOverwrite, false, targets)
+}
+
+// PushHookToTarget assigns hookID to agentName (if not already assigned) and
+// immediately reconciles that agent's native hooks config.
+func (s *Service) PushHookToTarget(hookID, agentName string, forceOverwrite bool, targets []AgentTarget) (*PushTargetResult, error) {
+	cleanID := strings.TrimSpace(hookID)
+	if cleanID == "" {
+		return nil, fmt.Errorf("hook id is required")
+	}
+	h, err := s.repo.GetHook(cleanID)
+	if err != nil {
+		return nil, err
+	}
+	if !h.Enabled {
+		return nil, fmt.Errorf("hook %q is disabled; enable it before pushing", h.ID)
+	}
+	target, ok := findTarget(targets, agentName)
+	if !ok {
+		return nil, fmt.Errorf("agent %q not found", agentName)
+	}
+	adapter := s.registry.ForAgent(target.Name, target.Custom)
+	if !adapter.Capability().SupportsHooks {
+		return &PushTargetResult{
+			AgentName: target.Name,
+			Success:   false,
+			Error:     domain.ErrUnsupportedAgent.Error(),
+		}, domain.ErrUnsupportedAgent
+	}
+	if strings.TrimSpace(target.HooksConfigPath) == "" {
+		err := fmt.Errorf("agent %s has no hooksConfigPath configured", target.Name)
+		return &PushTargetResult{AgentName: target.Name, Success: false, Error: err.Error()}, err
+	}
+
+	added := false
+	if err := s.repo.UpdateLocalState(func(st *domain.LocalHooksState) error {
+		cur := st.Targets[target.Name]
+		if !containsString(cur.SelectedHookIDs, h.ID) {
+			cur.SelectedHookIDs = uniqueSorted(append(cur.SelectedHookIDs, h.ID))
+			st.Targets[target.Name] = cur
+			added = true
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+
+	res, err := s.PushTarget(target.Name, forceOverwrite, targets)
+	if err != nil && added {
+		_ = s.repo.UpdateLocalState(func(st *domain.LocalHooksState) error {
+			cur := st.Targets[target.Name]
+			cur.SelectedHookIDs = removeString(cur.SelectedHookIDs, h.ID)
+			st.Targets[target.Name] = cur
+			return nil
+		})
+	}
+	return res, err
+}
+
+// RemoveHookFromTarget unassigns hookID from agentName and reconciles that
+// agent's native hooks config so the hook's managed entries are removed.
+func (s *Service) RemoveHookFromTarget(hookID, agentName string, forceOverwrite bool, targets []AgentTarget) (*PushTargetResult, error) {
+	cleanID := strings.TrimSpace(hookID)
+	if cleanID == "" {
+		return nil, fmt.Errorf("hook id is required")
+	}
+	target, ok := findTarget(targets, agentName)
+	if !ok {
+		return nil, fmt.Errorf("agent %q not found", agentName)
+	}
+	adapter := s.registry.ForAgent(target.Name, target.Custom)
+	if !adapter.Capability().SupportsHooks {
+		return &PushTargetResult{
+			AgentName: target.Name,
+			Success:   false,
+			Error:     domain.ErrUnsupportedAgent.Error(),
+		}, domain.ErrUnsupportedAgent
+	}
+	if strings.TrimSpace(target.HooksConfigPath) == "" {
+		err := fmt.Errorf("agent %s has no hooksConfigPath configured", target.Name)
+		return &PushTargetResult{AgentName: target.Name, Success: false, Error: err.Error()}, err
+	}
+
+	wasSelected := false
+	if err := s.repo.UpdateLocalState(func(st *domain.LocalHooksState) error {
+		cur := st.Targets[target.Name]
+		if containsString(cur.SelectedHookIDs, cleanID) {
+			cur.SelectedHookIDs = removeString(cur.SelectedHookIDs, cleanID)
+			st.Targets[target.Name] = cur
+			wasSelected = true
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+
+	res, err := s.PushTarget(target.Name, forceOverwrite, targets)
+	if err != nil && wasSelected {
+		_ = s.repo.UpdateLocalState(func(st *domain.LocalHooksState) error {
+			cur := st.Targets[target.Name]
+			cur.SelectedHookIDs = uniqueSorted(append(cur.SelectedHookIDs, cleanID))
+			st.Targets[target.Name] = cur
+			return nil
+		})
+	}
+	return res, err
+}
+
+func managedHookIDs(sigs []domain.ManagedSignature) []string {
+	if len(sigs) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(sigs))
+	for _, sig := range sigs {
+		if id := strings.TrimSpace(sig.HookID); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return uniqueSorted(ids)
 }
 
 func (s *Service) SyncAutoPushTargets(targets []AgentTarget) ([]*PushTargetResult, error) {

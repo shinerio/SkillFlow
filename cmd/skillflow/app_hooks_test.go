@@ -121,4 +121,19 @@ func TestAppHooksEndToEndFlow(t *testing.T) {
 	}})
 	require.NoError(t, err)
 	assert.Equal(t, 1, adoptRes.Imported)
+
+	// Direct PushHookToTarget & RemoveHookFromTarget through App
+	pushOne, err := app.PushHookToTarget("custom-check", "claude-code", false)
+	require.NoError(t, err)
+	assert.True(t, pushOne.Success)
+	assert.GreaterOrEqual(t, pushOne.ManagedCount, 1)
+
+	remOne, err := app.RemoveHookFromTarget("custom-check", "claude-code", false)
+	require.NoError(t, err)
+	assert.True(t, remOne.Success)
+	previewAfterRem, err := app.GetAgentHooksPreview("claude-code")
+	require.NoError(t, err)
+	for _, h := range previewAfterRem.Hooks {
+		assert.NotEqual(t, "custom-check", h.ManagedHookID)
+	}
 }

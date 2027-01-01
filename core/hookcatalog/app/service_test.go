@@ -599,3 +599,88 @@ func TestSecretPushPolicyOverridesLockedVaultAndDeleteKeepDetaches(t *testing.T)
 	_, statErr := os.Stat(filepath.Join(repo.HookDir("sec-policy"), "scripts", "run.sh"))
 	assert.NoError(t, statErr, "retained detached hook script must remain on disk")
 }
+
+func TestPushHookToTargetAndRemoveHookFromTarget(t *testing.T) {
+	root := t.TempDir()
+	vm := vault.NewManager(root)
+	repo := hookrepo.NewFilesystemRepository(root, vm)
+	svc := hookapp.NewService(repo, adapters.NewRegistry(), filepath.Join(root, "backups")).WithMinDryRunInterval(0)
+
+	_, err := svc.SaveHook(hookapp.SaveHookCommand{
+		Hook: domain.Hook{
+			ID:      "hook-a",
+			Name:    "Hook A",
+			Enabled: true,
+			Event:   domain.EventStop,
+			Handler: domain.HookHandler{Type: domain.HandlerCommand, Command: "echo a"},
+		},
+	})
+	require.NoError(t, err)
+	_, err = svc.SaveHook(hookapp.SaveHookCommand{
+		Hook: domain.Hook{
+			ID:      "hook-b",
+			Name:    "Hook B",
+			Enabled: true,
+			Event:   domain.EventStop,
+			Handler: domain.HookHandler{Type: domain.HandlerCommand, Command: "echo b"},
+		},
+	})
+	require.NoError(t, err)
+	_, err = svc.SaveHook(hookapp.SaveHookCommand{
+		Hook: domain.Hook{
+			ID:      "hook-disabled",
+			Name:    "Hook Disabled",
+			Enabled: false,
+			Event:   domain.EventStop,
+			Handler: domain.HookHandler{Type: domain.HandlerCommand, Command: "echo disabled"},
+		},
+	})
+	require.NoError(t, err)
+
+	claudePath := filepath.Join(root, "settings.json")
+	targets := []hookapp.AgentTarget{
+		{Name: "claude-code", HooksConfigPath: claudePath, Enabled: true},
+		{Name: "openclaw", HooksConfigPath: "", Enabled: true},
+	}
+
+	// Disabled hook cannot be pushed directly and does not mutate target selection.
+	_, err = svc.PushHookToTarget("hook-disabled", "claude-code", false, targets)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "disabled")
+
+	// Unsupported target rejects push cleanly.
+	_, err = svc.PushHookToTarget("hook-a", "openclaw", false, targets)
+	require.ErrorIs(t, err, domain.ErrUnsupportedAgent)
+
+	// Push hook-a and hook-b directly without pre-selecting via checkbox.
+	resA, err := svc.PushHookToTarget("hook-a", "claude-code", false, targets)
+	require.NoError(t, err)
+	assert.True(t, resA.Success)
+	assert.Equal(t, 1, resA.ManagedCount)
+
+	resB, err := svc.PushHookToTarget("hook-b", "claude-code", false, targets)
+	require.NoError(t, err)
+	assert.True(t, resB.Success)
+	assert.Equal(t, 2, resB.ManagedCount)
+
+	statuses, err := svc.ListTargetStatuses(targets)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"hook-a", "hook-b"}, statuses[0].PushedHookIDs)
+	assert.Equal(t, []string{"hook-a", "hook-b"}, statuses[0].SelectedHookIDs)
+
+	// Remove ONLY hook-a from claude-code; hook-b stays intact in config and managed state.
+	remRes, err := svc.RemoveHookFromTarget("hook-a", "claude-code", false, targets)
+	require.NoError(t, err)
+	assert.True(t, remRes.Success)
+	assert.Equal(t, 1, remRes.ManagedCount)
+
+	statuses, err = svc.ListTargetStatuses(targets)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"hook-b"}, statuses[0].PushedHookIDs)
+	assert.Equal(t, []string{"hook-b"}, statuses[0].SelectedHookIDs)
+
+	preview, err := svc.GetAgentPreview(targets[0])
+	require.NoError(t, err)
+	require.Len(t, preview.Hooks, 1)
+	assert.Equal(t, "hook-b", preview.Hooks[0].ManagedHookID)
+}
